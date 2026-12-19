@@ -13,7 +13,7 @@ export const guidedLearningController = {
   deriveControlDecision(
     activeSubtitleId: string | number | null,
     orchestrationDecision: OrchestrationDecision,
-    sessionSnapshot: SessionCognitiveSnapshot,
+    _sessionSnapshot: SessionCognitiveSnapshot,
     reviewQueue: ReviewQueueEntry[],
     currentEntryState: ReviewEntryState,
     currentProgressState: ReviewProgressState,

@@ -7,7 +7,7 @@ export const reviewFlowController = {
     reviewQueue: ReviewQueueEntry[],
     reviewPressure: number,
     history: ControlHistorySnapshot,
-    now: number
+    _now: number
   ): ReviewEntryState {
     const REVIEW_ENTRY_THRESHOLD = 4.0;
     const PRESSURE_INCREASE_REQUIRED = 1.5;

@@ -13,7 +13,7 @@ import { buildReviewQueue } from './reviewQueue.ts';
 
 export class CognitiveOrchestrator {
   public orchestrate(
-    activeSubtitleId: string | number | null,
+    _activeSubtitleId: string | number | null,
     activeSubtitleTokens: string[],
     baselineTarget: string | null,
     advisedTarget: string | null,

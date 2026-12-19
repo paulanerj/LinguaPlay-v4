@@ -27,6 +27,10 @@ class LearningMemory {
   }
 
   private load() {
+    if (typeof localStorage === 'undefined') {
+      this.memory = {};
+      return;
+    }
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
@@ -39,6 +43,7 @@ class LearningMemory {
   }
 
   private save() {
+    if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.memory));
     } catch (err) {

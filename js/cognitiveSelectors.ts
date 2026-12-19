@@ -1,4 +1,3 @@
-import { stateManager } from './state.ts';
 import { cognitiveInference } from './cognitiveInference.ts';
 import { reinforcementPlanner } from './reinforcementPlanner.ts';
 import { computeCognitiveAttentionAdvice } from './cognitiveAttention.ts';

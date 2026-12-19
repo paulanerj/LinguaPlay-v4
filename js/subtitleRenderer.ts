@@ -1,82 +1,178 @@
 /**
  * PURPOSE: DOM-based subtitle rendering.
- * WHY THIS EXISTS: Transforms tokens into interactive UI elements.
+ * WHY THIS EXISTS: Transforms segmented tokens into accessible, color-coded UI elements
+ *                  with Simplified/Traditional display support.
  * CONTRACT:
- *   - Input: Subtitle object.
- *   - Output: HTML string or DOM nodes.
+ *   - Input: Subtitle object, savedWords set, optional row class, optional scriptMode.
+ *   - Preserves frozen segmentation pipeline: tokenTrie.segment -> segmentationPostProcessor.process -> dictionaryEngine.getEntry.
  */
 
 import { tokenTrie } from './tokenTrie.ts';
 import { Subtitle } from './state.ts';
 import { segmentationPostProcessor } from './segmentationPostProcessor.ts';
-import { getHeatClass } from './frequencyHeatmap.ts';
-import { dictionaryEngine } from './dictionaryEngine.ts';
+import { getHeatClass, classifyToken } from './frequencyHeatmap.ts';
+import { dictionaryEngine, DictEntry } from './dictionaryEngine.ts';
+import { formatScriptText, ScriptMode } from './engine/linguisticAnalyzer.ts';
+import { mediaCardStore } from './engine/mediaCardStore.ts';
 
-export function renderSubtitleRow(subtitle: Subtitle, savedWords: Set<string>, extraClass: string = ''): string {
+let activeScriptMode: ScriptMode = 'simplified';
+let smartPinyinFadeEnabled = false;
+
+export function setRendererScriptMode(mode: ScriptMode) {
+  activeScriptMode = mode;
+}
+
+export function getRendererScriptMode(): ScriptMode {
+  return activeScriptMode;
+}
+
+export function setSmartPinyinFade(enabled: boolean) {
+  smartPinyinFadeEnabled = enabled;
+}
+
+export function getSmartPinyinFade(): boolean {
+  return smartPinyinFadeEnabled;
+}
+
+function isTokenMastered(token: string): boolean {
+  const card = mediaCardStore.getCard(token);
+  return Boolean(card && card.fsrs.state === 'review' && card.fsrs.stability >= 3);
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function formatTimestamp(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function resolveHskTokenClass(
+  token: string,
+  entry: DictEntry | null,
+  truthStatus: string,
+  savedWords: Set<string>
+): string {
+  if (truthStatus === 'NON_LEXICAL') return '';
+  if (savedWords.has(token)) return 'token-hsk2';
+  if (entry?.hsk) {
+    if (entry.hsk === 1) return 'token-hsk1';
+    if (entry.hsk === 2) return 'token-hsk2';
+    if (entry.hsk === 3) return 'token-hsk3';
+    return 'token-hsk4';
+  }
+  const level = classifyToken(token, savedWords);
+  switch (level) {
+    case 'common':
+      return 'token-hsk1';
+    case 'known':
+      return 'token-hsk2';
+    case 'mid':
+      return 'token-hsk3';
+    case 'rare':
+      return 'token-hsk4';
+    default:
+      return 'token-unknown';
+  }
+}
+
+export function getSubtitleTokens(subtitle: Subtitle): string[] {
+  if (subtitle.tokens && subtitle.tokens.length > 0) {
+    return subtitle.tokens;
+  }
   const rawTokens = tokenTrie.segment(subtitle.text);
-  const tokens = segmentationPostProcessor.process(rawTokens);
-  
-  // Tokenization Trace
-  console.log(`[Subtitle] raw line: ${subtitle.text}`);
-  console.log(`[Tokenizer] produced tokens:\n${tokens.join('\n')}`);
-  
-  let unknownCount = 0;
-  let rareCount = 0;
-  let totalLexical = 0;
+  const processed = segmentationPostProcessor.process(rawTokens);
+  subtitle.tokens = processed;
+  return processed;
+}
 
-  const tokenHtml = tokens.map(token => {
-    const isSaved = savedWords.has(token) ? 'saved' : '';
-    const heatClass = getHeatClass(token, savedWords);
-    const result = dictionaryEngine.getEntry(token);
-    const truthClass = `truth-${result.truthStatus.toLowerCase().replace('_', '-')}`;
-    
-    if (result.truthStatus !== 'NON_LEXICAL') {
-      totalLexical++;
-      if (heatClass === 'heat-unknown') unknownCount++;
-      if (heatClass === 'heat-rare') rareCount++;
-    }
+export function renderSubtitleRow(
+  subtitle: Subtitle,
+  savedWords: Set<string>,
+  extraClass: string = '',
+  scriptMode: ScriptMode = activeScriptMode
+): string {
+  const tokens = getSubtitleTokens(subtitle);
+  const isOverlay = extraClass.includes('overlay-active');
+  const isTranscript = extraClass.includes('transcript-row');
 
-    const stack = `${heatClass.replace('heat-', '')}`;
-    const pinyin = result.entry?.pinyin || '';
-    const isPhrase = token.length > 1 ? 'phrase' : '';
-    const hskTag = result.entry?.hsk ? `<span class="text-[0.4em] opacity-50 ml-0.5 align-top">(HSK${result.entry.hsk})</span>` : '';
-    const freqTag = result.entry?.frequencyBand ? `<span class="text-[0.4em] opacity-50 ml-0.5 align-top">(${result.entry.frequencyBand})</span>` : '';
-    const tags = hskTag + freqTag;
-    
+  const tokenHtml = tokens
+    .map((token) => {
+      const result = dictionaryEngine.getEntry(token);
+      const isNonLexical = result.truthStatus === 'NON_LEXICAL';
+      const displayToken = escapeHtml(formatScriptText(token, scriptMode));
+      const canonicalToken = escapeHtml(token);
+
+      if (isNonLexical) {
+        return `<span class="text-inherit opacity-75">${displayToken}</span>`;
+      }
+
+      const isSaved = savedWords.has(token) ? 'saved' : '';
+      const heatClass = getHeatClass(token, savedWords);
+      const hskClass = resolveHskTokenClass(token, result.entry, result.truthStatus, savedWords);
+      const truthClass = `truth-${result.truthStatus.toLowerCase().replace('_', '-')}`;
+      const pinyin = result.entry?.pinyin ? escapeHtml(result.entry.pinyin) : '';
+      const isPhrase = token.length > 1 ? 'phrase' : '';
+      const fadePinyin = smartPinyinFadeEnabled && isTokenMastered(token) ? 'pinyin-faded' : '';
+
+      return `
+        <span class="token-container ${fadePinyin}">
+          ${isOverlay && pinyin ? `<span class="pinyin" aria-hidden="true">${pinyin}</span>` : ''}
+          <span
+            class="sub-token token ${hskClass} ${heatClass} ${isSaved} ${truthClass} ${isPhrase}"
+            role="button"
+            tabindex="0"
+            data-token="${canonicalToken}"
+            data-start="${subtitle.start}"
+          >${displayToken}</span>
+        </span>
+      `;
+    })
+    .join('');
+
+  const fullPinyin = tokens
+    .map((t) => dictionaryEngine.getEntry(t).entry?.pinyin || '')
+    .filter(Boolean)
+    .join(' ');
+
+  if (isTranscript) {
     return `
-      <span class="token-container inline-flex flex-col items-center">
-        <span class="pinyin text-[0.6em] opacity-0 group-hover:opacity-80 transition-opacity leading-none mb-1">${pinyin}</span>
-        <span class="token ${isSaved} ${heatClass} ${truthClass} ${isPhrase}" data-token="${token}" data-stack="${stack}">${token}${tags}</span>
-      </span>
+      <div class="subtitle-row ${extraClass}" data-id="${subtitle.id}" data-start="${subtitle.start}" data-end="${subtitle.end}">
+        <div class="transcript-meta-col">
+          <span class="transcript-timestamp">${formatTimestamp(subtitle.start)}</span>
+          <button
+            type="button"
+            class="replay-btn"
+            data-replay-start="${subtitle.start}"
+            data-replay-end="${subtitle.end}"
+            aria-label="Replay line at ${formatTimestamp(subtitle.start)}"
+            title="Replay line"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
+          </button>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="chinese-line">${tokenHtml}</div>
+          ${fullPinyin ? `<div class="pinyin-line">${escapeHtml(fullPinyin)}</div>` : ''}
+        </div>
+      </div>
     `;
-  }).join('');
-
-  let rowHeatClass = '';
-  if (totalLexical > 0) {
-    const difficultyScore = (unknownCount * 2 + rareCount) / totalLexical;
-    if (difficultyScore > 0.5) rowHeatClass = 'border-l-4 border-red-500/50';
-    else if (difficultyScore > 0.2) rowHeatClass = 'border-l-4 border-orange-500/50';
-    else if (difficultyScore > 0) rowHeatClass = 'border-l-4 border-yellow-500/50';
-    else rowHeatClass = 'border-l-4 border-green-500/50';
   }
 
-  // Generate a full line pinyin for the row (used in transcript)
-  const fullPinyin = tokens.map(t => dictionaryEngine.getEntry(t).entry?.pinyin || '').join(' ');
-
-  const isOverlay = extraClass.includes('overlay-active');
-  const justifyClass = isOverlay ? 'justify-center' : 'justify-start';
-  const textClass = isOverlay ? 'text-center' : 'text-left';
-  const replayBtnHtml = isOverlay ? '' : `<button class="replay-btn text-slate-500 hover:text-accent-primary transition-colors mt-1 shrink-0" onclick="event.stopPropagation(); window.replayFrom(${subtitle.start})">▶</button>`;
-
   return `
-    <div class="subtitle-row group ${extraClass} ${rowHeatClass} flex items-start gap-2" data-id="${subtitle.id}" data-start="${subtitle.start}">
-      ${replayBtnHtml}
-      <div class="flex-1">
-        <div class="chinese-line flex flex-wrap ${justifyClass} items-end gap-x-1">
-          ${tokenHtml}
-        </div>
-        <div class="pinyin-line hidden ${textClass} mt-1 opacity-60 font-light italic">${fullPinyin}</div>
-      </div>
+    <div class="subtitle-row ${extraClass}" data-id="${subtitle.id}" data-start="${subtitle.start}" data-end="${subtitle.end}">
+      <div class="chinese-line">${tokenHtml}</div>
+      ${!isOverlay && fullPinyin ? `<div class="pinyin-line">${escapeHtml(fullPinyin)}</div>` : ''}
     </div>
   `;
 }

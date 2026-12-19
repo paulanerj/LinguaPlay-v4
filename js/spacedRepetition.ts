@@ -1,6 +1,5 @@
 import { ReinforcementClass, TokenLearningState } from './cognitiveTypes.ts';
 import { TokenMemoryRecord } from './pedagogy.ts';
-import { timeAuthority } from './timeAuthority.ts';
 
 export const INTERVALS_MS = {
   RESCUE: 0,

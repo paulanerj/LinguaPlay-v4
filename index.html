@@ -1,90 +1,598 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LinguaPlay - Subtitle Learning Engine</title>
-    <link rel="stylesheet" href="/css/app.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0f17" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="LinguaPlay" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>LinguaPlay — Subtitle Learning Engine</title>
+    <meta
+      name="description"
+      content="Subtitle-driven language learning engine with real-time token interaction and lexical intelligence."
+    />
+    <meta property="og:title" content="LinguaPlay" />
+    <meta
+      property="og:description"
+      content="Subtitle-driven language learning engine with real-time token interaction and lexical intelligence."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/app.css" />
   </head>
-  <body>
+  <body class="mode-intensive">
     <div id="app-container">
-      <div id="main-content">
-        <div id="controls-bar" class="h-[48px] flex items-center justify-between px-4 bg-slate-800 border-y border-slate-700 shrink-0 z-20">
-          <div class="flex items-center gap-3">
-            <button id="btn-load-video" class="ui-btn-compact">Load Content</button>
-            <button id="btn-load-srt" class="ui-btn-compact">Load Subtitles</button>
-            <button id="btn-load-demo-extended" class="ui-btn-compact ml-1">Load Demo (Extended)</button>
-            <select id="view-mode-select" class="ui-btn-compact bg-slate-700 border-none outline-none cursor-pointer ml-2">
-              <option value="CINEMA">Cinema</option>
-              <option value="STUDY">Study</option>
-              <option value="INTENSIVE" selected>Intensive</option>
-            </select>
-            <button id="btn-slow-mode" class="ui-btn-compact ml-2">Speed: 1.0x</button>
-          </div>
+      <!-- Top Studio Header Bar -->
+      <header id="controls-bar" aria-label="Studio controls">
+        <!-- Zone 1: Brand Wordmark -->
+        <div class="brand-wordmark">
+          <span class="brand-mark" aria-hidden="true">语</span>
+          <span>LinguaPlay</span>
+        </div>
 
-          <div class="flex items-center gap-4">
-            <div id="status-line" class="hidden md:block text-[10px] uppercase tracking-widest opacity-40 truncate max-w-[200px]">
-              ready
-            </div>
-            <div id="status-lexicon" class="text-[10px] opacity-40 hidden sm:block">Lexicon: Loading...</div>
-            <label class="flex items-center gap-2 text-[10px] uppercase tracking-widest cursor-pointer opacity-70 hover:opacity-100 transition-opacity font-bold">
-              <input type="checkbox" id="toggle-dev-mode" class="rounded border-slate-600 bg-slate-700 text-accent-primary focus:ring-accent-primary">
-              Dev Mode
-            </label>
+        <!-- Zone 2: Desktop Media & View Mode Controls -->
+        <div class="topbar-nav-group desktop-only" role="toolbar" aria-label="Media and layout controls">
+          <button id="btn-open-library" type="button" class="studio-btn studio-btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            </svg>
+            <span>Lessons</span>
+          </button>
+
+          <button id="btn-load-video" type="button" class="studio-btn">
+            <span>Load Video</span>
+          </button>
+
+          <button id="btn-load-srt" type="button" class="studio-btn">
+            <span>Subtitles</span>
+          </button>
+
+          <div class="segmented-control" role="group" aria-label="View mode">
+            <button type="button" class="segmented-btn" data-mode="CINEMA" aria-pressed="false">Cinema</button>
+            <button type="button" class="segmented-btn" data-mode="STUDY" aria-pressed="false">Study</button>
+            <button type="button" class="segmented-btn is-active" data-mode="INTENSIVE" aria-pressed="true">Intensive</button>
           </div>
         </div>
 
-        <div id="video-surface">
-          <video controls>
-            <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4">
-          </video>
-          <div id="subtitle-display" class="hidden"></div>
+        <!-- Zone 3: Playback Speed, Theme & Drawer Trigger -->
+        <div class="topbar-actions-group">
+          <button id="btn-open-library-mobile" type="button" class="studio-btn studio-btn-primary tablet-compact-only text-xs px-3 min-h-[38px]">
+            Lessons
+          </button>
+
+          <button id="btn-slow-mode" type="button" class="studio-btn tabular-nums min-h-[38px]" aria-label="Playback speed" title="Cycle playback speed">
+            1.0x
+          </button>
+
+          <button id="btn-theme-toggle" type="button" class="studio-icon-btn" aria-label="Switch color theme" title="Toggle light/dark theme">
+            <svg id="icon-sun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" /><path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" /><path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg id="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+
+          <button id="btn-open-sheet" type="button" class="studio-icon-btn" aria-label="Media and studio options" aria-expanded="false" aria-controls="mobile-sheet" title="Studio options">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" x2="20" y1="6" y2="6" />
+              <line x1="4" x2="20" y1="12" y2="12" />
+              <line x1="4" x2="20" y1="18" y2="18" />
+            </svg>
+          </button>
         </div>
+      </header>
 
-        <input type="file" id="input-video" accept="video/*" class="hidden">
-        <input type="file" id="input-srt" accept=".srt" class="hidden">
+      <!-- Hidden File Inputs -->
+      <input type="file" id="input-video" accept="video/*" class="hidden" />
+      <input type="file" id="input-srt" accept=".srt,.vtt" class="hidden" />
+      <input type="file" id="input-backup-json" accept=".json,application/json" class="hidden" />
 
-        <div id="workspace">
-          <div id="transcript-panel"></div>
-          <div id="focus-panel">
-            <div class="flex h-full items-center justify-center opacity-30 text-center px-8">
-              Tap a word in the subtitles to analyze vocabulary.
+      <!-- Main Responsive Two-Zone Studio -->
+      <main id="studio-main">
+        <!-- ZONE 1: LEARNING CORE (Immutable Immersion & Immediate Understanding) -->
+        <section id="learning-core" aria-label="Video and active meaning">
+          <!-- Phone/Tablet Collapsed Mini-Player Bar (visible only when video is folded) -->
+          <div id="mini-player-bar" aria-label="Compact audio player">
+            <button id="btn-mini-play" type="button" class="studio-icon-btn w-[38px] h-[38px] shrink-0" aria-label="Play or pause video">
+              <svg id="icon-mini-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+              <svg id="icon-mini-pause" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+              </svg>
+            </button>
+            <span id="mini-player-line" class="mini-player-line">Ready — tap Play or choose a transcript line</span>
+            <button id="btn-mini-replay" type="button" class="studio-icon-btn w-[38px] h-[38px] shrink-0" aria-label="Replay current line" title="Replay line">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+            <button id="btn-expand-video" type="button" class="studio-btn text-xs px-2.5 min-h-[36px] shrink-0" aria-label="Expand video player">
+              Video
+            </button>
+          </div>
+
+          <div id="video-surface">
+            <video controls playsinline preload="metadata">
+              <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4" />
+            </video>
+            <div id="gesture-hud" class="hidden" aria-live="polite"></div>
+            <div id="subtitle-display" class="hidden" aria-live="polite"></div>
+          </div>
+
+          <!-- Immersion Player Transport & Listening Ergonomics Strip -->
+          <div id="immersion-bar" role="toolbar" aria-label="Immersion playback controls">
+            <div class="immersion-group immersion-transport">
+              <button id="btn-prev-line" type="button" class="immersion-btn" title="Previous line (A)" aria-label="Previous subtitle line">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+                <span>Prev</span>
+              </button>
+              <button id="btn-replay-line" type="button" class="immersion-btn" title="Replay active line (S or R)" aria-label="Replay active line">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Replay</span>
+              </button>
+              <button id="btn-next-line" type="button" class="immersion-btn" title="Next line (D)" aria-label="Next subtitle line">
+                <span>Next</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+              <button id="btn-collapse-video" type="button" class="immersion-btn mobile-collapse-btn" title="Minimize video to focus on study workspace" aria-label="Minimize video player">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m18 15-6-6-6 6" />
+                </svg>
+                <span>Mini</span>
+              </button>
+            </div>
+
+            <div class="immersion-group immersion-study-toggles">
+              <button id="btn-ab-loop" type="button" class="immersion-btn" aria-pressed="false" title="Loop active subtitle line (L)">
+                <span>Loop</span>
+              </button>
+              <button id="btn-auto-pause" type="button" class="immersion-btn" aria-pressed="false" title="Auto-pause after each subtitle (P)">
+                <span>Pause</span>
+              </button>
+              <button id="btn-mask-mode" type="button" class="immersion-btn" title="Cycle subtitle visibility (H)">
+                <span id="mask-mode-label">All Subs</span>
+              </button>
+              <button id="btn-script-toggle" type="button" class="immersion-btn font-[var(--font-cjk)]" title="Switch Simplified / Traditional Chinese">
+                <span id="script-mode-label">简</span>
+              </button>
             </div>
           </div>
-          <div id="sentence-lab" class="collapsed">
-            <div id="sentence-lab-header" class="flex items-center justify-between px-4 py-2 bg-slate-800 border-t border-slate-700 cursor-pointer hover:bg-slate-700 transition-colors">
-              <span class="text-xs font-bold uppercase tracking-widest opacity-60">Sentence Lab</span>
-              <span class="lab-toggle-icon text-[10px] opacity-40">▼</span>
+
+          <div id="learning-strips">
+            <!-- Concise Target Word Meaning Strip -->
+            <div id="quick-word-panel" aria-live="polite">
+              <div class="quick-word-main">
+                <span class="text-sm text-[var(--text-muted)]">Tap any highlighted word in the subtitles or transcript to inspect its meaning.</span>
+              </div>
             </div>
-            <div id="sentence-lab-content" class="p-4 bg-slate-900/50">
-              <div id="sentence-analysis" class="mb-4 p-3 bg-slate-800/40 rounded border border-slate-700/50 text-[10px] font-mono text-slate-400 hidden"></div>
-              <div id="sentence-lab-workspace" class="flex flex-wrap gap-2 min-h-[60px] p-3 border-2 border-dashed border-slate-700 rounded-lg bg-slate-900/80"></div>
-              <div id="sentence-lab-controls" class="flex flex-wrap gap-2 mt-4">
-                <button id="btn-lab-tts" class="ui-btn-compact bg-blue-600/20 text-blue-400 border border-blue-500/30 hover:bg-blue-600/30">🔊 Sentence TTS</button>
-                <button id="btn-lab-replay" class="ui-btn-compact bg-accent-primary/20 text-accent-primary border border-accent-primary/30 hover:bg-accent-primary/30">▶ Replay Movie Line</button>
-                <div class="h-6 w-[1px] bg-slate-700 mx-1"></div>
-                <button id="btn-lab-structure" class="ui-btn-compact bg-slate-700/50 text-slate-300 border border-slate-600/50 hover:bg-slate-700">Structure</button>
-                <button id="btn-lab-shuffle" class="ui-btn-compact bg-slate-700/50 text-slate-300 border border-slate-600/50 hover:bg-slate-700">Shuffle</button>
-                <button id="btn-lab-reset" class="ui-btn-compact bg-slate-700/50 text-slate-300 border border-slate-600/50 hover:bg-slate-700">Reset</button>
+
+            <!-- Active Sentence Translation Strip -->
+            <div id="sentence-panel" aria-live="polite">
+              <div class="sentence-panel-copy">
+                <span class="sentence-panel-label">Active Sentence</span>
+                <span id="sentence-panel-text" class="sentence-panel-text text-[var(--text-muted)]">Play the video or select a transcript line to see its translation.</span>
+              </div>
+              <div class="sentence-panel-actions">
+                <div class="segmented-control" role="group" aria-label="Translation style">
+                  <button type="button" class="segmented-btn is-active" data-translation-mode="natural" aria-pressed="true">Natural</button>
+                  <button type="button" class="segmented-btn" data-translation-mode="literal" aria-pressed="false">Literal</button>
+                </div>
+                <button id="btn-sentence-tts" type="button" class="studio-icon-btn" aria-label="Pronounce active sentence" title="Pronounce sentence">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                </button>
+                <button id="btn-sentence-replay" type="button" class="studio-icon-btn" aria-label="Replay active line" title="Replay line">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                </button>
               </div>
             </div>
           </div>
-          <div id="phrase-explorer" class="hidden border-t border-slate-700 bg-slate-900/80">
-            <div id="phrase-explorer-header" class="flex items-center justify-between px-4 py-2 bg-slate-800 border-b border-slate-700">
-              <span class="text-xs font-bold uppercase tracking-widest opacity-60">Phrase Explorer</span>
-              <button id="btn-close-explorer" class="text-lg opacity-40 hover:opacity-100">×</button>
+        </section>
+
+        <!-- ZONE 2: TABBED STUDY WORKSPACE (Strictly Scoped Below/Beside Boundary) -->
+        <aside id="study-workspace" aria-label="Study workspace">
+          <!-- Desktop & Tablet Top Tab Bar -->
+          <div id="tab-bar" role="tablist" aria-label="Study tools">
+            <button type="button" role="tab" id="tab-transcript" class="workspace-tab-btn" data-tab="transcript" aria-selected="true" aria-controls="pane-transcript">
+              <span>Transcript</span>
+              <span id="transcript-count" class="tab-count">0</span>
+            </button>
+            <button type="button" role="tab" id="tab-word" class="workspace-tab-btn" data-tab="word" aria-selected="false" aria-controls="pane-word">
+              <span>Word Study</span>
+            </button>
+            <button type="button" role="tab" id="tab-lab" class="workspace-tab-btn" data-tab="lab" aria-selected="false" aria-controls="pane-lab">
+              <span>Sentence Lab</span>
+            </button>
+            <button type="button" role="tab" id="tab-saved" class="workspace-tab-btn" data-tab="saved" aria-selected="false" aria-controls="pane-saved">
+              <span>Review</span>
+              <span id="saved-count" class="tab-count">0</span>
+            </button>
+            <button type="button" role="tab" id="tab-progress" class="workspace-tab-btn" data-tab="progress" aria-selected="false" aria-controls="pane-progress">
+              <span>Progress</span>
+            </button>
+            <button type="button" role="tab" id="tab-dev" class="workspace-tab-btn hidden" data-tab="dev" aria-selected="false" aria-controls="pane-dev">
+              <span>Inspector</span>
+            </button>
+          </div>
+
+          <!-- Strictly Scoped Tab Content Area -->
+          <div id="tab-content">
+            <!-- Pane 1: Virtualized Transcript with Instant Search & HSK Filters -->
+            <div id="pane-transcript" class="tab-pane tab-pane-flush is-active" role="tabpanel" aria-labelledby="tab-transcript">
+              <div class="transcript-toolbar">
+                <div class="transcript-search-row">
+                  <div class="transcript-search-wrap">
+                    <svg class="transcript-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <input
+                      id="transcript-search"
+                      type="search"
+                      class="transcript-search-input"
+                      placeholder="Search Hanzi, pinyin, or English..."
+                      aria-label="Search transcript lines"
+                    />
+                    <button id="btn-transcript-search-clear" type="button" class="transcript-search-clear hidden" aria-label="Clear search">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                  <button id="btn-scrub-mode" type="button" class="studio-btn text-xs py-1 px-2.5 min-h-[36px] shrink-0" aria-pressed="false" title="Scroll subtitles to continuously scrub the video">
+                    Scrub
+                  </button>
+                  <button id="btn-jump-active" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2.5 min-h-[36px] shrink-0">
+                    Follow
+                  </button>
+                </div>
+
+                <div class="transcript-filter-row" role="group" aria-label="Filter transcript lines">
+                  <button type="button" class="filter-tab-btn is-active" data-transcript-filter="all" aria-pressed="true">All</button>
+                  <button type="button" class="filter-tab-btn" data-transcript-filter="saved" aria-pressed="false">Saved</button>
+                  <button type="button" class="filter-tab-btn" data-transcript-filter="new" aria-pressed="false">New</button>
+                  <button type="button" class="filter-tab-btn" data-transcript-filter="hsk12" aria-pressed="false">HSK 1–2</button>
+                  <button type="button" class="filter-tab-btn" data-transcript-filter="hsk34" aria-pressed="false">HSK 3–4</button>
+                </div>
+
+                <div class="transcript-meta-row">
+                  <span id="transcript-meta" class="transcript-summary truncate">Loading subtitles...</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span id="transcript-scrub-hud" class="hidden font-mono text-[11px] text-[var(--accent-primary)] tabular-nums shrink-0"></span>
+                    <button id="btn-scene-vocab" type="button" class="filter-tab-btn min-h-[28px] py-0.5 px-2.5 text-[11px]" aria-pressed="false" title="Preview key i+1 vocabulary in this scene">
+                      Vocab
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div id="scene-vocab-drawer" class="hidden"></div>
+              <div id="transcript-viewport-wrap">
+                <div id="transcript-scrub-reticle" class="hidden" aria-hidden="true"></div>
+                <div id="transcript-panel" class="studio-scroll" aria-label="Interactive transcript"></div>
+                <div id="transcript-scrub-rail" class="hidden" role="slider" aria-label="Scrub video by subtitle line" tabindex="0">
+                  <div class="scrub-rail-track"></div>
+                  <div id="transcript-scrub-thumb"></div>
+                  <div id="transcript-scrub-preview" class="hidden"></div>
+                </div>
+              </div>
             </div>
-            <div id="phrase-explorer-content" class="p-4 overflow-y-auto max-h-[300px]">
-              <!-- Dynamic Content -->
+
+            <!-- Pane 2: Word Study (Tone Contour + Focus Panel + Phrase Explorer + Shadowing Lab) -->
+            <div id="pane-word" class="tab-pane studio-scroll" role="tabpanel" aria-labelledby="tab-word">
+              <div id="focus-panel"></div>
+              <div id="phrase-explorer" class="hidden mt-4 pt-4 border-t border-[var(--border-subtle)]">
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="study-section-title m-0">Phrase Explorer</h3>
+                  <button id="btn-close-explorer" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2.5 min-h-[36px]" aria-label="Close phrase explorer">
+                    Close
+                  </button>
+                </div>
+                <div id="phrase-explorer-content"></div>
+              </div>
+            </div>
+
+            <!-- Pane 3: Sentence Lab 2.0 -->
+            <div id="pane-lab" class="tab-pane studio-scroll" role="tabpanel" aria-labelledby="tab-lab">
+              <div class="flex flex-col gap-4">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="segmented-control" role="group" aria-label="Sentence Lab mode">
+                    <button type="button" class="segmented-btn is-active" data-lab-mode="builder" aria-pressed="true">Builder</button>
+                    <button type="button" class="segmented-btn" data-lab-mode="cloze" aria-pressed="false">Cloze</button>
+                    <button type="button" class="segmented-btn" data-lab-mode="dictate" aria-pressed="false">Dictate</button>
+                    <button type="button" class="segmented-btn" data-lab-mode="grammar" aria-pressed="false">Grammar</button>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button id="btn-lab-tts" type="button" class="studio-btn studio-btn-primary text-xs py-1.5 px-3 min-h-[38px]">
+                      Speak
+                    </button>
+                    <button id="btn-lab-replay" type="button" class="studio-btn text-xs py-1.5 px-3 min-h-[38px]">
+                      Clip
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Sub-Mode 1: Word-Order Builder -->
+                <div id="lab-mode-builder" class="flex flex-col gap-3">
+                  <p class="text-xs text-[var(--text-muted)] m-0">
+                    Tap any tile to hear it. After tapping Shuffle, tap two tiles to swap them or drag to rebuild the sentence.
+                  </p>
+                  <div id="sentence-analysis" class="hidden text-xs font-mono text-[var(--text-secondary)] p-3 rounded-[var(--radius-md)] bg-[var(--surface-elevated)] border border-[var(--border-subtle)]"></div>
+                  <div id="sentence-lab-workspace" aria-label="Reorderable sentence tokens"></div>
+                  <div id="sentence-lab-feedback" class="lab-feedback hidden"></div>
+                  <div id="sentence-lab-controls" class="grid grid-cols-3 gap-2">
+                    <button id="btn-lab-structure" type="button" class="studio-btn min-h-[42px]" aria-pressed="false">
+                      Structure
+                    </button>
+                    <button id="btn-lab-shuffle" type="button" class="studio-btn min-h-[42px]">
+                      Shuffle
+                    </button>
+                    <button id="btn-lab-reset" type="button" class="studio-btn studio-btn-ghost min-h-[42px]">
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Sub-Mode 2: Cloze Recall Quiz -->
+                <div id="lab-mode-cloze" class="hidden"></div>
+
+                <!-- Sub-Mode 3: Active Listening Dictation Studio -->
+                <div id="lab-mode-dictate" class="hidden"></div>
+
+                <!-- Sub-Mode 4: Grammar Pattern Breakdown -->
+                <div id="lab-mode-grammar" class="hidden"></div>
+              </div>
+            </div>
+
+            <!-- Pane 4: Saved Deck & FSRS Review Studio -->
+            <div id="pane-saved" class="tab-pane studio-scroll" role="tabpanel" aria-labelledby="tab-saved">
+              <div id="saved-panel-content" class="flex flex-col gap-4"></div>
+            </div>
+
+            <!-- Pane 5: Learner Mastery, Streaks & Backup Dashboard -->
+            <div id="pane-progress" class="tab-pane studio-scroll" role="tabpanel" aria-labelledby="tab-progress">
+              <div id="progress-panel-content" class="flex flex-col gap-4"></div>
+            </div>
+
+            <!-- Pane 6: Developer Inspector (Only visible when Dev Mode is enabled) -->
+            <div id="pane-dev" class="tab-pane studio-scroll" role="tabpanel" aria-labelledby="tab-dev">
+              <div id="dev-panel-content" class="flex flex-col gap-4"></div>
             </div>
           </div>
+        </aside>
+      </main>
+
+      <!-- Mobile Fixed Thumb-Zone Bottom Tab Bar (< 768px — 5 Balanced Destinations) -->
+      <nav id="mobile-tab-bar" role="tablist" aria-label="Study workspace tabs">
+        <button type="button" role="tab" class="mobile-tab-btn" data-tab="transcript" aria-selected="true" aria-controls="pane-transcript">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h10" />
+          </svg>
+          <span>Lines</span>
+        </button>
+        <button type="button" role="tab" class="mobile-tab-btn" data-tab="word" aria-selected="false" aria-controls="pane-word">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+          <span>Study</span>
+        </button>
+        <button type="button" role="tab" class="mobile-tab-btn" data-tab="lab" aria-selected="false" aria-controls="pane-lab">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="7" height="7" x="3" y="3" rx="1.5" />
+            <rect width="7" height="7" x="14" y="3" rx="1.5" />
+            <rect width="7" height="7" x="3" y="14" rx="1.5" />
+            <rect width="7" height="7" x="14" y="14" rx="1.5" />
+          </svg>
+          <span>Lab</span>
+        </button>
+        <button type="button" role="tab" class="mobile-tab-btn" data-tab="saved" aria-selected="false" aria-controls="pane-saved">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+          </svg>
+          <span>Review</span>
+        </button>
+        <button type="button" role="tab" class="mobile-tab-btn" data-tab="progress" aria-selected="false" aria-controls="pane-progress">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18" />
+            <path d="m19 9-5 5-4-4-3 3" />
+          </svg>
+          <span>Progress</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Graded Lesson Library Modal / Sheet -->
+    <div id="library-backdrop" aria-hidden="true"></div>
+    <div id="library-modal" role="dialog" aria-modal="true" aria-labelledby="library-title" aria-hidden="true">
+      <div class="sheet-handle sm:hidden" aria-hidden="true"></div>
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 id="library-title" class="font-[var(--font-display)] text-base font-semibold text-[var(--text-primary)] m-0">
+            Lesson Library &amp; Studio
+          </h2>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5 mb-0">
+            Study graded HSK 1–4 scenes or paste your own Mandarin script or bilingual SRT.
+          </p>
+        </div>
+        <button id="btn-close-library" type="button" class="studio-icon-btn" aria-label="Close library">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="segmented-control w-full grid grid-cols-3 mb-4" role="group" aria-label="Lesson library view">
+        <button type="button" class="segmented-btn py-2 is-active" data-library-view="curated" aria-pressed="true">Curated</button>
+        <button type="button" class="segmented-btn py-2" data-library-view="custom" aria-pressed="false">My Lessons (0)</button>
+        <button type="button" class="segmented-btn py-2" data-library-view="create" aria-pressed="false">+ Create</button>
+      </div>
+      <div id="library-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+
+    <!-- Media & Studio Options Slide-Up Sheet -->
+    <div id="mobile-sheet-backdrop" aria-hidden="true"></div>
+    <div id="mobile-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="sheet-title" class="font-[var(--font-display)] text-base font-semibold text-[var(--text-primary)] m-0">
+          Media &amp; Studio Options
+        </h2>
+        <button id="btn-close-sheet" type="button" class="studio-icon-btn" aria-label="Close options">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-4">
+        <!-- Media Sources -->
+        <div class="flex flex-col gap-2">
+          <div class="text-xs font-medium text-[var(--text-muted)]">Media Sources</div>
+          <button id="sheet-btn-library" type="button" class="sheet-action-btn">
+            <span>Browse Graded Lessons</span>
+            <span class="text-xs text-[var(--accent-primary)]">HSK 1–4</span>
+          </button>
+          <button id="sheet-btn-video" type="button" class="sheet-action-btn">
+            <span>Load Local Video</span>
+            <span class="text-xs text-[var(--text-muted)]">MP4 / WebM</span>
+          </button>
+          <button id="sheet-btn-srt" type="button" class="sheet-action-btn">
+            <span>Load Local Subtitles</span>
+            <span class="text-xs text-[var(--text-muted)]">SRT / VTT</span>
+          </button>
+        </div>
+
+        <!-- View Mode -->
+        <div class="flex flex-col gap-2">
+          <div class="text-xs font-medium text-[var(--text-muted)]">Layout Mode</div>
+          <div class="segmented-control w-full grid grid-cols-3" role="group" aria-label="Layout mode">
+            <button type="button" class="segmented-btn py-2.5" data-mode="CINEMA" aria-pressed="false">Cinema</button>
+            <button type="button" class="segmented-btn py-2.5" data-mode="STUDY" aria-pressed="false">Study</button>
+            <button type="button" class="segmented-btn py-2.5 is-active" data-mode="INTENSIVE" aria-pressed="true">Intensive</button>
+          </div>
+        </div>
+
+        <!-- Playback Speed -->
+        <div class="flex flex-col gap-2">
+          <div class="text-xs font-medium text-[var(--text-muted)]">Playback Speed</div>
+          <div class="segmented-control w-full grid grid-cols-4" role="group" aria-label="Playback speed">
+            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="0.5">0.5x</button>
+            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="0.75">0.75x</button>
+            <button type="button" class="segmented-btn py-2.5 tabular-nums is-active" data-speed="1">1.0x</button>
+            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="1.25">1.25x</button>
+          </div>
+        </div>
+
+        <!-- Subtitle Timing Sync Offset -->
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="text-sm font-medium text-[var(--text-primary)]">Subtitle Sync Offset</div>
+            <div id="offset-readout" class="text-xs font-mono tabular-nums text-[var(--text-muted)]">0.00s</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-offset-minus" type="button" class="studio-btn text-xs px-3 min-h-[40px] tabular-nums">-0.25s</button>
+            <button id="btn-offset-reset" type="button" class="studio-btn studio-btn-ghost text-xs px-2.5 min-h-[40px]">Reset</button>
+            <button id="btn-offset-plus" type="button" class="studio-btn text-xs px-3 min-h-[40px] tabular-nums">+0.25s</button>
+          </div>
+        </div>
+
+        <!-- Smart Pinyin Fade-Out (Graduated Scaffolding) -->
+        <div class="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-medium text-[var(--text-primary)]">Smart Pinyin Fade-Out</div>
+            <div class="text-xs text-[var(--text-muted)]">Auto-hide pinyin on FSRS-mastered words (tap to peek)</div>
+          </div>
+          <input
+            type="checkbox"
+            id="toggle-smart-pinyin"
+            class="w-5 h-5 accent-[var(--accent-primary)] cursor-pointer"
+            aria-label="Enable smart pinyin fade-out"
+          />
+        </div>
+
+        <!-- Install Offline PWA (Auto-hidden when already standalone) -->
+        <div id="pwa-install-section" class="hidden pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-2">
+          <button id="btn-pwa-install" type="button" class="studio-btn studio-btn-primary w-full min-h-[44px]">
+            Install LinguaPlay App
+          </button>
+          <p id="pwa-install-subtext" class="text-xs text-[var(--text-muted)] m-0">
+            Add to your home screen for offline study &amp; full-screen video.
+          </p>
+        </div>
+
+        <!-- Developer Inspector Toggle -->
+        <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-2.5">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <div class="text-sm font-medium text-[var(--text-primary)]">Developer Inspector</div>
+              <div class="text-xs text-[var(--text-muted)]">Show Worker performance and memory trace</div>
+            </div>
+            <input
+              type="checkbox"
+              id="toggle-dev-mode"
+              class="w-5 h-5 accent-[var(--accent-primary)] cursor-pointer"
+              aria-label="Enable developer inspector"
+            />
+          </div>
+          <button id="sheet-btn-open-dev" type="button" class="sheet-action-btn hidden">
+            <span>Open Developer Inspector</span>
+            <span class="text-xs text-[var(--accent-primary)]">View</span>
+          </button>
         </div>
       </div>
     </div>
 
-    <div id="quick-preview-tooltip" class="hidden"></div>
+    <!-- iOS Safari Add-to-Home-Screen Install Guide -->
+    <div id="ios-install-backdrop" aria-hidden="true"></div>
+    <div id="ios-install-modal" role="dialog" aria-modal="true" aria-labelledby="ios-install-title" aria-hidden="true">
+      <h3 id="ios-install-title" class="font-[var(--font-display)] text-base font-semibold text-[var(--text-primary)] m-0">
+        Install on iPhone or iPad
+      </h3>
+      <p class="text-xs text-[var(--text-secondary)] mt-2 mb-4 leading-relaxed">
+        1. Tap the <strong>Share</strong> button in Safari&apos;s toolbar.<br />
+        2. Scroll down and tap <strong>Add to Home Screen</strong>.<br />
+        3. Tap <strong>Add</strong> to launch LinguaPlay full-screen offline.
+      </p>
+      <button id="btn-close-ios-guide" type="button" class="studio-btn studio-btn-primary w-full min-h-[42px]">
+        Got it
+      </button>
+    </div>
+
+    <!-- Non-Intrusive Offline Connectivity Indicator -->
+    <div id="offline-banner" class="hidden" role="status" aria-live="polite">
+      Offline Mode — Studying with cached lexicon &amp; saved lessons
+    </div>
+
+    <!-- Token Quick Preview Tooltip -->
+    <div id="quick-preview-tooltip" class="hidden" role="tooltip"></div>
 
     <script type="module" src="/js/app.ts"></script>
   </body>
 </html>
-
