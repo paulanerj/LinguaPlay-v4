@@ -24,8 +24,10 @@ import { getDisplayPinyin } from '../engine/dictionaryFormatter.ts';
 import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { bookmarkStore } from '../engine/bookmarkStore.ts';
 import { soundEffects } from './soundEffects.ts';
+import { matchesHskTranscriptFilter } from '../engine/hskBands.ts';
+import { subtitleSyncView } from './subtitleSyncView.ts';
 
-export type TranscriptFilter = 'all' | 'iplus1' | 'saved' | 'new' | 'bookmarked' | 'hsk12' | 'hsk34';
+export type TranscriptFilter = 'all' | 'iplus1' | 'saved' | 'new' | 'bookmarked' | 'hsk12' | 'hsk34' | 'hsk56';
 
 export interface TranscriptActions {
   onSeekToLine: (start: number) => void;
@@ -61,10 +63,16 @@ export class TranscriptController {
   private filterDot: HTMLElement | null;
   private focusModeBtn: HTMLElement | null;
   private readerModeBtn: HTMLElement | null;
+  private viewMenuBtn: HTMLElement | null;
+  private viewDrawer: HTMLElement | null;
+  private viewDot: HTMLElement | null;
+  private vocabLabelEl: HTMLElement | null;
   private paneEl: HTMLElement | null;
   private compFillEl: HTMLElement | null;
   private compReadoutEl: HTMLElement | null;
   private searchDrawerOpen = false;
+  private viewDrawerOpen = false;
+  private autoFollow = true;
   private actions: TranscriptActions;
 
   private allSubtitles: Subtitle[] = [];
@@ -117,6 +125,7 @@ export class TranscriptController {
     this.followBtn = document.getElementById('btn-jump-active');
     this.scrubModeBtn = document.getElementById('btn-scrub-mode');
     this.vocabBtn = document.getElementById('btn-scene-vocab');
+    this.vocabLabelEl = document.getElementById('transcript-vocab-label');
     this.vocabDrawer = document.getElementById('scene-vocab-drawer');
     this.scrubReticle = document.getElementById('transcript-scrub-reticle');
     this.scrubHud = document.getElementById('transcript-scrub-hud');
@@ -130,6 +139,9 @@ export class TranscriptController {
     this.filterDot = document.getElementById('transcript-filter-dot');
     this.focusModeBtn = document.getElementById('btn-focus-mode');
     this.readerModeBtn = document.getElementById('btn-reader-mode');
+    this.viewMenuBtn = document.getElementById('btn-transcript-view-menu');
+    this.viewDrawer = document.getElementById('transcript-view-drawer');
+    this.viewDot = document.getElementById('transcript-view-dot');
     this.paneEl = document.getElementById('pane-transcript');
     this.compFillEl = document.getElementById('transcript-comp-fill');
     this.compReadoutEl = document.getElementById('transcript-comp-readout');
@@ -143,21 +155,26 @@ export class TranscriptController {
         this.syncBookmarkRowClasses();
       }
     });
+    wordStatusStore.subscribe(() => {
+      this.syncWordStatuses();
+    });
     this.bindSearchAndFilters();
+    this.bindViewMenu();
     this.bindScrubbingControls();
     this.bindVocabBriefing();
     this.bindFocusMode();
     this.bindReaderMode();
     this.bindSwipeGestures();
+    subtitleSyncView.mount();
+    window.addEventListener('linguaplay:subtitle-sync-changed', () => {
+      this.syncViewActiveDot();
+    });
 
     this.container?.addEventListener(
       'scroll',
       () => {
         if (!this.isProgrammaticScroll) {
           this.lastUserScroll = Date.now();
-          if (this.activeSubtitleId !== null) {
-            this.followBtn?.classList.remove('hidden');
-          }
         }
         if (this.isVirtualized) {
           this.scheduleVirtualRender();
@@ -194,12 +211,26 @@ export class TranscriptController {
     }
 
     this.followBtn?.addEventListener('click', () => {
-      this.lastUserScroll = 0;
-      this.followBtn?.classList.add('hidden');
-      if (this.searchQuery || this.activeFilter !== 'all') {
-        this.resetFilters();
+      if (this.autoFollow && Date.now() - this.lastUserScroll <= 2800 && this.activeSubtitleId !== null) {
+        this.lastUserScroll = 0;
+        if (this.searchQuery || this.activeFilter !== 'all') {
+          this.resetFilters();
+        }
+        this.scrollToActive(true);
+        return;
       }
-      this.scrollToActive(true);
+      this.autoFollow = !this.autoFollow;
+      this.followBtn?.classList.toggle('is-active', this.autoFollow);
+      this.followBtn?.setAttribute('aria-pressed', String(this.autoFollow));
+      soundEffects.play(this.autoFollow ? 'toggleOn' : 'toggleOff', true);
+      if (this.autoFollow) {
+        this.lastUserScroll = 0;
+        if (this.searchQuery || this.activeFilter !== 'all') {
+          this.resetFilters();
+        }
+        this.scrollToActive(true);
+      }
+      this.syncViewActiveDot();
     });
 
     this.container?.addEventListener('click', (e) => {
@@ -302,6 +333,46 @@ export class TranscriptController {
     });
   }
 
+  private bindViewMenu() {
+    this.viewMenuBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setViewDrawerOpen(!this.viewDrawerOpen);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!this.viewDrawerOpen) return;
+      const target = e.target as Node;
+      if (this.viewDrawer?.contains(target) || this.viewMenuBtn?.contains(target)) return;
+      this.setViewDrawerOpen(false);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.viewDrawerOpen) {
+        this.setViewDrawerOpen(false);
+      }
+    });
+  }
+
+  private setViewDrawerOpen(open: boolean) {
+    this.viewDrawerOpen = open;
+    this.viewDrawer?.classList.toggle('hidden', !open);
+    this.viewMenuBtn?.classList.toggle('is-active', open);
+    this.viewMenuBtn?.setAttribute('aria-expanded', String(open));
+    if (open && this.searchDrawerOpen) {
+      this.setSearchDrawerOpen(false);
+    }
+  }
+
+  private syncViewActiveDot() {
+    const hasNonDefault =
+      this.focusMode ||
+      this.readerMode ||
+      this.scrubMode ||
+      !this.autoFollow ||
+      subtitleSyncView.isNonDefaultActive();
+    this.viewDot?.classList.toggle('hidden', !hasNonDefault);
+  }
+
   private bindReaderMode() {
     this.readerModeBtn?.addEventListener('click', () => {
       this.readerMode = !this.readerMode;
@@ -309,6 +380,7 @@ export class TranscriptController {
       this.readerModeBtn?.setAttribute('aria-pressed', String(this.readerMode));
       soundEffects.play(this.readerMode ? 'toggleOn' : 'toggleOff', true);
       this.readerLimit = 90;
+      this.syncViewActiveDot();
       this.renderVisibleList();
     });
   }
@@ -316,6 +388,8 @@ export class TranscriptController {
   setLessonContext(lessonId: string, lessonTitle: string) {
     this.lessonId = lessonId || 'default';
     this.lessonTitle = lessonTitle || 'Lesson';
+    subtitleSyncView.setActiveLesson(this.lessonId);
+    this.syncViewActiveDot();
     this.bookmarkedIds = bookmarkStore.getIdsForLesson(this.lessonId);
     if (this.activeFilter === 'bookmarked') {
       this.applyFiltersAndRender();
@@ -400,6 +474,7 @@ export class TranscriptController {
     this.focusModeBtn?.classList.toggle('is-active', enabled);
     this.focusModeBtn?.setAttribute('aria-pressed', String(enabled));
     this.paneEl?.classList.toggle('transcript-focus-mode', enabled);
+    this.syncViewActiveDot();
     this.actions.onFocusModeChange?.(enabled);
   }
 
@@ -688,6 +763,7 @@ export class TranscriptController {
     this.scrubModeBtn?.classList.toggle('is-active', enabled);
     this.scrubModeBtn?.setAttribute('aria-pressed', String(enabled));
     this.scrubReticle?.classList.toggle('hidden', !enabled);
+    this.syncViewActiveDot();
     if (!enabled) {
       this.scrubHud?.classList.add('hidden');
     } else if (this.visibleSubtitles.length > 0) {
@@ -784,6 +860,7 @@ export class TranscriptController {
     this.searchToggleBtn?.classList.toggle('is-active', open);
     this.searchToggleBtn?.setAttribute('aria-expanded', String(open));
     if (open) {
+      if (this.viewDrawerOpen) this.setViewDrawerOpen(false);
       setTimeout(() => this.searchInput?.focus(), 20);
     }
   }
@@ -885,18 +962,16 @@ export class TranscriptController {
         return res.truthStatus !== 'NON_LEXICAL' && wordStatusStore.getStatus(t) === 0;
       });
       if (!hasNewLexical) return false;
-    } else if (this.activeFilter === 'hsk12') {
-      const hasHsk12 = tokens.some((t) => {
-        const hsk = dictionaryEngine.getEntry(t).entry?.hsk;
-        return hsk === 1 || hsk === 2;
-      });
-      if (!hasHsk12) return false;
-    } else if (this.activeFilter === 'hsk34') {
-      const hasHsk34 = tokens.some((t) => {
-        const hsk = dictionaryEngine.getEntry(t).entry?.hsk;
-        return hsk === 3 || hsk === 4;
-      });
-      if (!hasHsk34) return false;
+    } else if (
+      this.activeFilter === 'hsk12' ||
+      this.activeFilter === 'hsk34' ||
+      this.activeFilter === 'hsk56'
+    ) {
+      const filterKey = this.activeFilter;
+      const hasHskMatch = tokens.some((t) =>
+        matchesHskTranscriptFilter(t, filterKey, dictionaryEngine.getEntry(t).entry?.hsk)
+      );
+      if (!hasHskMatch) return false;
     }
 
     if (!this.searchQuery) return true;
@@ -930,7 +1005,7 @@ export class TranscriptController {
   }
 
   private canAutoScroll(): boolean {
-    if (this.scrubMode || this.isRailDragging) return false;
+    if (!this.autoFollow || this.scrubMode || this.isRailDragging) return false;
     return Date.now() - this.lastUserScroll > 2800 && this.searchQuery === '' && this.activeFilter === 'all';
   }
 
@@ -976,6 +1051,7 @@ export class TranscriptController {
       this.metaEl.textContent = '0 lines';
       if (this.compFillEl) this.compFillEl.style.transform = 'scaleX(0)';
       if (this.compReadoutEl) this.compReadoutEl.textContent = '';
+      if (this.vocabLabelEl) this.vocabLabelEl.textContent = 'i+1 Vocab';
       return;
     }
 
@@ -1003,21 +1079,26 @@ export class TranscriptController {
       this.lastComprehensionPercent = report.familiarPercent;
       this.lastComprehensionNewCount = report.newUniqueCount;
       this.lastComprehensionIPlusOneCount = iPlusOneCount;
-      this.lastComprehensionSummary = `${lineLabel} · ${report.familiarPercent}% known`;
+      const iPlusPart = iPlusOneCount > 0 ? ` · ${iPlusOneCount} i+1` : '';
+      this.lastComprehensionSummary = `${report.familiarPercent}% known${iPlusPart} · ${lineLabel}`;
     }
 
     if (this.compFillEl) {
       this.compFillEl.style.transform = `scaleX(${(this.lastComprehensionPercent / 100).toFixed(3)})`;
     }
     if (this.compReadoutEl) {
-      const iPlusSuffix =
-        this.lastComprehensionIPlusOneCount > 0 ? ` · ${this.lastComprehensionIPlusOneCount} i+1` : '';
-      this.compReadoutEl.textContent = `${this.lastComprehensionPercent}% known · ${this.lastComprehensionNewCount} new${iPlusSuffix}`;
+      this.compReadoutEl.textContent = `${this.lastComprehensionPercent}% known, ${this.lastComprehensionNewCount} new words`;
+    }
+    if (this.vocabLabelEl) {
+      this.vocabLabelEl.textContent =
+        this.lastComprehensionIPlusOneCount > 0
+          ? `${this.lastComprehensionIPlusOneCount} i+1`
+          : 'i+1 Vocab';
     }
 
     const isFiltered = this.searchQuery !== '' || this.activeFilter !== 'all';
     if (isFiltered) {
-      this.metaEl.textContent = `${this.visibleSubtitles.length.toLocaleString()} of ${this.allSubtitles.length.toLocaleString()} matching`;
+      this.metaEl.textContent = `${this.visibleSubtitles.length.toLocaleString()} of ${this.allSubtitles.length.toLocaleString()} · ${this.lastComprehensionPercent}% known`;
       return;
     }
 

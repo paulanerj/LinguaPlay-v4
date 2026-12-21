@@ -13,6 +13,8 @@ import { wordStatusStore, WordStatus } from './wordStatusStore.ts';
 import { TonePairStat, toneStatsStore } from './toneStatsStore.ts';
 import { wordNotesStore } from './wordNotesStore.ts';
 import { bookmarkStore, SavedSentenceBookmark } from './bookmarkStore.ts';
+import { computeHskBands, HskBandMetrics, HskSystem } from './hskBands.ts';
+import { SubtitleTimingConfig, subtitleTimingStore } from './subtitleTimingOffset.ts';
 
 const STORAGE_KEY = 'linguaplay_progress_v1';
 
@@ -24,6 +26,7 @@ export interface DailyActivity {
   lessonsOpened: number;
   charsImmersed?: number;
   wordsMastered?: number;
+  drillsCompleted?: number;
 }
 
 export interface LessonWatchProgress {
@@ -43,14 +46,7 @@ export interface ProgressSnapshot {
   lessonProgress: Record<string, LessonWatchProgress>;
 }
 
-export interface HSKBandProgress {
-  level: number;
-  label: string;
-  encountered: number;
-  saved: number;
-  mastered: number;
-  targetBenchmark: number;
-}
+export type HSKBandProgress = HskBandMetrics;
 
 export interface BackupPayload {
   version: 1;
@@ -62,6 +58,7 @@ export interface BackupPayload {
   toneStats?: Record<string, TonePairStat>;
   wordNotes?: Record<string, string>;
   bookmarks?: SavedSentenceBookmark[];
+  subtitleSync?: Record<string, SubtitleTimingConfig>;
 }
 
 function getLocalDateKey(date = new Date()): string {
@@ -79,7 +76,8 @@ function getEmptyDay(date: string): DailyActivity {
     studySeconds: 0,
     lessonsOpened: 0,
     charsImmersed: 0,
-    wordsMastered: 0
+    wordsMastered: 0,
+    drillsCompleted: 0
   };
 }
 
@@ -89,6 +87,14 @@ class ProgressStore {
 
   constructor() {
     this.state = this.load();
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('linguaplay:words-mastered', (e: Event) => {
+        const count = Number((e as CustomEvent<{ count?: number }>).detail?.count || 0);
+        if (count > 0) {
+          this.recordWordsMastered(count);
+        }
+      });
+    }
   }
 
   private load(): ProgressSnapshot {
@@ -173,8 +179,19 @@ class ProgressStore {
   }
 
   recordWordMastered() {
+    this.recordWordsMastered(1);
+  }
+
+  recordWordsMastered(count: number) {
+    if (count <= 0 || !Number.isFinite(count)) return;
     const today = this.ensureToday();
-    today.wordsMastered = (today.wordsMastered || 0) + 1;
+    today.wordsMastered = (today.wordsMastered || 0) + Math.round(count);
+    this.save();
+  }
+
+  recordDrillCompleted() {
+    const today = this.ensureToday();
+    today.drillsCompleted = (today.drillsCompleted || 0) + 1;
     this.save();
   }
 
@@ -319,8 +336,22 @@ class ProgressStore {
     };
   }
 
-  getLast7Days(): Array<{ key: string; shortLabel: string; reviews: number; words: number; minutes: number }> {
-    const days: Array<{ key: string; shortLabel: string; reviews: number; words: number; minutes: number }> = [];
+  getLast7Days(): Array<{
+    key: string;
+    shortLabel: string;
+    reviews: number;
+    words: number;
+    minutes: number;
+    wordsMastered: number;
+  }> {
+    const days: Array<{
+      key: string;
+      shortLabel: string;
+      reviews: number;
+      words: number;
+      minutes: number;
+      wordsMastered: number;
+    }> = [];
     const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const now = new Date();
 
@@ -334,7 +365,8 @@ class ProgressStore {
         shortLabel: offset === 0 ? 'Today' : weekdayNames[d.getDay()],
         reviews: act?.reviews || 0,
         words: act?.wordsInspected || 0,
-        minutes: Math.round((act?.studySeconds || 0) / 60)
+        minutes: Math.round((act?.studySeconds || 0) / 60),
+        wordsMastered: act?.wordsMastered || 0
       });
     }
     return days;
@@ -393,52 +425,33 @@ class ProgressStore {
     return out;
   }
 
-  getHSKBreakdown(): HSKBandProgress[] {
-    const targets: Record<number, number> = { 1: 150, 2: 150, 3: 300, 4: 600 };
-    const bands = new Map<number, HSKBandProgress>();
-    for (let lvl = 1; lvl <= 4; lvl++) {
-      bands.set(lvl, {
-        level: lvl,
-        label: `HSK ${lvl}`,
-        encountered: 0,
-        saved: 0,
-        mastered: 0,
-        targetBenchmark: targets[lvl]
-      });
+  getHSKBreakdown(system: HskSystem = 'hsk2'): HSKBandProgress[] {
+    const cards = mediaCardStore.getAllCards();
+    const savedCardTokens: string[] = [];
+    const masteredCardTokens: string[] = [];
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      savedCardTokens.push(card.token);
+      if (card.fsrs.state === 'review' && card.fsrs.stability >= 5) {
+        masteredCardTokens.push(card.token);
+      }
     }
 
-    const cards = mediaCardStore.getAllCards();
-    const cardMap = new Map<string, MediaFlashcard>();
-    cards.forEach((c) => cardMap.set(c.token, c));
-
-    const seenTokens = new Set<string>();
+    const encounteredTokens: string[] = [];
     Object.values(learningMemory.getAllMemory()).forEach((rec) => {
       if (rec.encounterCount > 0 || rec.saveCount > 0 || rec.reviewCount > 0) {
-        seenTokens.add(rec.token);
-      }
-    });
-    cards.forEach((c) => seenTokens.add(c.token));
-    wordStatusStore.getKnownTokens().forEach((t) => seenTokens.add(t));
-
-    seenTokens.forEach((token) => {
-      const entry = dictionaryEngine.getEntry(token).entry;
-      const hsk = entry?.hsk;
-      if (!hsk || hsk < 1 || hsk > 4) return;
-      const band = bands.get(hsk);
-      if (!band) return;
-
-      band.encountered += 1;
-      const card = cardMap.get(token);
-      const isMarkedKnown = wordStatusStore.isKnown(token);
-      if (card) {
-        band.saved += 1;
-      }
-      if (isMarkedKnown || (card && card.fsrs.state === 'review' && card.fsrs.stability >= 5)) {
-        band.mastered += 1;
+        encounteredTokens.push(rec.token);
       }
     });
 
-    return Array.from(bands.values());
+    return computeHskBands({
+      wordStatuses: wordStatusStore.exportMap(),
+      encounteredTokens,
+      savedCardTokens,
+      masteredCardTokens,
+      lookupEntryHsk: (token) => dictionaryEngine.getEntry(token).entry?.hsk,
+      system
+    });
   }
 
   exportBackupJSON(): string {
@@ -451,7 +464,8 @@ class ProgressStore {
       wordStatuses: wordStatusStore.exportMap(),
       toneStats: toneStatsStore.exportMap(),
       wordNotes: wordNotesStore.exportMap(),
-      bookmarks: bookmarkStore.getAll()
+      bookmarks: bookmarkStore.getAll(),
+      subtitleSync: subtitleTimingStore.exportMap()
     };
     return JSON.stringify(payload, null, 2);
   }
@@ -475,7 +489,8 @@ class ProgressStore {
             studySeconds: Number(day.studySeconds) || 0,
             lessonsOpened: Number(day.lessonsOpened) || 0,
             charsImmersed: Number(day.charsImmersed) || 0,
-            wordsMastered: Number(day.wordsMastered) || 0
+            wordsMastered: Number(day.wordsMastered) || 0,
+            drillsCompleted: Number(day.drillsCompleted) || 0
           };
           importedDays += 1;
         } else {
@@ -485,6 +500,7 @@ class ProgressStore {
           existing.lessonsOpened = Math.max(existing.lessonsOpened, Number(day.lessonsOpened) || 0);
           existing.charsImmersed = Math.max(existing.charsImmersed || 0, Number(day.charsImmersed) || 0);
           existing.wordsMastered = Math.max(existing.wordsMastered || 0, Number(day.wordsMastered) || 0);
+          existing.drillsCompleted = Math.max(existing.drillsCompleted || 0, Number(day.drillsCompleted) || 0);
         }
       }
     }
@@ -519,6 +535,10 @@ class ProgressStore {
 
     if (Array.isArray(parsed.bookmarks)) {
       bookmarkStore.importItems(parsed.bookmarks);
+    }
+
+    if (parsed.subtitleSync && typeof parsed.subtitleSync === 'object') {
+      subtitleTimingStore.importMap(parsed.subtitleSync);
     }
 
     this.save();

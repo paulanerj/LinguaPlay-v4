@@ -16,6 +16,9 @@ import { getRendererScriptMode } from '../subtitleRenderer.ts';
 import { TranscriptFilter } from './transcriptController.ts';
 import { CuratedLesson, LESSON_CATALOG } from '../data/lessonCatalog.ts';
 import { soundEffects } from './soundEffects.ts';
+import { vocabImporterModal } from './vocabImporterModal.ts';
+import { HskSystem } from '../engine/hskBands.ts';
+import { renderHskBandsCard } from './hskBandsView.ts';
 
 function escapeHtml(input: string): string {
   return input
@@ -47,6 +50,7 @@ export class ProgressController {
   private bankSearch = '';
   private selectedHeatmapKey: string | null = null;
   private copyRecapFeedback = '';
+  private hskSystem: HskSystem = 'hsk2';
 
   constructor(actions: ProgressControllerActions) {
     this.actions = actions;
@@ -71,7 +75,63 @@ export class ProgressController {
       }
 
       if (target.closest('#btn-progress-start-review')) {
+        window.dispatchEvent(
+          new CustomEvent('linguaplay:open-review-subview', { detail: { subView: 'review' } })
+        );
         this.actions.onOpenReviewTab();
+        return;
+      }
+
+      if (target.closest('#btn-progress-train-tones')) {
+        window.dispatchEvent(
+          new CustomEvent('linguaplay:open-review-subview', {
+            detail: { subView: 'tones', weakestTone: true }
+          })
+        );
+        this.actions.onOpenReviewTab();
+        return;
+      }
+
+      const sessionStepBtn = target.closest<HTMLElement>('[data-session-step]');
+      if (sessionStepBtn?.dataset.sessionStep) {
+        const step = sessionStepBtn.dataset.sessionStep;
+        soundEffects.play('tap', true);
+        if (step === 'reviews') {
+          window.dispatchEvent(
+            new CustomEvent('linguaplay:open-review-subview', { detail: { subView: 'review' } })
+          );
+          this.actions.onOpenReviewTab();
+        } else if (step === 'mine') {
+          this.actions.onFilterTranscript('iplus1');
+        } else if (step === 'watch') {
+          const targetLessonId = sessionStepBtn.dataset.sessionLessonId || LESSON_CATALOG[0]?.id;
+          const lesson = LESSON_CATALOG.find((l) => l.id === targetLessonId) || LESSON_CATALOG[0];
+          if (lesson) {
+            const prog = progressStore.getLessonProgress(lesson.id);
+            this.actions.onResumeLesson?.(lesson, prog?.lastTimeSec);
+          }
+        } else if (step === 'drill') {
+          const drillTarget = sessionStepBtn.dataset.sessionDrillTarget === 'write' ? 'write' : 'tones';
+          window.dispatchEvent(
+            new CustomEvent('linguaplay:open-review-subview', {
+              detail: { subView: drillTarget, weakestTone: drillTarget === 'tones' }
+            })
+          );
+          this.actions.onOpenReviewTab();
+        }
+        return;
+      }
+
+      if (target.closest('#btn-open-vocab-importer')) {
+        vocabImporterModal.open('hsk');
+        return;
+      }
+
+      const hskSysBtn = target.closest<HTMLElement>('[data-hsk-system]');
+      if (hskSysBtn?.dataset.hskSystem === 'hsk2' || hskSysBtn?.dataset.hskSystem === 'hsk3') {
+        this.hskSystem = hskSysBtn.dataset.hskSystem;
+        soundEffects.play('tap', true);
+        this.render();
         return;
       }
 
@@ -246,8 +306,9 @@ export class ProgressController {
     const snap = progressStore.getSnapshot();
     const today = progressStore.getTodayActivity();
     const streak = progressStore.getCurrentStreak();
+    const bestStreak = progressStore.getLongestStreak();
     const last7 = progressStore.getLast7Days();
-    const hskBands = progressStore.getHSKBreakdown();
+    const hskBands = progressStore.getHSKBreakdown(this.hskSystem);
     const allCards = mediaCardStore.getAllCards();
     const dueCards = mediaCardStore.getDueCards();
     const forecast7 = mediaCardStore.getForecast7Days();
@@ -267,6 +328,8 @@ export class ProgressController {
       4,
       ...last7.map((d) => d.reviews + d.words)
     );
+    const weekMasteredTotal = last7.reduce((sum, d) => sum + d.wordsMastered, 0);
+    const maxMastered = Math.max(3, ...last7.map((d) => d.wordsMastered));
 
     // Phase 22: Find most recently watched curated lesson for Continue Watching card
     const lessonProgressEntries = Object.values(snap.lessonProgress || {}).sort(
@@ -318,15 +381,16 @@ export class ProgressController {
     const learningCount = allCards.filter((c) => c.fsrs.state !== 'new' && !(c.fsrs.state === 'review' && c.fsrs.stability >= 3)).length;
     const newCardsCount = Math.max(0, allCards.length - masteredCount - learningCount);
 
-    const hskColors: Record<number, string> = {
-      1: 'var(--token-hsk1)',
-      2: 'var(--token-hsk2)',
-      3: 'var(--token-hsk3)',
-      4: 'var(--token-hsk4)'
-    };
+    const todaySessionCardHtml = this.renderFiveMinuteSessionCard(
+      dueCards.length,
+      today,
+      recentLesson,
+      recentProgress ? formatClock(recentProgress.lastTimeSec) : null
+    );
 
     this.container.innerHTML = `
-      ${continueWatchingHtml}
+      <!-- Phase 47: Guided Today's 5-Minute Session Launcher -->
+      ${todaySessionCardHtml}
 
       <!-- Top Daily Goal & Streak Summary (2-Col Touch-Friendly Grid) -->
       <div class="grid grid-cols-2 gap-3">
@@ -357,7 +421,7 @@ export class ProgressController {
         </div>
 
         <div class="study-card-subtle flex flex-col justify-between">
-          <div class="flex items-baseline justify-between">
+          <div class="flex items-baseline justify-between gap-1">
             <span class="text-xs text-[var(--text-muted)]">Streak</span>
             <span class="text-xs font-mono tabular-nums text-[var(--text-muted)]">${todayMinutes}m today</span>
           </div>
@@ -365,33 +429,63 @@ export class ProgressController {
             ${streak} <span class="text-xs font-sans font-medium text-[var(--text-secondary)]">${streak === 1 ? 'day' : 'days'}</span>
           </div>
           <div class="text-[11px] text-[var(--text-muted)] tabular-nums">
-            ${today.wordsInspected} words inspected · ${allCards.length} saved
+            Best: ${bestStreak}d · ${allCards.length} saved
           </div>
         </div>
       </div>
 
-      <!-- Phase 43: Immersion Velocity & HSK Readiness Milestone -->
+      ${continueWatchingHtml}
+
+      <!-- Phase 43 + Sprint 1D: Honest Immersion Readiness KPIs -->
       ${this.renderImmersionMilestoneCard(wordCounts.known, today.charsImmersed || 0)}
+
+      <!-- Phase 47: Weekly Mastery Velocity ("Words Moving to Known") -->
+      <div class="study-card-subtle">
+        <div class="flex items-baseline justify-between gap-2 mb-3">
+          <h3 class="study-section-title m-0">Words Moving to Known</h3>
+          <span class="text-xs font-mono tabular-nums text-[var(--status-success)]">+${weekMasteredTotal} this week</span>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5 items-end h-[84px] pt-2">
+          ${last7
+            .map((d) => {
+              const val = d.wordsMastered;
+              const barPct = val > 0 ? Math.max(16, Math.round((val / maxMastered) * 100)) : 6;
+              const isToday = d.shortLabel === 'Today';
+              return `
+                <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span class="text-[10px] font-mono tabular-nums text-[var(--text-muted)]">${val > 0 ? `+${val}` : ''}</span>
+                  <div class="w-full max-w-[26px] h-[48px] flex items-end justify-center">
+                    <div
+                      class="w-full rounded-t-[4px] transition-all"
+                      style="height: ${barPct}%; background-color: ${
+                        val > 0 ? 'var(--status-success)' : 'var(--border-subtle)'
+                      }; opacity: ${isToday ? '1' : val > 0 ? '0.82' : '0.45'};"
+                    ></div>
+                  </div>
+                  <span class="text-[10px] ${isToday ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}">${escapeHtml(d.shortLabel)}</span>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
 
       <!-- Phase 36: 12-Week (84-Day) Study Consistency Heatmap & Tone Mastery Summary -->
       ${this.renderConsistencyHeatmap()}
       ${this.renderToneMasterySummary()}
 
-      ${
-        dueCards.length > 0
-          ? `<button id="btn-progress-start-review" type="button" class="studio-btn studio-btn-primary w-full min-h-[46px] font-semibold">
-               Review ${dueCards.length} Due ${dueCards.length === 1 ? 'Card' : 'Cards'} Now
-             </button>`
-          : ''
-      }
-
-      <!-- Phase 28 & 36: Interactive 5-Stage Vocabulary Bank Explorer -->
+      <!-- Phase 28, 36 & 45: Interactive 5-Stage Vocabulary Bank Explorer + Bulk Import -->
       <div class="study-card-subtle">
-        <div class="flex items-baseline justify-between gap-2 mb-2.5">
-          <h3 class="study-section-title m-0">Vocabulary Bank</h3>
-          <span class="text-xs font-mono tabular-nums text-[var(--text-muted)]">
-            ${trackedVocabTotal} tracked · Tap to browse
-          </span>
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="min-w-0">
+            <h3 class="study-section-title m-0">Vocabulary Bank</h3>
+            <span class="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+              ${trackedVocabTotal.toLocaleString()} tracked · Tap a stage to browse
+            </span>
+          </div>
+          <button id="btn-open-vocab-importer" type="button" class="studio-btn text-xs py-1 px-2.5 min-h-[36px] shrink-0">
+            Import Words
+          </button>
         </div>
         <div class="grid ${wordCounts.ignored > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-2 mb-3">
           <button
@@ -532,42 +626,8 @@ export class ProgressController {
         </div>
       </div>
 
-      <!-- HSK 1–4 Coverage & Tap-to-Study Filters (Color-Matched to Subtitle Tokens) -->
-      <div class="study-card-subtle">
-        <div class="flex items-baseline justify-between gap-2 mb-3">
-          <h3 class="study-section-title m-0">HSK Vocabulary Coverage</h3>
-          <span class="text-xs text-[var(--text-muted)]">Tap band to filter</span>
-        </div>
-        <div class="flex flex-col gap-3">
-          ${hskBands
-            .map((band) => {
-              const pct = Math.min(100, Math.round((band.encountered / band.targetBenchmark) * 100));
-              const filterKey: TranscriptFilter = band.level <= 2 ? 'hsk12' : 'hsk34';
-              const barColor = hskColors[band.level] || 'var(--accent-primary)';
-              return `
-                <button
-                  type="button"
-                  class="text-left w-full p-2 -mx-2 rounded-[var(--radius-md)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer bg-transparent border-0"
-                  data-hsk-filter="${filterKey}"
-                >
-                  <div class="flex items-baseline justify-between text-xs mb-1.5">
-                    <span class="font-semibold text-[var(--text-primary)] inline-flex items-center gap-2">
-                      <span class="inline-block w-3 h-1 rounded-sm" style="background: ${barColor};" aria-hidden="true"></span>
-                      ${escapeHtml(band.label)}
-                    </span>
-                    <span class="font-mono tabular-nums text-[var(--text-muted)]">
-                      ${band.encountered} seen · ${band.saved} saved · ${band.mastered} mastered
-                    </span>
-                  </div>
-                  <div class="w-full h-2 rounded-full bg-[var(--surface-canvas)] overflow-hidden">
-                    <div class="h-full rounded-full" style="width: ${Math.max(band.encountered > 0 ? 4 : 0, pct)}%; background: ${barColor};"></div>
-                  </div>
-                </button>
-              `;
-            })
-            .join('')}
-        </div>
-      </div>
+      <!-- Phase 48: Full HSK 1–6 & HSK 3.0 Mastery Bands -->
+      ${renderHskBandsCard(hskBands, this.hskSystem)}
 
       <!-- Daily Goal Target Selector -->
       <div class="study-card-subtle">
@@ -795,6 +855,113 @@ export class ProgressController {
     `;
   }
 
+  private renderFiveMinuteSessionCard(
+    dueCount: number,
+    today: ReturnType<typeof progressStore.getTodayActivity>,
+    recentLesson: CuratedLesson | null,
+    resumeClock: string | null
+  ): string {
+    const toneStats = toneStatsStore.getOverallStats();
+    const weakestPair = toneStatsStore.getWeakestPairs(1)[0] || '2-3';
+    const useWriteDrill = toneStats.masteredPairs >= 16;
+
+    const step1IsDue = dueCount > 0;
+    const step1Done = step1IsDue
+      ? false
+      : today.reviews > 0 || today.wordsInspected >= 3 || (today.wordsMastered || 0) >= 3;
+    const step1Title = step1IsDue ? 'Clear Due Reviews' : 'Mine 3 i+1 Words';
+    const step1Meta = step1IsDue
+      ? `${dueCount} ${dueCount === 1 ? 'card' : 'cards'} due in FSRS`
+      : step1Done
+        ? 'Completed today'
+        : 'Filter Lines to 1-unknown sentences';
+
+    const targetLesson = recentLesson || LESSON_CATALOG[0] || null;
+    const step2Done = today.studySeconds >= 120;
+    const step2Title = 'Continue Watching (2 min)';
+    const step2Meta = targetLesson
+      ? `${targetLesson.title}${resumeClock ? ` · ${resumeClock}` : ''}`
+      : 'Open a lesson in Lines';
+
+    const step3Done = (today.drillsCompleted || 0) > 0;
+    const step3Title = '60-Second Drill';
+    const step3Meta = useWriteDrill
+      ? 'Write Recall queue'
+      : `Weakest Tone Pair (${weakestPair.replace('-', '→')})`;
+
+    const completedSteps = [step1Done, step2Done, step3Done].filter(Boolean).length;
+
+    const renderStepRow = (opts: {
+      stepAttr: string;
+      extraAttr?: string;
+      title: string;
+      meta: string;
+      done: boolean;
+      ctaLabel: string;
+      index: number;
+    }) => `
+      <button
+        type="button"
+        class="session-step-row ${opts.done ? 'is-done' : ''}"
+        data-session-step="${opts.stepAttr}"
+        ${opts.extraAttr || ''}
+      >
+        <span class="session-step-check ${opts.done ? 'is-done' : ''}" aria-hidden="true">
+          ${opts.done ? '✓' : opts.index}
+        </span>
+        <span class="min-w-0 flex-1 text-left">
+          <span class="block text-xs font-semibold text-[var(--text-primary)] leading-snug">${escapeHtml(opts.title)}</span>
+          <span class="block text-[11px] text-[var(--text-muted)] truncate mt-0.5 tabular-nums">${escapeHtml(opts.meta)}</span>
+        </span>
+        <span class="text-xs font-medium ${opts.done ? 'text-[var(--status-success)]' : 'text-[var(--accent-primary)]'} shrink-0">
+          ${opts.done ? 'Done' : `${opts.ctaLabel} ›`}
+        </span>
+      </button>
+    `;
+
+    return `
+      <section class="study-card-subtle session-launcher-card" aria-label="Today's 5-Minute Session">
+        <div class="flex items-baseline justify-between gap-2 mb-2.5">
+          <div>
+            <h3 class="study-section-title m-0">Today&apos;s 5-Minute Session</h3>
+            <p class="text-[11px] text-[var(--text-muted)] mt-0.5 mb-0">Focused daily loop · Tap any step to begin</p>
+          </div>
+          <span class="text-xs font-mono tabular-nums ${completedSteps === 3 ? 'text-[var(--status-success)] font-semibold' : 'text-[var(--text-muted)]'}">
+            ${completedSteps}/3 done
+          </span>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          ${renderStepRow({
+            stepAttr: step1IsDue ? 'reviews' : 'mine',
+            title: step1Title,
+            meta: step1Meta,
+            done: step1Done,
+            ctaLabel: step1IsDue ? 'Review' : 'Browse',
+            index: 1
+          })}
+          ${renderStepRow({
+            stepAttr: 'watch',
+            extraAttr: targetLesson ? `data-session-lesson-id="${escapeHtml(targetLesson.id)}"` : '',
+            title: step2Title,
+            meta: step2Meta,
+            done: step2Done,
+            ctaLabel: 'Watch',
+            index: 2
+          })}
+          ${renderStepRow({
+            stepAttr: 'drill',
+            extraAttr: `data-session-drill-target="${useWriteDrill ? 'write' : 'tones'}"`,
+            title: step3Title,
+            meta: step3Meta,
+            done: step3Done,
+            ctaLabel: 'Drill',
+            index: 3
+          })}
+        </div>
+      </section>
+    `;
+  }
+
   private renderToneMasterySummary(): string {
     const tone = toneStatsStore.getOverallStats();
     return `
@@ -809,7 +976,7 @@ export class ProgressController {
             }
           </div>
         </div>
-        <button id="btn-progress-start-review" type="button" class="studio-btn text-xs px-3 min-h-[38px] shrink-0">
+        <button id="btn-progress-train-tones" type="button" class="studio-btn text-xs px-3 min-h-[38px] shrink-0">
           Train
         </button>
       </div>
@@ -818,7 +985,6 @@ export class ProgressController {
 
   private renderImmersionMilestoneCard(knownCount: number, todayChars: number): string {
     const lifetime = progressStore.getLifetimeTotals();
-    const bestStreak = progressStore.getLongestStreak();
 
     const milestones = [
       { label: 'HSK 1', target: 150 },
@@ -876,15 +1042,16 @@ export class ProgressController {
         <div class="grid grid-cols-3 gap-2 pt-0.5">
           <div class="rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] px-2 py-2 text-center">
             <div class="text-sm font-bold font-mono tabular-nums text-[var(--text-primary)]">${lifetime.totalCharsImmersed.toLocaleString()}</div>
-            <div class="text-[11px] text-[var(--text-muted)] tabular-nums">${todayChars > 0 ? `+${todayChars} today` : 'Hanzi read'}</div>
-          </div>
-          <div class="rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] px-2 py-2 text-center">
-            <div class="text-sm font-bold font-mono tabular-nums text-[var(--text-primary)]">${bestStreak}d</div>
-            <div class="text-[11px] text-[var(--text-muted)] tabular-nums">Best streak</div>
+            <div class="text-[11px] text-[var(--text-muted)]">Hanzi read</div>
+            ${todayChars > 0 ? `<div class="text-[10px] font-mono tabular-nums text-[var(--accent-primary)] mt-0.5">+${todayChars.toLocaleString()} today</div>` : ''}
           </div>
           <div class="rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] px-2 py-2 text-center">
             <div class="text-sm font-bold font-mono tabular-nums text-[var(--text-primary)]">${lifetime.totalReviews.toLocaleString()}</div>
-            <div class="text-[11px] text-[var(--text-muted)] tabular-nums">${lifetime.totalMinutes}m logged</div>
+            <div class="text-[11px] text-[var(--text-muted)]">FSRS Reviews</div>
+          </div>
+          <div class="rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] px-2 py-2 text-center">
+            <div class="text-sm font-bold font-mono tabular-nums text-[var(--text-primary)]">${lifetime.totalMinutes.toLocaleString()}m</div>
+            <div class="text-[11px] text-[var(--text-muted)]">Study time</div>
           </div>
         </div>
       </div>

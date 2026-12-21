@@ -6,6 +6,7 @@
  */
 
 import { dictionaryEngine } from '../dictionaryEngine.ts';
+import { getHskWordsByLevel } from './hskBands.ts';
 
 export type WordStatus = 0 | 1 | 2 | 3 | 4;
 
@@ -74,6 +75,27 @@ const CORE_HSK3_WORDS = [
   '甚至', '竟然', '毕竟', '原来', '突然', '终于', '几乎', '差不多', '大概', '也许', '肯定',
   '必须', '只好', '除了', '不仅', '而且', '只要', '只有', '不管', '无论', '否则', '于是'
 ];
+
+const CORE_HSK4_WORDS = [
+  '安排', '安全', '按时', '按照', '百分之', '棒', '包子', '保护', '保证', '报名',
+  '抱', '抱歉', '倍', '本来', '笨', '比如', '毕业', '遍', '标准', '表格',
+  '表示', '表演', '表扬', '饼干', '并且', '博士', '不得不', '不管', '不过', '不仅',
+  '部分', '擦', '猜', '材料', '参观', '餐厅', '厕所', '差不多', '长城', '长江',
+  '尝', '场', '超过', '成功', '成为', '诚实', '乘坐', '吃惊', '重新', '抽烟',
+  '出差', '出发', '出生', '出现', '厨房', '传真', '窗户', '词语', '从来', '粗心',
+  '存', '错误', '答案', '打扮', '打扰', '打印', '打招呼', '打折', '打针', '大概',
+  '大使馆', '大约', '大夫', '戴', '当', '当时', '刀', '导游', '到处', '到底',
+  '倒', '道歉', '得意', '得', '登机牌', '等', '低', '底', '地点', '地球'
+];
+
+function emitOrganicMastery(count: number) {
+  if (count <= 0 || typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  try {
+    window.dispatchEvent(new CustomEvent('linguaplay:words-mastered', { detail: { count } }));
+  } catch {
+    // Ignore in non-DOM test environments
+  }
+}
 
 class WordStatusStore {
   private statuses: Record<string, WordStatus> = {};
@@ -160,6 +182,9 @@ class WordStatusStore {
       this.statuses[token] = status;
     }
     this.persist();
+    if (prev !== 3 && status === 3) {
+      emitOrganicMastery(1);
+    }
   }
 
   /**
@@ -181,8 +206,101 @@ class WordStatusStore {
     }
     if (marked > 0) {
       this.persist();
+      emitOrganicMastery(marked);
     }
     return marked;
+  }
+
+  /**
+   * Returns the unique word list for a specific HSK level (1–6), combining
+   * instant core lists (HSK 1–4) with all tagged entries in the loaded dictionary.
+   */
+  getHskPresetWords(level: number): string[] {
+    const pool = new Set<string>();
+    getHskWordsByLevel(level).forEach((w) => pool.add(w));
+    if (level === 1) CORE_HSK1_WORDS.forEach((w) => pool.add(w));
+    else if (level === 2) CORE_HSK2_WORDS.forEach((w) => pool.add(w));
+    else if (level === 3) CORE_HSK3_WORDS.forEach((w) => pool.add(w));
+    else if (level === 4) CORE_HSK4_WORDS.forEach((w) => pool.add(w));
+
+    try {
+      const allDict = dictionaryEngine.getLoadedEntries();
+      for (let i = 0; i < allDict.length; i++) {
+        const [word, entry] = allDict[i];
+        if (entry.hsk === level) {
+          pool.add(word);
+        }
+      }
+    } catch {
+      // Ignore if dictionary isn't ready
+    }
+
+    return Array.from(pool);
+  }
+
+  /**
+   * Atomically applies a target status to a list of tokens with optional overwrite.
+   * Returns applied/skipped counts and a snapshot for one-tap Undo.
+   */
+  batchApplyStatuses(
+    tokens: string[],
+    targetStatus: WordStatus,
+    overwrite = false
+  ): { applied: number; skipped: number; previousSnapshot: Record<string, WordStatus> } {
+    const previousSnapshot = this.exportMap();
+    const seen = new Set<string>();
+    let applied = 0;
+    let skipped = 0;
+
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i]?.trim();
+      if (!token || seen.has(token)) continue;
+      seen.add(token);
+
+      const current = this.getStatus(token);
+      const isSameOrHigher =
+        current === targetStatus ||
+        (targetStatus !== 0 && current !== 0 && current >= targetStatus);
+
+      if (!overwrite && isSameOrHigher) {
+        skipped += 1;
+        continue;
+      }
+
+      if (current === targetStatus) {
+        skipped += 1;
+        continue;
+      }
+
+      if (targetStatus === 0) {
+        delete this.statuses[token];
+      } else {
+        this.statuses[token] = targetStatus;
+      }
+      applied += 1;
+    }
+
+    if (applied > 0) {
+      this.persist();
+    }
+
+    return { applied, skipped, previousSnapshot };
+  }
+
+  /**
+   * Restores the exact status map captured before a bulk import (Undo).
+   */
+  restoreSnapshot(snapshot: Record<string, WordStatus>) {
+    const next: Record<string, WordStatus> = {};
+    if (snapshot && typeof snapshot === 'object') {
+      for (const [token, val] of Object.entries(snapshot)) {
+        if (val === 1 || val === 2 || val === 3 || val === 4) {
+          next[token] = val;
+        }
+      }
+    }
+    this.statuses = next;
+    this.persist();
   }
 
   /**
@@ -191,23 +309,8 @@ class WordStatusStore {
    */
   seedHskLevel(maxLevel: number, extraKnownTokens: string[] = []): number {
     const pool = new Set<string>();
-    if (maxLevel >= 1) CORE_HSK1_WORDS.forEach((w) => pool.add(w));
-    if (maxLevel >= 2) CORE_HSK2_WORDS.forEach((w) => pool.add(w));
-    if (maxLevel >= 3) CORE_HSK3_WORDS.forEach((w) => pool.add(w));
-
-    // Also include any loaded dictionary entries tagged with hsk <= maxLevel
-    if (maxLevel >= 1) {
-      try {
-        const allDict = dictionaryEngine.getLoadedEntries();
-        for (let i = 0; i < allDict.length; i++) {
-          const [word, entry] = allDict[i];
-          if (entry.hsk && entry.hsk <= maxLevel) {
-            pool.add(word);
-          }
-        }
-      } catch {
-        // Ignore if dictionary isn't ready
-      }
+    for (let lvl = 1; lvl <= maxLevel; lvl++) {
+      this.getHskPresetWords(lvl).forEach((w) => pool.add(w));
     }
 
     extraKnownTokens.forEach((w) => {

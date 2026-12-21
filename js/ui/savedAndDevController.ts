@@ -126,6 +126,30 @@ export class SavedAndDevController {
       }
     });
 
+    window.addEventListener('linguaplay:open-review-subview', (e: Event) => {
+      const detail = (e as CustomEvent<{ subView?: ReviewSubView; weakestTone?: boolean }>).detail;
+      const nextView = detail?.subView;
+      if (!nextView) return;
+      if (this.subView === 'audio' && nextView !== 'audio' && this.commuteSnap.isPlaying) {
+        commuteAudioPlayer.pause();
+      }
+      this.subView = nextView;
+      this.reviewRevealed = false;
+      if (nextView === 'tones') {
+        if (detail?.weakestTone) {
+          this.toneDrillWeakest = true;
+          this.toneFocusPair = null;
+          this.toneIndex = 0;
+        }
+        this.refreshToneQueue();
+      } else if (nextView === 'audio') {
+        this.syncCommuteQueue();
+      } else if (nextView === 'write') {
+        this.refreshWriteQueue();
+      }
+      this.rerenderSaved();
+    });
+
     this.savedContainer?.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
 
@@ -262,6 +286,7 @@ export class SavedAndDevController {
         this.toneSelectedKey = toneChoice.dataset.toneChoice;
         const isCorrect = this.toneSelectedKey === item.pairKey;
         toneStatsStore.recordAttempt(item.pairKey, isCorrect);
+        progressStore.recordDrillCompleted();
         if (isCorrect) {
           this.toneStreak += 1;
           progressStore.recordReview();
@@ -335,6 +360,9 @@ export class SavedAndDevController {
       }
 
       if (target.closest('#btn-rw-next') || target.closest('#btn-rw-complete-next')) {
+        if (target.closest('#btn-rw-complete-next')) {
+          progressStore.recordDrillCompleted();
+        }
         if (this.writeQueue.length > 0) {
           this.writeIndex = (this.writeIndex + 1) % this.writeQueue.length;
           this.writeCurrentCompleted = false;

@@ -400,7 +400,7 @@
 
 #video-surface.hud-visible #subtitle-display,
 #video-surface.is-paused #subtitle-display {
-  transform: translateY(-56px);
+  transform: translateY(-76px);
 }
 
 @media (max-width: 767px) {
@@ -432,7 +432,7 @@
 
   #video-surface.hud-visible #subtitle-display,
   #video-surface.is-paused #subtitle-display {
-    transform: translateY(-50px);
+    transform: translateY(-68px);
   }
 }
 

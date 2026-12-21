@@ -13,6 +13,7 @@ export interface FormattedDictEntry {
   extraMeanings: string[];
   classifiers: string[];
   notes: string[];
+  registerTags: string[];
   posLabel: string;
   frequencyTier: string;
   /** Short 1–2 meaning summary for tooltips, quick strip, and mobile popovers */
@@ -32,6 +33,34 @@ const LOW_PRIORITY_PATTERNS: RegExp[] = [
   /^old name (of|for)\b/i,
   /^same as\b/i
 ];
+
+const REGISTER_TAG_MATCHERS: Array<{ pattern: RegExp; tag: string }> = [
+  { pattern: /^(literary|classical|archaic literary)$/i, tag: 'Literary' },
+  { pattern: /\bconjunction\b/i, tag: 'Conjunction' },
+  { pattern: /^(coll\.|colloquial|informal|spoken)$/i, tag: 'Colloquial' },
+  { pattern: /^(formal|written|elevated)$/i, tag: 'Formal' },
+  { pattern: /^(fig\.|figurative|figuratively)$/i, tag: 'Figurative' },
+  { pattern: /^(archaic|old|ancient)$/i, tag: 'Archaic' },
+  { pattern: /^(dialect|regional|cantonese|taiwan|tw)$/i, tag: 'Regional' },
+  { pattern: /^(idiom|proverb|saying)$/i, tag: 'Idiom' },
+  { pattern: /^(slang|internet slang)$/i, tag: 'Slang' },
+  { pattern: /^(humble|modest)$/i, tag: 'Humble' },
+  { pattern: /^(polite|honorific|respectful)$/i, tag: 'Polite' },
+  { pattern: /^(derog\.|derogatory|pejorative)$/i, tag: 'Derogatory' },
+  { pattern: /\b(modal\s+)?particle\b/i, tag: 'Particle' },
+  { pattern: /\bpreposition\b/i, tag: 'Preposition' },
+  { pattern: /\badverb\b/i, tag: 'Adverb' },
+  { pattern: /^(interj\.|interjection|onom\.|onomatopoeia)$/i, tag: 'Interjection' },
+  { pattern: /^(math\.|mathematics)$/i, tag: 'Math' },
+  { pattern: /^(med\.|medicine|medical)$/i, tag: 'Medical' },
+  { pattern: /^(law|legal)$/i, tag: 'Law' },
+  { pattern: /^(music|musical)$/i, tag: 'Music' },
+  { pattern: /^(computing|computer|it)$/i, tag: 'Computing' },
+  { pattern: /^(econ\.|economics|finance)$/i, tag: 'Finance' }
+];
+
+const VERBOSE_LEXICOGRAPHER_RE =
+  /^(used\s+(before|after|in|for|to|with|as)\b|conjunction\b|particle\b|preposition\b|adverb\b|indicating\b|expressing\b|referring\b|often\s+used\b|preceded\s+by\b|followed\s+by\b|usually\s+used\b|lit\.\s|figuratively\b|in\s+classical\b|grammar\b)/i;
 
 const TONE_MAP: Record<string, [string, string, string, string, string]> = {
   a: ['a', 'ā', 'á', 'ǎ', 'à'],
@@ -115,11 +144,68 @@ function cleanGlossText(raw: string): string {
     .trim();
 }
 
+function stripLeadingParentheticals(gloss: string): {
+  cleaned: string;
+  tags: string[];
+  extractedNotes: string[];
+} {
+  let rest = gloss.trim();
+  const tags: string[] = [];
+  const extractedNotes: string[] = [];
+
+  for (let i = 0; i < 4; i++) {
+    const match = rest.match(/^\(([^()]{1,160})\)\s*(.+)$/);
+    if (!match) break;
+
+    const paren = match[1].trim();
+    const tail = match[2].trim();
+    if (!tail) break;
+
+    let matchedTag: string | null = null;
+    for (const rule of REGISTER_TAG_MATCHERS) {
+      if (rule.pattern.test(paren)) {
+        matchedTag = rule.tag;
+        break;
+      }
+    }
+
+    const isVerboseNote = VERBOSE_LEXICOGRAPHER_RE.test(paren) || paren.length >= 24;
+
+    if (!matchedTag && !isVerboseNote) {
+      // Short meaningful disambiguator like "(of a person)" — keep in gloss if concise (< 16 chars)
+      // unless it's clearly a grammatical usage note
+      if (paren.length < 18 && !/\b(used|clause|verb|noun|sentence|phrase|before|after)\b/i.test(paren)) {
+        break;
+      }
+    }
+
+    if (matchedTag && !tags.includes(matchedTag)) {
+      tags.push(matchedTag);
+    }
+
+    if (isVerboseNote) {
+      const normalizedNote = paren.charAt(0).toUpperCase() + paren.slice(1);
+      if (!extractedNotes.includes(normalizedNote)) {
+        extractedNotes.push(normalizedNote);
+      }
+    }
+
+    rest = tail;
+  }
+
+  return { cleaned: rest.trim(), tags, extractedNotes };
+}
+
 function isLowPriorityGloss(gloss: string): boolean {
   return LOW_PRIORITY_PATTERNS.some((re) => re.test(gloss));
 }
 
-function inferPosLabel(entry: DictEntry | null, primaryMeanings: string[], classifiers: string[]): string {
+function inferPosLabel(
+  entry: DictEntry | null,
+  primaryMeanings: string[],
+  classifiers: string[],
+  registerTags: string[]
+): string {
   const rawPos = (entry?.pos || '').trim().toLowerCase();
   const posMap: Record<string, string> = {
     verb: 'Verb',
@@ -149,6 +235,11 @@ function inferPosLabel(entry: DictEntry | null, primaryMeanings: string[], class
   if (rawPos && rawPos !== 'unknown' && posMap[rawPos]) {
     return posMap[rawPos];
   }
+
+  const posFromTag = registerTags.find((t) =>
+    ['Conjunction', 'Particle', 'Preposition', 'Adverb', 'Interjection', 'Idiom'].includes(t)
+  );
+  if (posFromTag) return posFromTag;
 
   const first = (primaryMeanings[0] || '').toLowerCase();
   if (classifiers.length > 0) return 'Noun';
@@ -194,6 +285,7 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
       extraMeanings: [],
       classifiers: [],
       notes: [],
+      registerTags: [],
       posLabel: '',
       frequencyTier: '',
       primarySummary: 'No direct dictionary entry'
@@ -208,6 +300,7 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
   const everyday: string[] = [];
   const notes: string[] = [];
   const classifiers: string[] = [];
+  const registerTags: string[] = [];
   const seen = new Set<string>();
   let hadSurnameLead = false;
 
@@ -217,8 +310,19 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
       return;
     }
 
-    const cleaned = cleanGlossText(seg);
-    if (!cleaned) return;
+    const cleanedRaw = cleanGlossText(seg);
+    if (!cleanedRaw) return;
+
+    const stripped = stripLeadingParentheticals(cleanedRaw);
+    const cleaned = stripped.cleaned || cleanedRaw;
+
+    stripped.tags.forEach((tag) => {
+      if (!registerTags.includes(tag)) registerTags.push(tag);
+    });
+    stripped.extractedNotes.forEach((note) => {
+      if (!notes.includes(note)) notes.push(note);
+    });
+
     const key = cleaned.toLowerCase();
     if (seen.has(key)) return;
     seen.add(key);
@@ -251,13 +355,18 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
   const primarySummary =
     primaryMeanings.slice(0, 2).join('; ') || 'No direct dictionary entry';
 
+  const posLabel = inferPosLabel(entry, primaryMeanings, classifiers, registerTags);
+  // Keep registerTags concise and avoid duplicating posLabel when displayed side-by-side
+  const conciseRegisterTags = registerTags.slice(0, 3);
+
   return {
     displayPinyin,
     primaryMeanings,
     extraMeanings,
     classifiers: Array.from(new Set(classifiers)).slice(0, 4),
     notes: finalNotes.slice(0, 3),
-    posLabel: inferPosLabel(entry, primaryMeanings, classifiers),
+    registerTags: conciseRegisterTags,
+    posLabel,
     frequencyTier: inferFrequencyTier(entry, token),
     primarySummary
   };

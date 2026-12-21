@@ -47,6 +47,7 @@ export class LearningCoreController {
   private maskMode: SubtitleMaskMode = 'all';
   private overlayTranslationMode: OverlayTranslationMode = 'show';
   private activeSubtitle: Subtitle | null = null;
+  private lastAppState: AppState | null = null;
   private actions: LearningCoreActions;
 
   private tooltipTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -65,6 +66,20 @@ export class LearningCoreController {
     this.loadOverlayTranslationPref();
     this.bindSentenceStripControls();
     this.bindTooltipDelegation();
+
+    wordStatusStore.subscribe(() => {
+      if (this.subDisplay) {
+        this.subDisplay.querySelectorAll<HTMLElement>('.token').forEach((el) => {
+          const tok = el.dataset.token;
+          if (!tok) return;
+          el.classList.remove('status-new', 'status-learning', 'status-familiar', 'status-known', 'status-ignored');
+          el.classList.add(`status-${wordStatusStore.getStatusKey(tok)}`);
+        });
+      }
+      if (this.lastAppState?.selectedToken) {
+        this.renderQuickWordStrip(this.lastAppState);
+      }
+    });
   }
 
   private loadOverlayTranslationPref() {
@@ -405,6 +420,7 @@ export class LearningCoreController {
   }
 
   renderQuickWordStrip(state: AppState) {
+    this.lastAppState = state;
     if (!this.quickWordPanel) return;
 
     const scriptMode = getRendererScriptMode();
@@ -453,8 +469,12 @@ export class LearningCoreController {
 
     const metaParts: string[] = [];
     if (entry?.hsk) metaParts.push(`HSK ${entry.hsk}`);
-    if (formatted.posLabel) metaParts.push(formatted.posLabel);
-    else {
+    formatted.registerTags.forEach((tag) => {
+      if (!metaParts.includes(tag)) metaParts.push(tag);
+    });
+    if (formatted.posLabel && !metaParts.includes(formatted.posLabel)) {
+      metaParts.push(formatted.posLabel);
+    } else if (metaParts.length === 0) {
       const heat = getHeatLabel(token, state.savedWords);
       if (heat && heat !== 'None' && heat !== 'Rare') metaParts.push(heat);
     }
@@ -484,7 +504,7 @@ export class LearningCoreController {
         ${formatted.displayPinyin ? `<span class="quick-word-pinyin">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
         ${sandhi ? `<span class="sandhi-inline" title="${escapeHtml(sandhi.rule)}">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
         <span class="quick-word-meaning" title="${escapeHtml(primaryMeaning)}">${escapeHtml(primaryMeaning)}</span>
-        ${metaParts.length > 0 ? `<span class="quick-word-meta">${escapeHtml(metaParts.join(' · '))}</span>` : ''}
+        ${metaParts.length > 0 ? `<span class="quick-word-meta">${escapeHtml(metaParts.slice(0, 3).join(' · '))}</span>` : ''}
       </div>
       <div class="quick-word-actions">
         ${statusBarHtml(true)}
@@ -495,7 +515,7 @@ export class LearningCoreController {
           </svg>
         </button>
         <button type="button" class="save-btn ${isSaved ? 'saved' : ''}" data-quick-save="${escapeHtml(token)}" aria-pressed="${isSaved}">
-          <span>${isSaved ? 'Saved' : 'Save'}</span>
+          <span>${isSaved ? 'Saved ✓' : 'Save Card'}</span>
         </button>
         <button type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2.5 min-h-[36px]" data-quick-study="${escapeHtml(token)}">
           Study
@@ -503,16 +523,20 @@ export class LearningCoreController {
       </div>
     `;
 
-    // Phase 20 & 24: Mobile Floating Thumb-Zone Word Popover with Clean Gloss & Inline Sandhi
+    // Phase 20 & 24 + Sprint 1B: Learner-First Mobile Word Sheet (Save Card + 5-Stage Bar Primary, Deep Study Secondary)
     if (this.mobileWordSheet) {
-      const mobileMeta = [
-        entry?.hsk ? `HSK ${entry.hsk}` : '',
-        formatted.posLabel,
-        formatted.frequencyTier
-      ]
-        .filter(Boolean)
-        .slice(0, 2)
-        .join(' · ');
+      const mobileMetaBits: string[] = [];
+      if (entry?.hsk) mobileMetaBits.push(`HSK ${entry.hsk}`);
+      formatted.registerTags.forEach((tag) => {
+        if (!mobileMetaBits.includes(tag)) mobileMetaBits.push(tag);
+      });
+      if (formatted.posLabel && !mobileMetaBits.includes(formatted.posLabel)) {
+        mobileMetaBits.push(formatted.posLabel);
+      }
+      if (mobileMetaBits.length < 2 && formatted.frequencyTier) {
+        mobileMetaBits.push(formatted.frequencyTier);
+      }
+      const mobileMeta = mobileMetaBits.slice(0, 3).join(' · ');
 
       this.mobileWordSheet.innerHTML = `
         <div class="mobile-word-sheet-top">
@@ -541,10 +565,10 @@ export class LearningCoreController {
             </svg>
             <span>Hear</span>
           </button>
-          <button type="button" class="save-btn min-h-[42px] ${isSaved ? 'saved' : ''}" data-quick-save="${escapeHtml(token)}" aria-pressed="${isSaved}">
-            <span>${isSaved ? 'Saved' : 'Save Card'}</span>
+          <button type="button" class="${isSaved ? 'save-btn saved' : 'studio-btn studio-btn-primary'} min-h-[42px] text-xs font-semibold" data-quick-save="${escapeHtml(token)}" aria-pressed="${isSaved}">
+            <span>${isSaved ? 'Saved ✓' : 'Save Card'}</span>
           </button>
-          <button type="button" class="studio-btn studio-btn-primary min-h-[42px] text-xs" data-quick-study="${escapeHtml(token)}">
+          <button type="button" class="studio-btn min-h-[42px] text-xs" data-quick-study="${escapeHtml(token)}">
             <span>Deep Study ›</span>
           </button>
         </div>

@@ -885,4 +885,130 @@
   }
 }
 
+/* ==========================================================================
+   Phase 45: Bulk Vocabulary Importer Modal & Floating Undo Toast
+   ========================================================================== */
+
+#vocab-import-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 91;
+  background-color: rgba(2, 6, 23, 0.7);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-settle);
+}
+
+#vocab-import-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#vocab-import-modal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -46%) scale(0.97);
+  width: min(94vw, 520px);
+  max-height: 88dvh;
+  z-index: 92;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-settle),
+              transform var(--duration-base) var(--ease-settle);
+}
+
+#vocab-import-modal.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.vocab-import-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+}
+
+.vocab-import-textarea {
+  width: 100%;
+  min-height: 112px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-cjk), var(--font-body);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.vocab-import-textarea:focus {
+  border-color: var(--accent-primary);
+}
+
+.vocab-diff-box {
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.vocab-import-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(92vw, 420px);
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.vocab-import-toast.hidden {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  #vocab-import-modal {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-height: 90dvh;
+    border-radius: 22px 22px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(24px);
+  }
+
+  #vocab-import-modal.is-open {
+    transform: translateY(0);
+  }
+
+  .vocab-import-toast {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+
 

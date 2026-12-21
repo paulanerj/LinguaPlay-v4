@@ -903,6 +903,353 @@
   border: 1px solid transparent;
 }
 
+/* ==========================================================================
+   Sprint 1: Sentence Lab Clarity & Today's 5-Minute Session Launcher
+   ========================================================================== */
+
+.lab-audio-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 767px) {
+  .lab-audio-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .lab-desktop-clip-btn {
+    display: none !important;
+  }
+}
+
+.lab-builder-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.lab-builder-target.hidden {
+  display: none;
+}
+
+.session-launcher-card {
+  border-color: var(--border-strong);
+}
+
+.session-step-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-settle),
+              background-color var(--duration-fast) var(--ease-settle);
+}
+
+.session-step-row:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--surface-hover);
+}
+
+.session-step-row.is-done {
+  border-color: rgba(52, 211, 153, 0.32);
+}
+
+.session-step-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.session-step-check.is-done {
+  border-color: var(--status-success);
+  background-color: rgba(52, 211, 153, 0.16);
+  color: var(--status-success);
+}
+
+/* ==========================================================================
+   Sprint 2 — Phase 48: Full HSK 1–6 & HSK 3.0 Mastery Bands
+   ========================================================================== */
+
+.hsk-bands-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.hsk-system-toggle {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, auto));
+}
+
+.hsk-system-btn {
+  padding: 5px 10px;
+  min-height: 30px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.hsk-bands-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hsk-band-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-settle),
+              background-color var(--duration-fast) var(--ease-settle);
+}
+
+.hsk-band-row:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hover);
+}
+
+.hsk-band-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.hsk-band-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.hsk-band-sub {
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.hsk-band-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 5px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.hsk-band-ratio {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hsk-band-pct {
+  margin-left: 3px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.hsk-band-track {
+  display: flex;
+  width: 100%;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-elevated);
+  overflow: hidden;
+}
+
+.hsk-band-fill-known {
+  height: 100%;
+  opacity: 1;
+}
+
+.hsk-band-fill-familiar {
+  height: 100%;
+  opacity: 0.52;
+}
+
+.hsk-band-fill-learning {
+  height: 100%;
+  opacity: 0.28;
+}
+
+.hsk-band-meta {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Sprint 2 — Phase 51: Visual Subtitle Sync & Two-Point Drift Alignment
+   ========================================================================== */
+
+.transcript-view-sync-slot {
+  grid-column: 1 / -1;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.subsync-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.subsync-card-compact {
+  gap: 8px;
+}
+
+.subsync-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.subsync-readout {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  color: var(--text-secondary);
+}
+
+.subsync-readout.is-active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.subsync-steppers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.subsync-step-btn {
+  min-height: 38px;
+  padding: 6px 4px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.subsync-drift-wrap {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  overflow: hidden;
+}
+
+.subsync-drift-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-settle);
+}
+
+.subsync-drift-toggle:hover {
+  background-color: var(--surface-hover);
+}
+
+.subsync-drift-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+.subsync-anchors-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.subsync-anchor-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.subsync-anchor-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+  font-weight: 700;
+  font-size: 0.68rem;
+  flex-shrink: 0;
+}
+
+
+
 
 
 

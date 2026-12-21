@@ -12,6 +12,7 @@ import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { tokenTrie } from '../tokenTrie.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { soundEffects } from './soundEffects.ts';
+import { vocabImporterModal } from './vocabImporterModal.ts';
 
 function computeLessonKnownPercent(lesson: CuratedLesson): number | null {
   if (!lesson.inlineSrt || !wordStatusStore.hasAnyUserProgress()) return null;
@@ -160,6 +161,11 @@ export class LibraryModalController {
         return;
       }
 
+      if (target.closest('#btn-library-import-vocab')) {
+        vocabImporterModal.open('hsk');
+        return;
+      }
+
       if (target.closest('#btn-pick-subtitle-file') || target.closest('#custom-lesson-dropzone')) {
         const fileInput = document.getElementById('custom-lesson-file-input') as HTMLInputElement | null;
         fileInput?.click();
@@ -217,6 +223,12 @@ export class LibraryModalController {
       const file = e.dataTransfer?.files?.[0];
       if (file) {
         this.ingestSubtitleFile(file);
+      }
+    });
+
+    wordStatusStore.subscribe(() => {
+      if (this.isOpen) {
+        this.renderView();
       }
     });
 

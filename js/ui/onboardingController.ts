@@ -11,6 +11,7 @@ import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { progressStore } from '../engine/progressStore.ts';
 import { mediaCardStore } from '../engine/mediaCardStore.ts';
 import { soundEffects } from './soundEffects.ts';
+import { vocabImporterModal } from './vocabImporterModal.ts';
 
 const ONBOARDING_KEY = 'linguaplay_onboarding_done_v1';
 
@@ -160,6 +161,11 @@ export class OnboardingController {
         }
         this.selectedHskLevel = this.estimateLevelFromCheck();
         this.renderStep();
+        return;
+      }
+
+      if (target.closest('#btn-onb-import-vocab')) {
+        vocabImporterModal.open('paste');
         return;
       }
 
@@ -340,6 +346,13 @@ export class OnboardingController {
                   <div class="text-xs font-medium text-[var(--accent-primary)] text-center pt-1">${estText}</div>
                 </div>`
           }
+
+          <div class="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+            <span class="text-xs text-[var(--text-muted)]">Migrating from Pleco, Skritter, or Hack Chinese?</span>
+            <button id="btn-onb-import-vocab" type="button" class="studio-btn text-xs py-1 px-2.5 min-h-[36px] shrink-0">
+              Import list
+            </button>
+          </div>
         </div>
       `;
       return;

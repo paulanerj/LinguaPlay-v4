@@ -335,44 +335,57 @@
             <!-- Pane 1: Virtualized Transcript with Instant Search & HSK Filters -->
             <div id="pane-transcript" class="tab-pane tab-pane-flush is-active" role="tabpanel" aria-labelledby="tab-transcript">
               <div class="transcript-toolbar">
-                <!-- Slim 1-Row Compact Transcript Utility Bar -->
+                <!-- Calm 1-Row Transcript Status & 3-Control Progressive Bar -->
                 <div class="transcript-compact-bar">
                   <div class="flex items-center gap-2 min-w-0 flex-1">
-                    <span id="transcript-meta" class="transcript-summary truncate">Loading subtitles...</span>
+                    <span id="transcript-meta" class="transcript-summary">Loading subtitles...</span>
                     <span id="transcript-scrub-hud" class="hidden font-mono text-[11px] text-[var(--accent-primary)] tabular-nums shrink-0"></span>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <button id="btn-toggle-transcript-search" type="button" class="filter-tab-btn relative min-h-[32px] px-2.5" aria-expanded="false" aria-controls="transcript-search-drawer" aria-label="Search and filter transcript" title="Search &amp; HSK filters">
+                    <button id="btn-toggle-transcript-search" type="button" class="filter-tab-btn relative min-h-[34px] px-2.5" aria-expanded="false" aria-controls="transcript-search-drawer" aria-label="Search and filter transcript" title="Search &amp; HSK filters">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="11" cy="11" r="8" />
                         <path d="m21 21-4.3-4.3" />
                       </svg>
                       <span id="transcript-filter-dot" class="option-active-dot hidden" aria-hidden="true"></span>
                     </button>
-                    <button id="btn-focus-mode" type="button" class="filter-tab-btn min-h-[32px] px-2.5 text-xs" aria-pressed="false" title="Focus Mode: dim other lines and auto-pause after each line">
-                      Focus
+                    <button id="btn-scene-vocab" type="button" class="filter-tab-btn min-h-[34px] px-2.5 text-xs tabular-nums" aria-pressed="false" title="Preview key i+1 vocabulary in this scene">
+                      <span id="transcript-vocab-label">i+1 Vocab</span>
                     </button>
-                    <button id="btn-reader-mode" type="button" class="filter-tab-btn min-h-[32px] px-2.5 text-xs" aria-pressed="false" title="Flowing Reading View: read dialogue as continuous paragraphs">
-                      Reader
-                    </button>
-                    <button id="btn-scene-vocab" type="button" class="filter-tab-btn min-h-[32px] px-2.5 text-xs" aria-pressed="false" title="Preview key i+1 vocabulary in this scene">
-                      Vocab
-                    </button>
-                    <button id="btn-scrub-mode" type="button" class="filter-tab-btn min-h-[32px] px-2.5 text-xs" aria-pressed="false" title="Scroll subtitles to continuously scrub the video">
-                      Scrub
-                    </button>
-                    <button id="btn-jump-active" type="button" class="filter-tab-btn min-h-[32px] px-2.5 text-xs hidden" title="Jump back to active subtitle line">
-                      Follow
+                    <button id="btn-transcript-view-menu" type="button" class="filter-tab-btn relative min-h-[34px] px-2.5 text-xs" aria-expanded="false" aria-controls="transcript-view-drawer" title="Reading &amp; playback view options">
+                      <span>View</span>
+                      <span id="transcript-view-dot" class="option-active-dot hidden" aria-hidden="true"></span>
                     </button>
                   </div>
                 </div>
 
-                <!-- Phase 21: Slim Inline Scene Comprehension Meter -->
+                <!-- Thin Inline Scene Comprehension Progress Track (Zero Duplicate Text) -->
                 <div id="transcript-comprehension-meter" class="transcript-comp-meter" aria-label="Scene comprehension progress">
                   <div class="transcript-comp-track">
                     <div id="transcript-comp-fill" class="transcript-comp-fill"></div>
                   </div>
-                  <span id="transcript-comp-readout" class="transcript-comp-readout tabular-nums"></span>
+                  <span id="transcript-comp-readout" class="sr-only"></span>
+                </div>
+
+                <!-- Compact View Popover Drawer (Focus, Reader, Auto-Follow, Scrub Rail) -->
+                <div id="transcript-view-drawer" class="transcript-view-drawer hidden" role="group" aria-label="Transcript view options">
+                  <button id="btn-focus-mode" type="button" class="transcript-view-option" aria-pressed="false" title="Dim other lines and auto-pause after each line">
+                    <span class="transcript-view-option-title">Focus Mode</span>
+                    <span class="transcript-view-option-sub">Auto-pause per line</span>
+                  </button>
+                  <button id="btn-reader-mode" type="button" class="transcript-view-option" aria-pressed="false" title="Read dialogue as continuous paragraphs">
+                    <span class="transcript-view-option-title">Reader View</span>
+                    <span class="transcript-view-option-sub">Flowing paragraphs</span>
+                  </button>
+                  <button id="btn-jump-active" type="button" class="transcript-view-option is-active" aria-pressed="true" title="Automatically scroll to active line">
+                    <span class="transcript-view-option-title">Auto-Follow</span>
+                    <span class="transcript-view-option-sub">Sync to playback</span>
+                  </button>
+                  <button id="btn-scrub-mode" type="button" class="transcript-view-option" aria-pressed="false" title="Scroll subtitles to continuously scrub video">
+                    <span class="transcript-view-option-title">Thumb Scrub Rail</span>
+                    <span class="transcript-view-option-sub">Scrub video by line</span>
+                  </button>
+                  <div id="subtitle-sync-drawer-host" class="transcript-view-sync-slot"></div>
                 </div>
 
                 <!-- Collapsible Search & HSK Filter Drawer (hidden by default so lines fill the screen) -->
@@ -406,6 +419,7 @@
                     <button type="button" class="filter-tab-btn" data-transcript-filter="bookmarked" aria-pressed="false">Bookmarks</button>
                     <button type="button" class="filter-tab-btn" data-transcript-filter="hsk12" aria-pressed="false">HSK 1–2</button>
                     <button type="button" class="filter-tab-btn" data-transcript-filter="hsk34" aria-pressed="false">HSK 3–4</button>
+                    <button type="button" class="filter-tab-btn" data-transcript-filter="hsk56" aria-pressed="false">HSK 5–6</button>
                   </div>
                 </div>
               </div>
@@ -469,11 +483,14 @@
                     <button type="button" class="segmented-btn py-2 text-xs" data-lab-mode="shadow" aria-pressed="false">Shadow</button>
                     <button type="button" class="segmented-btn py-2 text-xs" data-lab-mode="grammar" aria-pressed="false">Grammar</button>
                   </div>
-                  <div class="grid grid-cols-3 gap-1.5">
+                  <div class="lab-audio-row">
                     <button id="btn-lab-tts" type="button" class="studio-btn studio-btn-primary text-xs py-1.5 px-2.5 min-h-[40px]">
-                      Speak Line
+                      Speak
                     </button>
-                    <button id="btn-lab-replay" type="button" class="studio-btn text-xs py-1.5 px-2.5 min-h-[40px]">
+                    <button id="btn-lab-tts-slow" type="button" class="studio-btn text-xs py-1.5 px-2.5 min-h-[40px]">
+                      0.7x Slow
+                    </button>
+                    <button id="btn-lab-replay" type="button" class="studio-btn lab-desktop-clip-btn text-xs py-1.5 px-2.5 min-h-[40px]">
                       Replay Clip
                     </button>
                     <button id="btn-lab-next" type="button" class="studio-btn text-xs py-1.5 px-2.5 min-h-[40px]">
@@ -484,20 +501,21 @@
 
                 <!-- Sub-Mode 1: Word-Order Builder -->
                 <div id="lab-mode-builder" class="flex flex-col gap-3">
-                  <p class="text-xs text-[var(--text-muted)] m-0">
-                    Tap any tile to hear it. After tapping Shuffle, tap two tiles to swap them or drag to rebuild the sentence.
+                  <div id="lab-builder-target" class="lab-builder-target hidden"></div>
+                  <p id="lab-builder-hint" class="text-xs text-[var(--text-muted)] m-0">
+                    Tap tiles to hear · Shuffle to practice
                   </p>
                   <div id="sentence-analysis" class="hidden text-xs font-mono text-[var(--text-secondary)] p-3 rounded-[var(--radius-md)] bg-[var(--surface-elevated)] border border-[var(--border-subtle)]"></div>
                   <div id="sentence-lab-workspace" aria-label="Reorderable sentence tokens"></div>
                   <div id="sentence-lab-feedback" class="lab-feedback hidden"></div>
                   <div id="sentence-lab-controls" class="grid grid-cols-3 gap-2">
                     <button id="btn-lab-structure" type="button" class="studio-btn min-h-[42px]" aria-pressed="false">
-                      Structure
+                      SVO Tags
                     </button>
                     <button id="btn-lab-shuffle" type="button" class="studio-btn min-h-[42px]">
                       Shuffle
                     </button>
-                    <button id="btn-lab-reset" type="button" class="studio-btn studio-btn-ghost min-h-[42px]">
+                    <button id="btn-lab-reset" type="button" class="studio-btn min-h-[42px]">
                       Reset
                     </button>
                   </div>
@@ -604,11 +622,16 @@
         <button type="button" class="segmented-btn py-2" data-library-view="custom" aria-pressed="false">My Lessons (0)</button>
         <button type="button" class="segmented-btn py-2" data-library-view="create" aria-pressed="false">+ Create</button>
       </div>
-      <div id="library-curated-filters" class="flex items-center gap-1.5 mb-3.5 overflow-x-auto pb-0.5" role="group" aria-label="Filter curated lessons">
-        <button type="button" class="filter-tab-btn is-active" data-library-filter="all" aria-pressed="true">All Scenes</button>
-        <button type="button" class="filter-tab-btn" data-library-filter="film" aria-pressed="false">Classic Film</button>
-        <button type="button" class="filter-tab-btn" data-library-filter="hsk12" aria-pressed="false">HSK 1–2</button>
-        <button type="button" class="filter-tab-btn" data-library-filter="hsk34" aria-pressed="false">HSK 3–5</button>
+      <div id="library-curated-filters" class="flex items-center justify-between gap-2 mb-3.5 flex-wrap" role="group" aria-label="Filter curated lessons">
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <button type="button" class="filter-tab-btn is-active" data-library-filter="all" aria-pressed="true">All Scenes</button>
+          <button type="button" class="filter-tab-btn" data-library-filter="film" aria-pressed="false">Classic Film</button>
+          <button type="button" class="filter-tab-btn" data-library-filter="hsk12" aria-pressed="false">HSK 1–2</button>
+          <button type="button" class="filter-tab-btn" data-library-filter="hsk34" aria-pressed="false">HSK 3–5</button>
+        </div>
+        <button id="btn-library-import-vocab" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2.5 min-h-[34px] shrink-0">
+          Already know Mandarin? Import list
+        </button>
       </div>
       <div id="library-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
     </div>
@@ -672,17 +695,7 @@
           </div>
         </div>
 
-        <div class="settings-row pt-3 border-t border-[var(--border-subtle)]">
-          <div>
-            <div class="text-sm font-medium text-[var(--text-primary)]">Subtitle Sync Offset</div>
-            <div id="offset-readout" class="text-xs font-mono tabular-nums text-[var(--text-muted)]">0.00s</div>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <button id="btn-offset-minus" type="button" class="studio-btn text-xs px-3 min-h-[40px] tabular-nums">-0.25s</button>
-            <button id="btn-offset-reset" type="button" class="studio-btn studio-btn-ghost text-xs px-2.5 min-h-[40px]">Reset</button>
-            <button id="btn-offset-plus" type="button" class="studio-btn text-xs px-3 min-h-[40px] tabular-nums">+0.25s</button>
-          </div>
-        </div>
+        <div id="subtitle-sync-sheet-host" class="pt-3 border-t border-[var(--border-subtle)]"></div>
 
         <!-- Phase 35: Mandarin TTS Voice & Speech Studio -->
         <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-3">
@@ -1000,6 +1013,11 @@
         </div>
       </div>
     </div>
+
+    <!-- Phase 45: Bulk Vocabulary Importer Modal & Undo Toast -->
+    <div id="vocab-import-backdrop" aria-hidden="true"></div>
+    <div id="vocab-import-modal" role="dialog" aria-modal="true" aria-labelledby="vocab-import-title" aria-hidden="true"></div>
+    <div id="vocab-import-toast" class="vocab-import-toast hidden" role="status" aria-live="polite"></div>
 
     <!-- Token Quick Preview Tooltip -->
     <div id="quick-preview-tooltip" class="hidden" role="tooltip"></div>

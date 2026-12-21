@@ -355,12 +355,12 @@
   display: none;
 }
 
-/* Transcript Compact Utility Bar & Collapsible Search/Filter Drawer */
+/* Transcript Compact Utility Bar & Collapsible Search/View Drawers */
 .transcript-toolbar {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 7px 12px;
+  padding: 7px 12px 6px;
   background-color: var(--surface-panel);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
@@ -372,7 +372,72 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 32px;
+  min-height: 34px;
+}
+
+.transcript-summary {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.transcript-view-drawer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.transcript-view-drawer.hidden {
+  display: none;
+}
+
+.transcript-view-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 10px;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-settle),
+              background-color var(--duration-fast) var(--ease-settle);
+}
+
+.transcript-view-option:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hover);
+}
+
+.transcript-view-option.is-active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+}
+
+.transcript-view-option-title {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.transcript-view-option.is-active .transcript-view-option-title {
+  color: var(--accent-primary);
+}
+
+.transcript-view-option-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  line-height: 1.25;
 }
 
 .transcript-search-drawer {

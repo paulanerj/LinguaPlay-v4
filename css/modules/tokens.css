@@ -45,6 +45,8 @@
   --token-hsk2: #059669;
   --token-hsk3: #b45309;
   --token-hsk4: #c2410c;
+  --token-hsk5: #7c3aed;
+  --token-hsk6: #be185d;
   --token-unknown: #64748b;
   --token-saved-border: #0284c7;
   --token-hover-bg: rgba(2, 132, 199, 0.14);
@@ -61,6 +63,8 @@
   --overlay-hsk2: #34d399;
   --overlay-hsk3: #fbbf24;
   --overlay-hsk4: #fb923c;
+  --overlay-hsk5: #c4b5fd;
+  --overlay-hsk6: #f9a8d4;
   --overlay-unknown: #cbd5e1;
   --cinema-track-bg: rgba(255, 255, 255, 0.22);
   --cinema-buffered-bg: rgba(255, 255, 255, 0.34);
@@ -155,6 +159,8 @@
   --token-hsk2: #34d399;
   --token-hsk3: #fbbf24;
   --token-hsk4: #fb923c;
+  --token-hsk5: #a78bfa;
+  --token-hsk6: #f472b6;
   --token-unknown: #94a3b8;
   --token-saved-border: #38bdf8;
   --token-hover-bg: rgba(56, 189, 248, 0.22);

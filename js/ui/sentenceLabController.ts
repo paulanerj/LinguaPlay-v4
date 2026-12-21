@@ -54,6 +54,8 @@ export class SentenceLabController {
   private workspace: HTMLElement | null;
   private analysisEl: HTMLElement | null;
   private feedbackEl: HTMLElement | null;
+  private builderTargetEl: HTMLElement | null;
+  private builderHintEl: HTMLElement | null;
   private btnStructure: HTMLElement | null;
   private builderWrap: HTMLElement | null;
   private clozeWrap: HTMLElement | null;
@@ -65,6 +67,7 @@ export class SentenceLabController {
   private activeSubtitle: Subtitle | null = null;
   private originalTokens: string[] = [];
   private showStructure = false;
+  private builderShowMeaning = true;
   private isShuffled = false;
   private subMode: LabSubMode = 'builder';
   private clozeTargetIndex = 0;
@@ -104,6 +107,8 @@ export class SentenceLabController {
     this.workspace = document.getElementById('sentence-lab-workspace');
     this.analysisEl = document.getElementById('sentence-analysis');
     this.feedbackEl = document.getElementById('sentence-lab-feedback');
+    this.builderTargetEl = document.getElementById('lab-builder-target');
+    this.builderHintEl = document.getElementById('lab-builder-hint');
     this.btnStructure = document.getElementById('btn-lab-structure');
     this.builderWrap = document.getElementById('lab-mode-builder');
     this.clozeWrap = document.getElementById('lab-mode-cloze');
@@ -138,7 +143,15 @@ export class SentenceLabController {
         this.subMode === 'builder'
           ? this.getCurrentOrder().join('')
           : this.activeSubtitle?.text || '';
-      if (sentence) this.actions.onSpeakText(sentence);
+      if (sentence) this.actions.onSpeakText(sentence, 1);
+    });
+
+    document.getElementById('btn-lab-tts-slow')?.addEventListener('click', () => {
+      const sentence =
+        this.subMode === 'builder'
+          ? this.getCurrentOrder().join('')
+          : this.activeSubtitle?.text || '';
+      if (sentence) this.actions.onSpeakText(sentence, 0.7);
     });
 
     document.getElementById('btn-lab-replay')?.addEventListener('click', () => {
@@ -153,6 +166,7 @@ export class SentenceLabController {
 
     document.getElementById('btn-lab-reset')?.addEventListener('click', () => {
       this.isShuffled = false;
+      this.builderHintEl?.classList.remove('hidden');
       if (this.activeSubtitle) {
         this.renderSubtitle(this.activeSubtitle);
       }
@@ -167,7 +181,16 @@ export class SentenceLabController {
       this.workspace.innerHTML = '';
       shuffled.forEach((el) => this.workspace!.appendChild(el));
       this.isShuffled = true;
+      this.builderHintEl?.classList.add('hidden');
       this.updateOrderFeedback();
+    });
+
+    this.builderTargetEl?.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('#btn-lab-toggle-meaning')) {
+        this.builderShowMeaning = !this.builderShowMeaning;
+        soundEffects.play('tap', true);
+        this.renderBuilderTarget(this.activeSubtitle);
+      }
     });
 
     this.btnStructure?.addEventListener('click', () => {
@@ -742,9 +765,45 @@ export class SentenceLabController {
     this.renderGrammar(subtitle);
   }
 
+  private renderBuilderTarget(subtitle: Subtitle | null) {
+    if (!this.builderTargetEl) return;
+    if (!subtitle) {
+      this.builderTargetEl.classList.add('hidden');
+      this.builderTargetEl.innerHTML = '';
+      return;
+    }
+
+    const natural = getSentenceTranslation(subtitle).natural;
+    this.builderTargetEl.classList.remove('hidden');
+    this.builderTargetEl.innerHTML = `
+      <div class="min-w-0 flex-1">
+        <div class="text-[11px] font-medium text-[var(--text-muted)]">Target Meaning</div>
+        <div class="text-sm text-[var(--text-primary)] leading-snug mt-0.5 ${this.builderShowMeaning ? '' : 'italic text-[var(--text-muted)]'}">
+          ${this.builderShowMeaning ? escapeHtml(natural) : 'Hidden (hard mode)'}
+        </div>
+      </div>
+      <button
+        id="btn-lab-toggle-meaning"
+        type="button"
+        class="studio-icon-btn w-[36px] h-[36px] shrink-0"
+        aria-pressed="${!this.builderShowMeaning}"
+        aria-label="${this.builderShowMeaning ? 'Hide English meaning' : 'Show English meaning'}"
+        title="${this.builderShowMeaning ? 'Hide English (hard mode)' : 'Show English meaning'}"
+      >
+        ${
+          this.builderShowMeaning
+            ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`
+            : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>`
+        }
+      </button>
+    `;
+  }
+
   private renderBuilder(subtitle: Subtitle | null) {
     if (!this.workspace) return;
     const scriptMode = getRendererScriptMode();
+    this.renderBuilderTarget(subtitle);
+    this.builderHintEl?.classList.toggle('hidden', !subtitle || this.isShuffled);
 
     if (!subtitle) {
       this.originalTokens = [];

@@ -18,6 +18,9 @@ import { detectPitchHz, evaluatePitchSamples } from '../js/engine/pitchTracker.t
 import { buildTonePairDrillQueue, gradeDictation } from '../js/engine/dictationGrader.ts';
 import { buildSrtFromPastedInput } from '../js/engine/customLessonStore.ts';
 import { analyzeCharacter } from '../js/engine/characterBreakdown.ts';
+import { formatDictEntry } from '../js/engine/dictionaryFormatter.ts';
+import { computeVocabImportDiff, parseVocabImportText } from '../js/engine/vocabImporter.ts';
+import { wordStatusStore } from '../js/engine/wordStatusStore.ts';
 import { dictionaryEngine } from '../js/dictionaryEngine.ts';
 
 describe('LinguaPlay Core Engines', () => {
@@ -218,6 +221,133 @@ describe('LinguaPlay Core Engines', () => {
       expect(parsed[0].text).toBe('你好！今天天气真好。');
       expect(parsed[0].translation).toBe('Hello! The weather is great today.');
       expect(parsed[1].start).toBeGreaterThan(parsed[0].end);
+    });
+  });
+
+  describe('Dictionary Formatter Parenthetical Cleaning (Sprint 1B)', () => {
+    test('strips verbose CC-CEDICT leading parentheticals and surfaces concise register tags', () => {
+      const formatted = formatDictEntry(
+        {
+          pinyin: 'zé',
+          meaning:
+            '(literary) (conjunction used to express contrast with a previous clause) but; then; standard; norm; rule',
+          hsk: 4
+        },
+        '则'
+      );
+
+      expect(formatted.primarySummary).toBe('but; then');
+      expect(formatted.registerTags).toEqual(expect.arrayContaining(['Literary', 'Conjunction']));
+      expect(formatted.posLabel).toBe('Conjunction');
+      expect(formatted.notes.some((n) => /contrast with a previous clause/i.test(n))).toBe(true);
+    });
+
+    test('extracts colloquial/figurative register tags and strips verbose usage notes', () => {
+      const coll = formatDictEntry(
+        {
+          pinyin: 'gē men r',
+          meaning: '(coll.) buddy; (fig.) close partner'
+        },
+        '哥们儿'
+      );
+      expect(coll.primarySummary).toBe('buddy; close partner');
+      expect(coll.registerTags).toEqual(expect.arrayContaining(['Colloquial', 'Figurative']));
+
+      const verbose = formatDictEntry(
+        {
+          pinyin: 'suǒ',
+          meaning: '(used before a verb to form a nominal phrase) that which; place'
+        },
+        '所'
+      );
+      expect(verbose.primarySummary).toBe('that which; place');
+      expect(verbose.notes.some((n) => /used before a verb/i.test(n))).toBe(true);
+    });
+  });
+
+  describe('Bulk Vocabulary Importer (Phase 45)', () => {
+    test('parses Pleco flashcard exports with categories and simplified[traditional] headwords', () => {
+      const pleco = [
+        '// HSK 1 Essentials',
+        '你好[你好]\tni3 hao3\thello',
+        '谢谢[謝謝]\txie4 xie5\tthank you',
+        '学习[學習]\txue2 xi2\tto study',
+        '// Empty Section',
+        'not-chinese-line'
+      ].join('\n');
+
+      const res = parseVocabImportText(pleco);
+      expect(res.detectedFormat).toBe('pleco');
+      expect(res.tokens).toEqual(['你好', '谢谢', '学习']);
+      expect(res.ignoredLines).toBe(3);
+    });
+
+    test('parses Skritter / Hack Chinese CSV and TSV exports while ignoring headers and metadata', () => {
+      const csv = [
+        'word,pinyin,definition,hsk',
+        '"朋友","peng2 you5","friend, companion",1',
+        '"天气","tian1 qi4","weather",1',
+        'invalid,row,without,hanzi'
+      ].join('\n');
+
+      const res = parseVocabImportText(csv);
+      expect(res.detectedFormat).toBe('tabular');
+      expect(res.tokens).toEqual(['朋友', '天气']);
+      expect(res.ignoredLines).toBe(2);
+    });
+
+    test('parses plain newline/comma/Chinese-comma Hanzi lists with deduplication', () => {
+      const plain = '你好，谢谢, 你好\n学习; 工作、朋友\n12345';
+      const res = parseVocabImportText(plain);
+      expect(res.detectedFormat).toBe('plain');
+      expect(res.tokens).toEqual(['你好', '谢谢', '学习', '工作', '朋友']);
+      expect(res.ignoredLines).toBe(1);
+    });
+
+    test('computes accurate diff preview with skip-same-or-higher and optional overwrite', () => {
+      const existing = { 你好: 3, 学习: 1, 朋友: 2 } as const;
+      const diffDefault = computeVocabImportDiff(
+        ['你好', '学习', '朋友', '天气', '天气'],
+        1,
+        { ...existing },
+        false,
+        2
+      );
+      expect(diffDefault.newCount).toBe(1); // 天气
+      expect(diffDefault.upgradeCount).toBe(0);
+      expect(diffDefault.skippedSameOrHigher).toBe(3); // 你好(3), 学习(1), 朋友(2)
+      expect(diffDefault.ignoredCount).toBe(2);
+
+      const diffOverwrite = computeVocabImportDiff(
+        ['你好', '学习', '朋友', '天气'],
+        1,
+        { ...existing },
+        true,
+        0
+      );
+      expect(diffOverwrite.toApply).toEqual(['你好', '朋友', '天气']);
+      expect(diffOverwrite.newCount).toBe(1);
+      expect(diffOverwrite.upgradeCount).toBe(2);
+      expect(diffOverwrite.skippedSameOrHigher).toBe(1); // 学习 already 1
+    });
+
+    test('applies bulk statuses atomically and restores exact snapshot on Undo', () => {
+      const baseline = wordStatusStore.exportMap();
+      wordStatusStore.restoreSnapshot({ 你好: 2 });
+
+      const batch = wordStatusStore.batchApplyStatuses(['你好', '天气', '朋友'], 3, false);
+      expect(batch.applied).toBe(3);
+      expect(wordStatusStore.getStatus('你好')).toBe(3);
+      expect(wordStatusStore.getStatus('天气')).toBe(3);
+      expect(wordStatusStore.getStatus('朋友')).toBe(3);
+
+      wordStatusStore.restoreSnapshot(batch.previousSnapshot);
+      expect(wordStatusStore.getStatus('你好')).toBe(2);
+      expect(wordStatusStore.getStatus('天气')).toBe(0);
+      expect(wordStatusStore.getStatus('朋友')).toBe(0);
+
+      // Restore original test environment state
+      wordStatusStore.restoreSnapshot(baseline);
     });
   });
 });
