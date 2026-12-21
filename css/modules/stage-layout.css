@@ -1,0 +1,470 @@
+/* ==========================================================================
+   Main Two-Zone Studio Grid (Desktop >= 900px Default)
+   Zone 1: Learning Core (Left) | Zone 2: Study Workspace (Right Rail)
+   ========================================================================== */
+
+#studio-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  width: 100%;
+}
+
+/* ZONE 1 — LEARNING CORE (IMMUTABLE) */
+#learning-core {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface-canvas);
+  overflow: hidden;
+}
+
+#video-surface {
+  flex: 1;
+  min-height: 220px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #050811;
+  overflow: hidden;
+}
+
+#video-surface video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Subtitle Overlay over Video Surface */
+#subtitle-display {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.overlay-shell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(94%, 760px);
+  pointer-events: none;
+}
+
+.overlay-replay-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(6, 10, 20, 0.78);
+  color: var(--overlay-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  pointer-events: auto;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: color var(--duration-fast) var(--ease-settle),
+              transform var(--duration-fast) var(--ease-settle),
+              background-color var(--duration-fast) var(--ease-settle);
+}
+
+.overlay-replay-btn:hover {
+  color: var(--overlay-text);
+  background: rgba(15, 23, 42, 0.95);
+  transform: scale(1.06);
+}
+
+.subtitle-row.overlay-active {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  color: var(--overlay-text);
+  pointer-events: none;
+  max-width: 100%;
+}
+
+.subtitle-row.overlay-active .chinese-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 3px 3px;
+  font-family: var(--font-cjk);
+  font-size: calc(clamp(16px, 1.75vw, 24px) * var(--sub-scale, 1));
+  line-height: 1.22;
+  pointer-events: none;
+}
+
+.subtitle-row.overlay-active .token-container {
+  background-color: rgba(6, 10, 20, 0.78);
+  border-radius: 5px;
+  padding: 2px 4px 1px;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.subtitle-row.overlay-active .sub-punct {
+  display: inline-flex;
+  align-items: flex-end;
+  align-self: flex-end;
+  background-color: rgba(6, 10, 20, 0.78);
+  border-radius: 4px;
+  padding: 1px 3px;
+  line-height: 1.15;
+  pointer-events: auto;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.subtitle-row.overlay-active .sub-token,
+.subtitle-row.overlay-active .token {
+  padding: 0 2px;
+  border-radius: 4px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.subtitle-row.overlay-active .pinyin {
+  font-family: var(--font-body);
+  font-size: calc(clamp(9.5px, 0.82vw, 11px) * var(--sub-scale, 1));
+  color: var(--overlay-text-muted);
+  opacity: 0.84;
+  line-height: 1.05;
+  margin-bottom: 1px;
+  white-space: nowrap;
+}
+
+.subtitle-row.overlay-active .pinyin-line {
+  display: none;
+}
+
+#subtitle-translation {
+  font-size: calc(clamp(11px, 0.92vw, 13px) * var(--sub-scale, 1));
+  color: var(--overlay-text-muted);
+  background: transparent;
+  padding: 0;
+  max-width: min(92%, 700px);
+  text-align: center;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.subtitle-translation-text {
+  display: inline;
+  background-color: rgba(6, 10, 20, 0.78);
+  padding: 2px 8px;
+  border-radius: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition: filter var(--duration-fast) var(--ease-settle),
+              opacity var(--duration-fast) var(--ease-settle);
+}
+
+#subtitle-translation.is-hidden {
+  display: none;
+}
+
+#subtitle-translation.is-peek {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#subtitle-translation.is-peek .subtitle-translation-text {
+  filter: blur(6px);
+  opacity: 0.78;
+}
+
+#subtitle-translation.is-peek:hover .subtitle-translation-text,
+#subtitle-translation.is-peek.is-revealed .subtitle-translation-text {
+  filter: none;
+  opacity: 1;
+}
+
+/* Learning Core Meaning Strips (Fixed Height so Video Surface NEVER Resizes/Jumps) */
+#learning-strips {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface-panel);
+  border-top: 1px solid var(--border-subtle);
+}
+
+#quick-word-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 20px;
+  height: 60px;
+  min-height: 60px;
+  max-height: 60px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--surface-panel);
+  color: var(--text-primary);
+}
+
+.quick-word-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.quick-word-hanzi {
+  font-family: var(--font-cjk);
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quick-word-pinyin {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quick-word-meaning {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.quick-word-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quick-word-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#sentence-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 20px;
+  height: 54px;
+  min-height: 54px;
+  max-height: 54px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background-color: var(--surface-canvas);
+  color: var(--text-secondary);
+}
+
+.sentence-panel-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+}
+
+.sentence-panel-label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.sentence-mode-tag {
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-primary);
+  opacity: 0.9;
+}
+
+.sentence-panel-text {
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sentence-panel-text.is-literal {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.sentence-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.option-active-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--accent-primary);
+}
+
+
+/* ==========================================================================
+   View Modes
+   ========================================================================== */
+
+body.mode-cinema #study-workspace,
+body.mode-cinema #mobile-tab-bar {
+  display: none !important;
+}
+
+body.mode-cinema #learning-strips {
+  border-top: 1px solid var(--border-subtle);
+}
+
+body.mode-cinema #video-surface {
+  flex: 1;
+}
+
+
+/* ==========================================================================
+   Immersion Player Transport Bar & Subtitle Masking (Phase 3 & 4)
+   ========================================================================== */
+
+#immersion-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  background-color: var(--surface-panel);
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#immersion-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.immersion-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.immersion-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-settle),
+    border-color var(--duration-fast) var(--ease-settle),
+    color var(--duration-fast) var(--ease-settle);
+}
+
+.immersion-btn:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.immersion-btn.is-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+/* Subtitle Masking Modes (Listening Practice) */
+#subtitle-display.mask-no-pinyin .pinyin {
+  display: none;
+}
+
+#subtitle-display.mask-blur .chinese-line,
+#subtitle-display.mask-blur #subtitle-translation {
+  filter: blur(7px);
+  transition: filter var(--duration-fast) var(--ease-settle);
+}
+
+#subtitle-display.mask-blur:hover .chinese-line,
+#subtitle-display.mask-blur:hover #subtitle-translation,
+#subtitle-display.mask-blur:focus-within .chinese-line,
+#subtitle-display.mask-blur:focus-within #subtitle-translation,
+#subtitle-display.mask-blur:active .chinese-line,
+#subtitle-display.mask-blur:active #subtitle-translation {
+  filter: none;
+}
+
+#subtitle-display.mask-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  #immersion-bar {
+    padding: 5px 10px;
+    gap: 6px;
+  }
+
+  .immersion-btn {
+    min-height: 36px;
+    padding: 5px 9px;
+    font-size: 0.75rem;
+  }
+}
+

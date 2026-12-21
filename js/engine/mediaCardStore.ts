@@ -11,6 +11,7 @@ import {
   isCardDue,
   scheduleFSRSReview
 } from './fsrsEngine.ts';
+import { wordNotesStore } from './wordNotesStore.ts';
 
 export interface MediaFlashcard {
   token: string;
@@ -22,6 +23,7 @@ export interface MediaFlashcard {
   clipEnd: number;
   lessonTitle: string;
   thumbnailDataUrl?: string;
+  note?: string;
   createdAt: number;
   fsrs: FSRSCard;
 }
@@ -96,14 +98,28 @@ class MediaCardStore {
 
   upsertCard(input: Omit<MediaFlashcard, 'createdAt' | 'fsrs'>): MediaFlashcard {
     const existing = this.cards.get(input.token);
+    const syncedNote =
+      input.note !== undefined
+        ? input.note
+        : existing?.note || wordNotesStore.getNote(input.token) || undefined;
     const card: MediaFlashcard = {
       ...input,
+      note: syncedNote,
       createdAt: existing?.createdAt || Date.now(),
       fsrs: existing?.fsrs || createNewFSRSCard(Date.now())
     };
     this.cards.set(input.token, card);
     this.save();
     return card;
+  }
+
+  updateNote(token: string, note: string) {
+    wordNotesStore.setNote(token, note);
+    const card = this.cards.get(token);
+    if (!card) return;
+    card.note = note.trim() || undefined;
+    this.cards.set(token, card);
+    this.save();
   }
 
   removeCard(token: string) {
@@ -155,6 +171,7 @@ class MediaCardStore {
           clipEnd: Number(raw.clipEnd) || 0,
           lessonTitle: raw.lessonTitle || 'Imported',
           thumbnailDataUrl: raw.thumbnailDataUrl,
+          note: typeof raw.note === 'string' ? raw.note : undefined,
           createdAt: Number(raw.createdAt) || Date.now(),
           fsrs: raw.fsrs || createNewFSRSCard(Date.now())
         });
@@ -165,12 +182,42 @@ class MediaCardStore {
     return addedOrUpdated;
   }
 
+  getForecast7Days(now: number = Date.now()): Array<{ label: string; count: number; isToday: boolean }> {
+    const MS_DAY = 24 * 60 * 60 * 1000;
+    const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayMs = startOfToday.getTime();
+    const counts = [0, 0, 0, 0, 0, 0, 0];
+
+    for (const card of this.cards.values()) {
+      if (card.fsrs.dueAt <= now || card.fsrs.dueAt < todayMs + MS_DAY) {
+        counts[0] += 1;
+      } else {
+        const diffDays = Math.floor((card.fsrs.dueAt - todayMs) / MS_DAY);
+        if (diffDays >= 1 && diffDays < 7) {
+          counts[diffDays] += 1;
+        }
+      }
+    }
+
+    return counts.map((count, offset) => {
+      const d = new Date(todayMs + offset * MS_DAY);
+      return {
+        label: offset === 0 ? 'Today' : weekday[d.getDay()],
+        count,
+        isToday: offset === 0
+      };
+    });
+  }
+
   exportAnkiTSV(): string {
     const clean = (s: string) => (s || '').replace(/[\t\r\n]+/g, ' ').trim();
-    const header = '#separator:tab\n#html:false\n#columns:Word\tPinyin\tMeaning\tContextSentence\tTranslation\tLesson\n';
+    const header =
+      '#separator:tab\n#html:false\n#columns:Word\tPinyin\tMeaning\tContextSentence\tTranslation\tLesson\tNote\n';
     const rows = this.getAllCards().map(
       (c) =>
-        `${clean(c.token)}\t${clean(c.pinyin)}\t${clean(c.meaning)}\t${clean(c.sentence)}\t${clean(c.translation)}\t${clean(c.lessonTitle)}`
+        `${clean(c.token)}\t${clean(c.pinyin)}\t${clean(c.meaning)}\t${clean(c.sentence)}\t${clean(c.translation)}\t${clean(c.lessonTitle)}\t${clean(c.note || '')}`
     );
     return header + rows.join('\n');
   }

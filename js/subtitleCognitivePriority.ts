@@ -15,7 +15,8 @@ export interface SubtitleCognitivePriority {
 export function computeSubtitlePriority(
   subtitleId: string | number,
   tokens: string[],
-  candidates: ReinforcementCandidate[]
+  candidates: ReinforcementCandidate[],
+  candidateMap?: Map<string, ReinforcementCandidate>
 ): SubtitleCognitivePriority {
   const rationale: string[] = [];
   
@@ -26,9 +27,12 @@ export function computeSubtitlePriority(
   let ignoredCount = 0;
   
   const rowCandidates: ReinforcementCandidate[] = [];
+  const lookup =
+    candidateMap ??
+    new Map<string, ReinforcementCandidate>(candidates.map((c) => [c.token, c]));
 
-  for (const token of tokens) {
-    const candidate = candidates.find(c => c.token === token);
+  for (let i = 0; i < tokens.length; i++) {
+    const candidate = lookup.get(tokens[i]);
     if (candidate) {
       rowCandidates.push(candidate);
       switch (candidate.reinforcementClass) {

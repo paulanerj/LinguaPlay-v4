@@ -10,8 +10,10 @@
 
 import { tokenTrie } from './tokenTrie.ts';
 import { stateManager, LexiconMode, Subtitle } from './state.ts';
-import { lexiconWorkerClient, WorkerReadyInfo } from './engine/lexiconWorkerClient.ts';
+import { lexiconWorkerClient, LexiconSearchHit, WorkerReadyInfo } from './engine/lexiconWorkerClient.ts';
 import { segmentationPostProcessor } from './segmentationPostProcessor.ts';
+
+export type { LexiconSearchHit };
 
 export interface DictEntry {
   pinyin: string;
@@ -68,14 +70,27 @@ class DictionaryEngine {
   }
 
   /**
+   * Instant synchronous (<1ms) curated baseline startup so UI controllers can query
+   * dictionaryEngine.getEntry() immediately before the 13MB background Worker starts.
+   */
+  initializeCuratedBaseline() {
+    if (!this.ready) {
+      this.primeCuratedBaseline();
+    }
+    stateManager.setState({ lexiconLoaded: false, lexiconMode: LexiconMode.FALLBACK });
+  }
+
+  /**
    * Instant non-blocking boot for browser sessions:
-   * 1. Immediately enters explicit FALLBACK mode (<5ms) with curated lexicon so UI renders instantly.
+   * 1. Ensures explicit FALLBACK mode (<5ms) with curated lexicon so UI renders instantly.
    * 2. Launches Web Worker to load precompiled IndexedDB binary cache (or fetch & compile off-thread).
    * 3. Upgrades cleanly to LexiconMode.FULL once Worker is ready.
    */
   initializeInstant(): Promise<void> {
-    this.primeCuratedBaseline();
-    stateManager.setState({ lexiconLoaded: false, lexiconMode: LexiconMode.FALLBACK });
+    if (!this.ready) {
+      this.primeCuratedBaseline();
+      stateManager.setState({ lexiconLoaded: false, lexiconMode: LexiconMode.FALLBACK });
+    }
 
     if (!lexiconWorkerClient.isSupported()) {
       return this.initializeMainThread();
@@ -134,12 +149,30 @@ class DictionaryEngine {
         throw new Error('Invalid lexicon format: Root is not an object.');
       }
 
-      this.rebuildTrie();
+      if (typeof window !== 'undefined') {
+        await this.rebuildTrieChunked();
+      } else {
+        this.rebuildTrie();
+      }
       this.ready = true;
       stateManager.setState({ lexiconLoaded: true, lexiconMode: LexiconMode.FULL });
     } catch (e) {
       console.error('Lexicon Error:', e);
       stateManager.setState({ lexiconLoaded: true, lexiconMode: LexiconMode.FALLBACK });
+    }
+  }
+
+  private async rebuildTrieChunked(chunkSize = 4000) {
+    tokenTrie.clear();
+    const keys = Array.from(this.dictionary.keys());
+    for (let i = 0; i < keys.length; i += chunkSize) {
+      const end = Math.min(keys.length, i + chunkSize);
+      for (let j = i; j < end; j++) {
+        tokenTrie.insert(keys[j]);
+      }
+      if (end < keys.length) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
     }
   }
 
@@ -209,6 +242,55 @@ class DictionaryEngine {
     return current;
   }
 
+  /**
+   * Pleco-grade global search across 120k CC-CEDICT entries (Hanzi, Pinyin, or English).
+   * Runs off the main thread when Worker is ready, with synchronous fallback over loaded cache.
+   */
+  async searchEntries(
+    query: string,
+    limit = 20
+  ): Promise<Array<{ token: string; entry: DictEntry }>> {
+    const clean = query.trim();
+    if (!clean) return [];
+
+    if (lexiconWorkerClient.isReady()) {
+      const hits = await lexiconWorkerClient.search(clean, limit);
+      const hydrateMap: Record<string, DictEntry> = {};
+      hits.forEach((h) => {
+        hydrateMap[h.token] = h.entry;
+      });
+      this.hydrateEntries(hydrateMap);
+      return hits;
+    }
+
+    // Fallback search over main-thread cache before Worker finishes booting
+    const qLower = clean.toLowerCase();
+    const qPlain = qLower.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
+    const results: Array<{ token: string; entry: DictEntry; score: number }> = [];
+
+    this.dictionary.forEach((entry, token) => {
+      const pyPlain = (entry.pinyin || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, '');
+      const meaningLower = (entry.meaning || '').toLowerCase();
+      let score = 0;
+      if (token === clean) score = 1000;
+      else if (token.includes(clean)) score = 500 - token.length * 10;
+      else if (qPlain.length >= 2 && pyPlain.startsWith(qPlain)) score = 450;
+      else if (qLower.length >= 2 && meaningLower.includes(qLower)) score = 300;
+      if (score > 0) results.push({ token, entry, score });
+    });
+
+    results.sort((a, b) => b.score - a.score || a.token.length - b.token.length);
+    return results.slice(0, limit).map(({ token, entry }) => ({ token, entry }));
+  }
+
+  getLoadedEntries(): Array<[string, DictEntry]> {
+    return Array.from(this.dictionary.entries());
+  }
+
   private rebuildTrie() {
     tokenTrie.clear();
     this.dictionary.forEach((_, word) => {
@@ -218,7 +300,7 @@ class DictionaryEngine {
 
   getEntry(token: string): LexiconLookupResult {
     if (!this.ready) {
-      throw new Error('Dictionary not initialized');
+      this.primeCuratedBaseline();
     }
 
     if (!token || token.trim() === '') {

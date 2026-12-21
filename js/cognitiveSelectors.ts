@@ -25,14 +25,25 @@ export const cognitiveSelectors = {
     return computeSubtitlePriority(subtitleId, tokens, candidates);
   },
 
-  getReviewCandidates(subtitles: { id: string | number; tokens?: string[] }[], now: number = timeAuthority.getNow()) {
-    const candidates = this.getReinforcementCandidates(now);
+  getReviewCandidates(
+    subtitles: { id: string | number; tokens?: string[] }[],
+    now: number = timeAuthority.getNow(),
+    precomputedCandidates?: ReturnType<typeof reinforcementPlanner.planReinforcement>,
+    precomputedCandidateMap?: Map<string, ReturnType<typeof reinforcementPlanner.planReinforcement>[number]>
+  ) {
+    const candidates = precomputedCandidates ?? this.getReinforcementCandidates(now);
+    const candidateMap =
+      precomputedCandidateMap ?? new Map(candidates.map((c) => [c.token, c]));
     const priorities = new Map();
-    for (const subtitle of subtitles) {
+    for (let i = 0; i < subtitles.length; i++) {
+      const subtitle = subtitles[i];
       if (subtitle.tokens) {
-        priorities.set(subtitle.id, computeSubtitlePriority(subtitle.id, subtitle.tokens, candidates));
+        priorities.set(
+          subtitle.id,
+          computeSubtitlePriority(subtitle.id, subtitle.tokens, candidates, candidateMap)
+        );
       }
     }
-    return generateReviewCandidates(subtitles, priorities, candidates);
+    return generateReviewCandidates(subtitles, priorities, candidates, candidateMap);
   }
 };

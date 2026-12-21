@@ -9,11 +9,23 @@
 
 import { Subtitle } from '../state.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
-import { getRendererScriptMode, getSubtitleTokens } from '../subtitleRenderer.ts';
-import { detectGrammarPatterns, formatScriptText } from '../engine/linguisticAnalyzer.ts';
+import { formatTimestamp, getRendererScriptMode, getSubtitleTokens } from '../subtitleRenderer.ts';
+import {
+  detectGrammarPatterns,
+  findSubtitlesMatchingPattern,
+  formatScriptText,
+  GrammarPatternMatch
+} from '../engine/linguisticAnalyzer.ts';
 import { getSentenceTranslation } from './translationService.ts';
 import { DictationGradeResult, gradeDictation } from '../engine/dictationGrader.ts';
+import {
+  detectPitchHz,
+  evaluatePitchSamples,
+  PitchDiagnosticReport,
+  PitchSample
+} from '../engine/pitchTracker.ts';
 import { progressStore } from '../engine/progressStore.ts';
+import { soundEffects } from './soundEffects.ts';
 
 function escapeHtml(input: string): string {
   return input
@@ -24,7 +36,7 @@ function escapeHtml(input: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export type LabSubMode = 'builder' | 'cloze' | 'dictate' | 'grammar';
+export type LabSubMode = 'builder' | 'cloze' | 'dictate' | 'shadow' | 'grammar';
 
 export interface SentenceLabActions {
   onSpeakText: (text: string, rate?: number) => void;
@@ -32,6 +44,8 @@ export interface SentenceLabActions {
   onNextSubtitle: () => void;
   onPauseVideo: () => void;
   onInspectToken: (token: string) => void;
+  onJumpToSubtitle?: (subtitle: Subtitle) => void;
+  getAllSubtitles?: () => Subtitle[];
 }
 
 const FALLBACK_DISTRACTORS = ['准备', '方便', '希望', '一起', '觉得', '不用', '喜欢', '非常', '可以', '附近'];
@@ -44,6 +58,7 @@ export class SentenceLabController {
   private builderWrap: HTMLElement | null;
   private clozeWrap: HTMLElement | null;
   private dictateWrap: HTMLElement | null;
+  private shadowWrap: HTMLElement | null;
   private grammarWrap: HTMLElement | null;
   private actions: SentenceLabActions;
 
@@ -62,6 +77,28 @@ export class SentenceLabController {
   private dictationShowAnswer = false;
   private dictationCompletedIds: Set<number> = new Set();
 
+  // Phase 29 Interactive Sentence Shadowing Studio state
+  private shadowShowPinyin = true;
+  private shadowRecording = false;
+  private shadowMediaRecorder: MediaRecorder | null = null;
+  private shadowAudioChunks: Blob[] = [];
+  private shadowAudioUrl: string | null = null;
+  private shadowAudioCtx: AudioContext | null = null;
+  private shadowAnalyser: AnalyserNode | null = null;
+  private shadowRaf: number | null = null;
+  private shadowStream: MediaStream | null = null;
+  private shadowSamples: PitchSample[] = [];
+  private shadowReport: PitchDiagnosticReport | null = null;
+  private shadowRecordStartMs = 0;
+  private shadowLastDurationSec: number | null = null;
+  private shadowError = '';
+  private shadowAbTimer: ReturnType<typeof setTimeout> | null = null;
+  private shadowCompletedIds: Set<number> = new Set();
+
+  // Phase 42: Lesson Grammar Reference Index state
+  private grammarLevelFilter: 'all' | 'hsk12' | 'hsk34' | 'hsk56' = 'all';
+  private grammarExpandedPatternId: string | null = null;
+
   constructor(actions: SentenceLabActions) {
     this.actions = actions;
     this.workspace = document.getElementById('sentence-lab-workspace');
@@ -71,6 +108,7 @@ export class SentenceLabController {
     this.builderWrap = document.getElementById('lab-mode-builder');
     this.clozeWrap = document.getElementById('lab-mode-cloze');
     this.dictateWrap = document.getElementById('lab-mode-dictate');
+    this.shadowWrap = document.getElementById('lab-mode-shadow');
     this.grammarWrap = document.getElementById('lab-mode-grammar');
 
     this.bindControls();
@@ -109,6 +147,10 @@ export class SentenceLabController {
       }
     });
 
+    document.getElementById('btn-lab-next')?.addEventListener('click', () => {
+      this.actions.onNextSubtitle();
+    });
+
     document.getElementById('btn-lab-reset')?.addEventListener('click', () => {
       this.isShuffled = false;
       if (this.activeSubtitle) {
@@ -143,6 +185,8 @@ export class SentenceLabController {
       const choiceBtn = target.closest<HTMLElement>('[data-cloze-choice]');
       if (choiceBtn?.dataset.clozeChoice) {
         this.clozeAnswered = choiceBtn.dataset.clozeChoice;
+        const expected = this.originalTokens[this.clozeTargetIndex];
+        soundEffects.play(this.clozeAnswered === expected ? 'success' : 'error', true);
         this.actions.onSpeakText(this.clozeAnswered);
         if (this.activeSubtitle) this.renderCloze(this.activeSubtitle);
         return;
@@ -232,6 +276,291 @@ export class SentenceLabController {
         return;
       }
     });
+
+    // Phase 29 Sentence Shadowing Studio delegated interactions
+    this.shadowWrap?.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      if (!this.activeSubtitle) return;
+
+      if (target.closest('#btn-shadow-clip')) {
+        this.actions.onReplaySubtitle(this.activeSubtitle);
+        return;
+      }
+      if (target.closest('#btn-shadow-slow')) {
+        this.actions.onSpeakText(this.activeSubtitle.text, 0.72);
+        return;
+      }
+      if (target.closest('#btn-shadow-toggle-pinyin')) {
+        this.shadowShowPinyin = !this.shadowShowPinyin;
+        soundEffects.play('tap', true);
+        this.renderShadow(this.activeSubtitle);
+        return;
+      }
+      if (target.closest('#btn-shadow-record')) {
+        if (this.shadowRecording) {
+          this.stopShadowRecording();
+        } else {
+          void this.startShadowRecording();
+        }
+        return;
+      }
+      if (target.closest('#btn-shadow-play-mine')) {
+        this.playMyShadowRecording();
+        return;
+      }
+      if (target.closest('#btn-shadow-ab')) {
+        this.runShadowABCompare();
+        return;
+      }
+      if (target.closest('#btn-shadow-next')) {
+        this.actions.onNextSubtitle();
+        return;
+      }
+    });
+
+    // Phase 30 & 42 Grammar Reference & Lesson Index delegated interactions
+    this.grammarWrap?.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const levelBtn = target.closest<HTMLElement>('[data-grammar-level-filter]');
+      if (levelBtn?.dataset.grammarLevelFilter) {
+        this.grammarLevelFilter = levelBtn.dataset.grammarLevelFilter as 'all' | 'hsk12' | 'hsk34' | 'hsk56';
+        soundEffects.play('tab', true);
+        this.renderGrammar(this.activeSubtitle);
+        return;
+      }
+
+      const toggleBtn = target.closest<HTMLElement>('[data-grammar-toggle-id]');
+      if (toggleBtn?.dataset.grammarToggleId) {
+        const pid = toggleBtn.dataset.grammarToggleId;
+        this.grammarExpandedPatternId = this.grammarExpandedPatternId === pid ? null : pid;
+        soundEffects.play('tap', true);
+        this.renderGrammar(this.activeSubtitle);
+        return;
+      }
+
+      const speakBtn = target.closest<HTMLElement>('[data-grammar-speak]');
+      if (speakBtn?.dataset.grammarSpeak) {
+        this.actions.onSpeakText(speakBtn.dataset.grammarSpeak, 0.9);
+        return;
+      }
+      const jumpBtn = target.closest<HTMLElement>('[data-grammar-jump-id]');
+      if (jumpBtn?.dataset.grammarJumpId) {
+        const jumpId = Number(jumpBtn.dataset.grammarJumpId);
+        const all = this.actions.getAllSubtitles?.() || [];
+        const match = all.find((s) => s.id === jumpId);
+        if (match) {
+          soundEffects.play('tap', true);
+          this.actions.onJumpToSubtitle?.(match);
+        }
+      }
+    });
+  }
+
+  private getSentencePinyin(subtitle: Subtitle): string {
+    return getSubtitleTokens(subtitle)
+      .map((t) => dictionaryEngine.getEntry(t).entry?.pinyin || '')
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  private cleanupShadowRecording(clearAudio = false) {
+    if (this.shadowAbTimer) {
+      clearTimeout(this.shadowAbTimer);
+      this.shadowAbTimer = null;
+    }
+    if (this.shadowRaf !== null) {
+      cancelAnimationFrame(this.shadowRaf);
+      this.shadowRaf = null;
+    }
+    if (this.shadowMediaRecorder && this.shadowMediaRecorder.state !== 'inactive') {
+      try {
+        this.shadowMediaRecorder.stop();
+      } catch {
+        // Ignore
+      }
+    }
+    this.shadowMediaRecorder = null;
+    if (this.shadowStream) {
+      this.shadowStream.getTracks().forEach((t) => t.stop());
+      this.shadowStream = null;
+    }
+    if (this.shadowAudioCtx) {
+      void this.shadowAudioCtx.close().catch(() => {});
+      this.shadowAudioCtx = null;
+      this.shadowAnalyser = null;
+    }
+    this.shadowRecording = false;
+    if (clearAudio && this.shadowAudioUrl) {
+      URL.revokeObjectURL(this.shadowAudioUrl);
+      this.shadowAudioUrl = null;
+    }
+  }
+
+  private async startShadowRecording() {
+    if (!this.activeSubtitle) return;
+    this.actions.onPauseVideo();
+    this.cleanupShadowRecording(true);
+    this.shadowError = '';
+    this.shadowReport = null;
+    this.shadowSamples = [];
+    this.shadowAudioChunks = [];
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.shadowError = 'Microphone capture is not supported in this browser.';
+      this.renderShadow(this.activeSubtitle);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.shadowStream = stream;
+
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.shadowAudioCtx = new AudioCtx();
+      const source = this.shadowAudioCtx.createMediaStreamSource(stream);
+      this.shadowAnalyser = this.shadowAudioCtx.createAnalyser();
+      this.shadowAnalyser.fftSize = 2048;
+      source.connect(this.shadowAnalyser);
+
+      if (typeof MediaRecorder !== 'undefined') {
+        this.shadowMediaRecorder = new MediaRecorder(stream);
+        this.shadowMediaRecorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) this.shadowAudioChunks.push(ev.data);
+        };
+        this.shadowMediaRecorder.onstop = () => {
+          if (this.shadowAudioChunks.length > 0) {
+            const blob = new Blob(this.shadowAudioChunks, { type: this.shadowAudioChunks[0].type || 'audio/webm' });
+            if (this.shadowAudioUrl) URL.revokeObjectURL(this.shadowAudioUrl);
+            this.shadowAudioUrl = URL.createObjectURL(blob);
+          }
+          if (this.activeSubtitle) {
+            this.renderShadow(this.activeSubtitle);
+          }
+        };
+        this.shadowMediaRecorder.start();
+      }
+
+      this.shadowRecording = true;
+      this.shadowRecordStartMs = performance.now();
+      soundEffects.play('toggleOn', true);
+      this.renderShadow(this.activeSubtitle);
+      this.startShadowWaveformLoop();
+    } catch {
+      this.shadowError = 'Microphone access was denied. Enable mic permission to shadow aloud.';
+      this.cleanupShadowRecording(false);
+      this.renderShadow(this.activeSubtitle);
+    }
+  }
+
+  private startShadowWaveformLoop() {
+    const buffer = new Float32Array(2048);
+    let lastPitchSampleMs = 0;
+
+    const tick = () => {
+      if (!this.shadowRecording || !this.shadowAnalyser || !this.shadowAudioCtx) return;
+
+      this.shadowAnalyser.getFloatTimeDomainData(buffer);
+      const now = performance.now();
+
+      if (now - lastPitchSampleMs >= 45) {
+        lastPitchSampleMs = now;
+        const { hz, rms } = detectPitchHz(buffer, this.shadowAudioCtx.sampleRate);
+        this.shadowSamples.push({ timeMs: now - this.shadowRecordStartMs, hz, rms });
+      }
+
+      const canvas = document.getElementById('lab-shadow-waveform') as HTMLCanvasElement | null;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const w = canvas.width;
+          const h = canvas.height;
+          ctx.clearRect(0, 0, w, h);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          const step = Math.max(1, Math.floor(buffer.length / w));
+          for (let x = 0; x < w; x++) {
+            const v = buffer[x * step] ?? 0;
+            const y = h / 2 + v * (h * 0.44);
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Auto-stop after 12 seconds to protect battery/memory
+      if (now - this.shadowRecordStartMs > 12000) {
+        this.stopShadowRecording();
+        return;
+      }
+
+      this.shadowRaf = requestAnimationFrame(tick);
+    };
+
+    this.shadowRaf = requestAnimationFrame(tick);
+  }
+
+  private stopShadowRecording() {
+    if (!this.shadowRecording) return;
+    const elapsedSec = Math.max(0.2, (performance.now() - this.shadowRecordStartMs) / 1000);
+    this.shadowLastDurationSec = elapsedSec;
+
+    if (this.shadowRaf !== null) {
+      cancelAnimationFrame(this.shadowRaf);
+      this.shadowRaf = null;
+    }
+    this.shadowRecording = false;
+
+    const recorder = this.shadowMediaRecorder;
+    this.shadowMediaRecorder = null;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore
+      }
+    }
+    if (this.shadowStream) {
+      this.shadowStream.getTracks().forEach((t) => t.stop());
+      this.shadowStream = null;
+    }
+    if (this.shadowAudioCtx) {
+      void this.shadowAudioCtx.close().catch(() => {});
+      this.shadowAudioCtx = null;
+      this.shadowAnalyser = null;
+    }
+
+    if (this.activeSubtitle) {
+      const targetPinyin = this.getSentencePinyin(this.activeSubtitle);
+      this.shadowReport = evaluatePitchSamples(this.shadowSamples, targetPinyin);
+      if (this.shadowReport.toneScore >= 55) {
+        soundEffects.play('success', true);
+        if (!this.shadowCompletedIds.has(this.activeSubtitle.id)) {
+          this.shadowCompletedIds.add(this.activeSubtitle.id);
+          progressStore.recordReview();
+        }
+      } else {
+        soundEffects.play('toggleOff', true);
+      }
+      this.renderShadow(this.activeSubtitle);
+    }
+  }
+
+  private playMyShadowRecording() {
+    if (!this.shadowAudioUrl) return;
+    const audio = new Audio(this.shadowAudioUrl);
+    void audio.play().catch(() => {});
+  }
+
+  private runShadowABCompare() {
+    if (!this.activeSubtitle || !this.shadowAudioUrl) return;
+    if (this.shadowAbTimer) clearTimeout(this.shadowAbTimer);
+    this.actions.onReplaySubtitle(this.activeSubtitle);
+    const clipMs = Math.min(6000, Math.max(1200, (this.activeSubtitle.end - this.activeSubtitle.start) * 1000));
+    this.shadowAbTimer = setTimeout(() => {
+      this.playMyShadowRecording();
+    }, clipMs + 350);
   }
 
   private checkDictation() {
@@ -242,17 +571,26 @@ export class SentenceLabController {
     }
     this.dictationGrade = gradeDictation(this.activeSubtitle, this.dictationDraft);
 
-    if (this.dictationGrade.isComplete && !this.dictationCompletedIds.has(this.activeSubtitle.id)) {
-      this.dictationCompletedIds.add(this.activeSubtitle.id);
-      progressStore.recordReview();
+    if (this.dictationGrade.isComplete) {
+      soundEffects.play('success', true);
+      if (!this.dictationCompletedIds.has(this.activeSubtitle.id)) {
+        this.dictationCompletedIds.add(this.activeSubtitle.id);
+        progressStore.recordReview();
+      }
+    } else {
+      soundEffects.play('error', true);
     }
     this.renderDictate(this.activeSubtitle, true);
   }
 
   private syncSubModeVisibility() {
+    if (this.subMode !== 'shadow' && this.shadowRecording) {
+      this.stopShadowRecording();
+    }
     this.builderWrap?.classList.toggle('hidden', this.subMode !== 'builder');
     this.clozeWrap?.classList.toggle('hidden', this.subMode !== 'cloze');
     this.dictateWrap?.classList.toggle('hidden', this.subMode !== 'dictate');
+    this.shadowWrap?.classList.toggle('hidden', this.subMode !== 'shadow');
     this.grammarWrap?.classList.toggle('hidden', this.subMode !== 'grammar');
   }
 
@@ -390,12 +728,17 @@ export class SentenceLabController {
       this.dictationDraft = '';
       this.dictationGrade = null;
       this.dictationShowAnswer = false;
+      this.cleanupShadowRecording(true);
+      this.shadowReport = null;
+      this.shadowLastDurationSec = null;
+      this.shadowError = '';
     }
 
     this.syncSubModeVisibility();
     this.renderBuilder(subtitle);
     this.renderCloze(subtitle);
     this.renderDictate(subtitle);
+    this.renderShadow(subtitle);
     this.renderGrammar(subtitle);
   }
 
@@ -745,6 +1088,185 @@ export class SentenceLabController {
     }
   }
 
+  private renderShadow(subtitle: Subtitle | null) {
+    if (!this.shadowWrap) return;
+    if (!subtitle) {
+      this.shadowWrap.innerHTML = `<p class="text-xs text-[var(--text-muted)] m-0">Select any subtitle line to practice speaking and tone shadowing.</p>`;
+      return;
+    }
+
+    const scriptMode = getRendererScriptMode();
+    const translation = getSentenceTranslation(subtitle);
+    const pinyinLine = this.getSentencePinyin(subtitle);
+    const clipDurSec = Math.max(0.5, subtitle.end - subtitle.start);
+    const report = this.shadowReport;
+
+    const scoreColor =
+      report && report.toneScore >= 80
+        ? 'text-[var(--status-success)]'
+        : report && report.toneScore >= 60
+        ? 'text-[var(--accent-primary)]'
+        : 'text-[var(--status-warning)]';
+
+    this.shadowWrap.innerHTML = `
+      <div class="flex flex-col gap-3">
+        <div class="study-card-subtle flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-[var(--text-muted)]">Sentence Shadowing Studio</span>
+            <button id="btn-shadow-toggle-pinyin" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2 min-h-[30px]">
+              ${this.shadowShowPinyin ? 'Hide Pinyin' : 'Show Pinyin'}
+            </button>
+          </div>
+          <div class="font-[var(--font-cjk)] text-xl font-semibold leading-relaxed text-[var(--text-primary)]">
+            ${escapeHtml(formatScriptText(subtitle.text, scriptMode))}
+          </div>
+          ${
+            this.shadowShowPinyin && pinyinLine
+              ? `<div class="text-xs text-[var(--accent-primary)] leading-relaxed">${escapeHtml(pinyinLine)}</div>`
+              : ''
+          }
+          <div class="text-xs text-[var(--text-secondary)] pt-1 border-t border-[var(--border-subtle)]">
+            ${escapeHtml(translation.natural)}
+          </div>
+        </div>
+
+        <!-- Listen & Record Controls -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-shadow-clip" type="button" class="studio-btn min-h-[44px] text-xs">
+            Listen Native (${clipDurSec.toFixed(1)}s)
+          </button>
+          <button id="btn-shadow-slow" type="button" class="studio-btn min-h-[44px] text-xs">
+            Slow Guide 0.7x
+          </button>
+        </div>
+
+        <button
+          id="btn-shadow-record"
+          type="button"
+          class="studio-btn ${this.shadowRecording ? 'studio-btn-danger' : 'studio-btn-primary'} w-full min-h-[46px] font-semibold"
+        >
+          ${this.shadowRecording ? 'Stop & Grade Tone Contour' : 'Record Yourself Speaking'}
+        </button>
+
+        ${
+          this.shadowRecording
+            ? `
+              <div class="study-card-subtle flex flex-col gap-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="inline-flex items-center gap-2 font-medium text-[var(--status-danger)]">
+                    <span class="shadow-live-dot" aria-hidden="true"></span>
+                    Listening to your voice...
+                  </span>
+                  <span class="font-mono text-[var(--text-muted)]">Speak naturally</span>
+                </div>
+                <canvas id="lab-shadow-waveform" class="shadow-waveform-canvas" width="320" height="56"></canvas>
+              </div>
+            `
+            : ''
+        }
+
+        ${
+          this.shadowError
+            ? `<div class="lab-feedback text-[var(--status-danger)]">${escapeHtml(this.shadowError)}</div>`
+            : ''
+        }
+
+        ${
+          report
+            ? `
+              <div class="study-card-subtle flex flex-col gap-2.5">
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="text-xs font-medium text-[var(--text-muted)]">Tone Contour Match</span>
+                  <span class="text-base font-bold font-mono tabular-nums ${scoreColor}">
+                    ${report.toneScore > 0 ? `${report.toneScore}%` : 'Retry'}
+                  </span>
+                </div>
+                ${
+                  report.svgOverlay
+                    ? `
+                      <div class="rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] border border-[var(--border-subtle)] p-2">
+                        ${report.svgOverlay}
+                        <div class="flex items-center justify-between text-[11px] text-[var(--text-muted)] mt-1 px-1">
+                          <span>Dashed: Reference tones</span>
+                          <span class="text-[var(--accent-primary)]">Solid: Your pitch</span>
+                        </div>
+                      </div>
+                    `
+                    : ''
+                }
+                <p class="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">${escapeHtml(report.feedback)}</p>
+                ${
+                  this.shadowLastDurationSec !== null
+                    ? `<div class="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                         Pacing: You ${this.shadowLastDurationSec.toFixed(1)}s · Native ${clipDurSec.toFixed(1)}s
+                       </div>`
+                    : ''
+                }
+                ${
+                  this.shadowAudioUrl
+                    ? `
+                      <div class="grid grid-cols-3 gap-2 pt-1">
+                        <button id="btn-shadow-play-mine" type="button" class="studio-btn min-h-[40px] text-xs">
+                          Play Mine
+                        </button>
+                        <button id="btn-shadow-ab" type="button" class="studio-btn min-h-[40px] text-xs">
+                          A/B Compare
+                        </button>
+                        <button id="btn-shadow-next" type="button" class="studio-btn studio-btn-ghost min-h-[40px] text-xs">
+                          Next Line ›
+                        </button>
+                      </div>
+                    `
+                    : ''
+                }
+              </div>
+            `
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  private buildLessonGrammarIndex(allSubs: Subtitle[]): Array<{ pattern: GrammarPatternMatch; lines: Subtitle[] }> {
+    const map = new Map<string, { pattern: GrammarPatternMatch; lines: Subtitle[] }>();
+    const scanSubs = allSubs.length > 400 ? allSubs.slice(0, 400) : allSubs;
+
+    for (const sub of scanSubs) {
+      const matches = detectGrammarPatterns(sub.text, 4);
+      for (const m of matches) {
+        const existing = map.get(m.id);
+        if (existing) {
+          if (existing.lines.length < 6) {
+            existing.lines.push(sub);
+          }
+        } else {
+          map.set(m.id, { pattern: m, lines: [sub] });
+        }
+      }
+    }
+
+    const levelNum = (lvl: string): number => {
+      const m = lvl.match(/\d/);
+      return m ? Number(m[0]) : 9;
+    };
+
+    return Array.from(map.values()).sort((a, b) => {
+      const la = levelNum(a.pattern.level);
+      const lb = levelNum(b.pattern.level);
+      if (la !== lb) return la - lb;
+      return b.lines.length - a.lines.length;
+    });
+  }
+
+  private matchesGrammarLevelFilter(levelStr: string): boolean {
+    if (this.grammarLevelFilter === 'all') return true;
+    const m = levelStr.match(/\d/);
+    const lvl = m ? Number(m[0]) : 0;
+    if (this.grammarLevelFilter === 'hsk12') return lvl === 1 || lvl === 2;
+    if (this.grammarLevelFilter === 'hsk34') return lvl === 3 || lvl === 4;
+    return lvl >= 5;
+  }
+
   private renderGrammar(subtitle: Subtitle | null) {
     if (!this.grammarWrap) return;
     if (!subtitle) {
@@ -753,38 +1275,173 @@ export class SentenceLabController {
     }
 
     const scriptMode = getRendererScriptMode();
-    const patterns = detectGrammarPatterns(subtitle.text);
+    const patterns = detectGrammarPatterns(subtitle.text, 4);
+    const allSubs = this.actions.getAllSubtitles?.() || [];
+    const lessonIndex = this.buildLessonGrammarIndex(allSubs);
+    const filteredIndex = lessonIndex.filter((item) => this.matchesGrammarLevelFilter(item.pattern.level));
 
-    if (patterns.length === 0) {
-      this.grammarWrap.innerHTML = `
-        <div class="study-card-subtle">
-          <div class="text-sm font-medium text-[var(--text-primary)]">Direct SVO Statement</div>
-          <p class="text-xs text-[var(--text-secondary)] mt-1 mb-0 leading-relaxed">
-            This line follows standard Subject–Verb–Object Mandarin word order without nested conjunctions or disposal particles. Switch to Builder and enable Structure to inspect each constituent.
-          </p>
-        </div>
-      `;
-      return;
-    }
+    const currentLineHtml =
+      patterns.length === 0
+        ? `
+          <div class="study-card-subtle">
+            <div class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wide mb-1">Active Line</div>
+            <div class="text-sm font-medium text-[var(--text-primary)]">Direct SVO Statement</div>
+            <p class="text-xs text-[var(--text-secondary)] mt-1 mb-0 leading-relaxed">
+              This line uses straightforward Subject–Verb–Object Mandarin word order. Browse all ${lessonIndex.length} grammar structures in this lesson below.
+            </p>
+          </div>
+        `
+        : `
+          <div class="flex flex-col gap-2.5">
+            <div class="text-xs font-semibold text-[var(--text-muted)]">In Active Line (${patterns.length})</div>
+            ${patterns
+              .map((p) => {
+                const otherLines = findSubtitlesMatchingPattern(p.id, allSubs, subtitle.id, 3);
+                return `
+                  <div class="study-card-subtle flex flex-col gap-2">
+                    <div class="flex items-baseline justify-between gap-2">
+                      <span class="font-[var(--font-cjk)] text-base font-semibold text-[var(--accent-primary)]">${escapeHtml(formatScriptText(p.pattern, scriptMode))}</span>
+                      <span class="text-xs font-mono text-[var(--text-muted)] shrink-0">${escapeHtml(p.level)}</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-[var(--text-muted)]">${escapeHtml(p.formula)}</div>
+                    <div class="font-[var(--font-cjk)] text-sm text-[var(--text-primary)] px-2.5 py-1.5 rounded bg-[var(--surface-canvas)] border border-[var(--border-subtle)]">
+                      ${escapeHtml(formatScriptText(p.matchedText, scriptMode))}
+                    </div>
+                    <p class="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">${escapeHtml(p.explanation)}</p>
+
+                    <div class="pt-2 border-t border-[var(--border-subtle)] flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="font-[var(--font-cjk)] text-sm text-[var(--text-primary)]">${escapeHtml(formatScriptText(p.exampleZh, scriptMode))}</div>
+                        <div class="text-[11px] text-[var(--accent-primary)] mt-0.5">${escapeHtml(p.examplePinyin)}</div>
+                        <div class="text-xs text-[var(--text-muted)] mt-0.5">${escapeHtml(p.exampleEn)}</div>
+                      </div>
+                      <button
+                        type="button"
+                        class="studio-btn studio-btn-ghost text-xs py-1 px-2.5 min-h-[34px] shrink-0"
+                        data-grammar-speak="${escapeHtml(p.exampleZh)}"
+                        aria-label="Speak example sentence"
+                      >
+                        Speak
+                      </button>
+                    </div>
+
+                    ${
+                      otherLines.length > 0
+                        ? `
+                          <div class="pt-2 border-t border-[var(--border-subtle)] flex flex-col gap-1.5">
+                            <div class="text-[11px] font-medium text-[var(--text-muted)]">Also in this lesson</div>
+                            ${otherLines
+                              .map(
+                                (line) => `
+                                  <button
+                                    type="button"
+                                    class="related-char-word-btn"
+                                    data-grammar-jump-id="${line.id}"
+                                  >
+                                    <span class="font-mono text-[11px] text-[var(--accent-primary)] tabular-nums shrink-0">${formatTimestamp(line.start)}</span>
+                                    <span class="font-[var(--font-cjk)] text-sm text-[var(--text-primary)] truncate w-full">${escapeHtml(formatScriptText(line.text, scriptMode))}</span>
+                                  </button>
+                                `
+                              )
+                              .join('')}
+                          </div>
+                        `
+                        : ''
+                    }
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        `;
+
+    const lessonIndexHtml =
+      lessonIndex.length > 0
+        ? `
+          <div class="flex flex-col gap-2 pt-3 border-t border-[var(--border-subtle)]">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-xs font-semibold text-[var(--text-primary)]">Lesson Grammar Index</span>
+              <span class="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">${filteredIndex.length} / ${lessonIndex.length} patterns</span>
+            </div>
+
+            <div class="segmented-control w-full grid grid-cols-4" role="group" aria-label="Filter grammar by HSK level">
+              <button type="button" class="segmented-btn text-xs ${this.grammarLevelFilter === 'all' ? 'is-active' : ''}" data-grammar-level-filter="all">All</button>
+              <button type="button" class="segmented-btn text-xs ${this.grammarLevelFilter === 'hsk12' ? 'is-active' : ''}" data-grammar-level-filter="hsk12">HSK 1–2</button>
+              <button type="button" class="segmented-btn text-xs ${this.grammarLevelFilter === 'hsk34' ? 'is-active' : ''}" data-grammar-level-filter="hsk34">HSK 3–4</button>
+              <button type="button" class="segmented-btn text-xs ${this.grammarLevelFilter === 'hsk56' ? 'is-active' : ''}" data-grammar-level-filter="hsk56">HSK 5+</button>
+            </div>
+
+            ${
+              filteredIndex.length === 0
+                ? `<div class="text-xs text-[var(--text-muted)] text-center py-4">No grammar structures at this HSK level in the current lesson.</div>`
+                : `
+                  <div class="flex flex-col gap-1.5">
+                    ${filteredIndex
+                      .map(({ pattern: p, lines }) => {
+                        const expanded = this.grammarExpandedPatternId === p.id;
+                        return `
+                          <div class="study-card-subtle p-0 overflow-hidden">
+                            <button
+                              type="button"
+                              class="w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 min-h-[44px]"
+                              data-grammar-toggle-id="${escapeHtml(p.id)}"
+                              aria-expanded="${expanded}"
+                            >
+                              <div class="min-w-0 flex-1">
+                                <div class="flex items-baseline gap-2 flex-wrap">
+                                  <span class="font-[var(--font-cjk)] text-sm font-semibold text-[var(--text-primary)]">${escapeHtml(formatScriptText(p.pattern, scriptMode))}</span>
+                                  <span class="text-[11px] font-mono text-[var(--text-muted)]">${escapeHtml(p.level)} · ×${lines.length}</span>
+                                </div>
+                                <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">${escapeHtml(p.formula)}</div>
+                              </div>
+                              <span class="text-xs font-mono text-[var(--text-muted)] shrink-0">${expanded ? '−' : '+'}</span>
+                            </button>
+                            ${
+                              expanded
+                                ? `
+                                  <div class="px-3 pb-3 pt-2 border-t border-[var(--border-subtle)] flex flex-col gap-2">
+                                    <p class="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">${escapeHtml(p.explanation)}</p>
+                                    <div class="flex items-center justify-between gap-2 text-xs">
+                                      <span class="font-[var(--font-cjk)] text-[var(--text-primary)]">${escapeHtml(formatScriptText(p.exampleZh, scriptMode))}</span>
+                                      <button type="button" class="studio-btn studio-btn-ghost text-[11px] py-1 px-2 min-h-[32px] shrink-0" data-grammar-speak="${escapeHtml(p.exampleZh)}">Speak</button>
+                                    </div>
+                                    <div class="flex flex-col gap-1 pt-1 border-t border-[var(--border-subtle)]">
+                                      <span class="text-[11px] text-[var(--text-muted)]">Jump to occurrence in video:</span>
+                                      ${lines
+                                        .slice(0, 5)
+                                        .map(
+                                          (line) => `
+                                            <button
+                                              type="button"
+                                              class="related-char-word-btn"
+                                              data-grammar-jump-id="${line.id}"
+                                            >
+                                              <span class="font-mono text-[11px] text-[var(--accent-primary)] tabular-nums shrink-0">${formatTimestamp(line.start)}</span>
+                                              <span class="font-[var(--font-cjk)] text-xs text-[var(--text-primary)] truncate w-full">${escapeHtml(formatScriptText(line.text, scriptMode))}</span>
+                                            </button>
+                                          `
+                                        )
+                                        .join('')}
+                                    </div>
+                                  </div>
+                                `
+                                : ''
+                            }
+                          </div>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                `
+            }
+          </div>
+        `
+        : '';
 
     this.grammarWrap.innerHTML = `
       <div class="flex flex-col gap-3">
-        ${patterns
-          .map(
-            (p) => `
-            <div class="study-card-subtle">
-              <div class="flex items-baseline justify-between gap-2">
-                <span class="font-[var(--font-cjk)] text-base font-semibold text-[var(--accent-primary)]">${escapeHtml(formatScriptText(p.pattern, scriptMode))}</span>
-                <span class="text-xs font-mono text-[var(--text-muted)]">${escapeHtml(p.level)}</span>
-              </div>
-              <div class="font-[var(--font-cjk)] text-sm text-[var(--text-primary)] mt-1.5 px-2.5 py-1.5 rounded bg-[var(--surface-canvas)] border border-[var(--border-subtle)]">
-                ${escapeHtml(formatScriptText(p.matchedText, scriptMode))}
-              </div>
-              <p class="text-xs text-[var(--text-secondary)] mt-2 mb-0 leading-relaxed">${escapeHtml(p.explanation)}</p>
-            </div>
-          `
-          )
-          .join('')}
+        ${currentLineHtml}
+        ${lessonIndexHtml}
       </div>
     `;
   }

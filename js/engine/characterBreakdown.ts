@@ -722,8 +722,540 @@ const CHARACTER_DB: Record<string, Omit<CharacterAnalysis, 'char'>> = {
       [[86, 44], [64, 64]],
       [[88, 68], [62, 88]]
     ]
+  },
+  铁: {
+    radical: '钅',
+    radicalMeaning: 'metal / gold',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 10,
+    etymology: 'Metal (钅) + phonetic 失 (shī) — forged iron, metal, or iron-willed resolve.',
+    components: [
+      { glyph: '钅', role: 'radical', meaning: 'metal / gold' },
+      { glyph: '失', role: 'phonetic', meaning: 'lose / slip (shī)' }
+    ],
+    strokePaths: []
+  },
+  扇: {
+    radical: '户',
+    radicalMeaning: 'door / shutter',
+    structure: 'Upper-Left Wrap (⿸)',
+    strokesCount: 10,
+    etymology: 'A hinged door panel (户) paired with feathers/wings (羽) — a hand fan or swinging leaf of a door.',
+    components: [
+      { glyph: '户', role: 'radical', meaning: 'door / household' },
+      { glyph: '羽', role: 'semantic', meaning: 'feathers / wings' }
+    ],
+    strokePaths: []
+  },
+  公: {
+    radical: '八',
+    radicalMeaning: 'divide / open',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 4,
+    etymology: 'Dividing equally (八) over private share (厶) — what is shared fairly in public ("public / duke / lord").',
+    components: [
+      { glyph: '八', role: 'radical', meaning: 'divide / open' },
+      { glyph: '厶', role: 'semantic', meaning: 'private / self' }
+    ],
+    strokePaths: []
+  },
+  主: {
+    radical: '丶',
+    radicalMeaning: 'flame / dot',
+    structure: 'Single Component',
+    strokesCount: 5,
+    etymology: 'A glowing flame (丶) burning atop an oil-lamp stand (王) — the guiding center, host, or ruler ("master / princess 公主").',
+    components: [
+      { glyph: '丶', role: 'radical', meaning: 'lamp flame' },
+      { glyph: '王', role: 'component', meaning: 'lamp stand / king' }
+    ],
+    strokePaths: []
+  },
+  片: {
+    radical: '片',
+    radicalMeaning: 'slice / wood slab',
+    structure: 'Single Component',
+    strokesCount: 4,
+    etymology: 'Right half of a split tree trunk (木) — a thin flat slice, film reel, or sheet.',
+    components: [{ glyph: '片', role: 'radical', meaning: 'thin slice / film' }],
+    strokePaths: []
+  },
+  名: {
+    radical: '口',
+    radicalMeaning: 'mouth',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 6,
+    etymology: 'Dusk/evening (夕) + mouth (口) — calling out your name in the dark so others recognize you.',
+    components: [
+      { glyph: '夕', role: 'semantic', meaning: 'evening / dusk' },
+      { glyph: '口', role: 'radical', meaning: 'mouth / call out' }
+    ],
+    strokePaths: []
+  },
+  歇: {
+    radical: '欠',
+    radicalMeaning: 'yawn / exhale',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 13,
+    etymology: 'Phonetic 曷 (hé) + exhaling/yawning person (欠) — pausing to catch one’s breath and rest.',
+    components: [
+      { glyph: '曷', role: 'phonetic', meaning: 'why / halt (hé)' },
+      { glyph: '欠', role: 'radical', meaning: 'exhale / yawn' }
+    ],
+    strokePaths: []
+  },
+  息: {
+    radical: '心',
+    radicalMeaning: 'heart',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 10,
+    etymology: 'Nose/self (自) above heart (心) — steady breath rising from the heart ("breath / rest / news").',
+    components: [
+      { glyph: '自', role: 'semantic', meaning: 'nose / self' },
+      { glyph: '心', role: 'radical', meaning: 'heart / breath' }
+    ],
+    strokePaths: []
+  },
+  去: {
+    radical: '厶',
+    radicalMeaning: 'private / vessel',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 5,
+    etymology: 'A person leaving a dwelling — now the core verb "to go / depart".',
+    components: [
+      { glyph: '土', role: 'component', meaning: 'earth / ground' },
+      { glyph: '厶', role: 'radical', meaning: 'enclosure / departure' }
+    ],
+    strokePaths: []
+  },
+  会: {
+    radical: '人',
+    radicalMeaning: 'person / roof',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 6,
+    etymology: 'People gathered beneath a roof (人) + cloud/speech (云) — meeting together, or knowing how ("can / will / meeting").',
+    components: [
+      { glyph: '人', role: 'radical', meaning: 'gathering roof' },
+      { glyph: '云', role: 'semantic', meaning: 'speak / clouds' }
+    ],
+    strokePaths: []
+  },
+  儿: {
+    radical: '儿',
+    radicalMeaning: 'legs / child',
+    structure: 'Single Component',
+    strokesCount: 2,
+    etymology: 'Simplified from 兒 — a child’s legs; also serves as the Mandarin erhua (-r) suffix.',
+    components: [{ glyph: '儿', role: 'radical', meaning: 'child / legs' }],
+    strokePaths: []
+  },
+  吧: {
+    radical: '口',
+    radicalMeaning: 'mouth',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 7,
+    etymology: 'Mouth (口) + phonetic 巴 (bā) — softens suggestions or seeks gentle agreement at sentence end.',
+    components: [
+      { glyph: '口', role: 'radical', meaning: 'mouth / speech' },
+      { glyph: '巴', role: 'phonetic', meaning: 'cling / hope (bā)' }
+    ],
+    strokePaths: []
+  },
+  这: {
+    radical: '辶',
+    radicalMeaning: 'walk / road',
+    structure: 'Lower-Left Wrap (⿺)',
+    strokesCount: 7,
+    etymology: 'Road (辶) + script/mark (文) — pointing to what is right here ("this").',
+    components: [
+      { glyph: '辶', role: 'radical', meaning: 'walk / road' },
+      { glyph: '文', role: 'component', meaning: 'script / pattern' }
+    ],
+    strokePaths: []
+  },
+  那: {
+    radical: '阝',
+    radicalMeaning: 'city / region',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 6,
+    etymology: 'Originally a distant state name with city radical 阝 on the right — now means "that / there".',
+    components: [
+      { glyph: '冄', role: 'component', meaning: 'ancient phonetic' },
+      { glyph: '阝', role: 'radical', meaning: 'city / place (right)' }
+    ],
+    strokePaths: []
+  },
+  是: {
+    radical: '日',
+    radicalMeaning: 'sun',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 9,
+    etymology: 'Sun (日) standing straight and true (正) — what is clear and upright ("to be / correct").',
+    components: [
+      { glyph: '日', role: 'radical', meaning: 'sun / clarity' },
+      { glyph: '疋', role: 'semantic', meaning: 'straight / foot' }
+    ],
+    strokePaths: []
+  },
+  有: {
+    radical: '月',
+    radicalMeaning: 'meat / moon',
+    structure: 'Upper-Left Wrap (⿸)',
+    strokesCount: 6,
+    etymology: 'A hand holding meat (月/肉) — concrete symbol of possession ("to have / there is").',
+    components: [
+      { glyph: '𠂇', role: 'semantic', meaning: 'hand' },
+      { glyph: '月', role: 'radical', meaning: 'meat / flesh' }
+    ],
+    strokePaths: []
+  },
+  在: {
+    radical: '土',
+    radicalMeaning: 'earth',
+    structure: 'Upper-Left Wrap (⿸)',
+    strokesCount: 6,
+    etymology: 'A sprout rooted firmly in earth (土) — marks location or ongoing presence ("at / in / exist").',
+    components: [
+      { glyph: '𠂇', role: 'component', meaning: 'sprout / timber' },
+      { glyph: '土', role: 'radical', meaning: 'earth / ground' }
+    ],
+    strokePaths: []
+  },
+  的: {
+    radical: '白',
+    radicalMeaning: 'white / bright',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 8,
+    etymology: 'White/bright (白) + ladle/target (勺) — originally "bright bullseye", now the universal possessive/modifier particle.',
+    components: [
+      { glyph: '白', role: 'radical', meaning: 'white / clear' },
+      { glyph: '勺', role: 'phonetic', meaning: 'spoon / target (sháo)' }
+    ],
+    strokePaths: []
+  },
+  说: {
+    radical: '讠',
+    radicalMeaning: 'speech',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 9,
+    etymology: 'Speech (讠) + exchange/joy (兑) — sharing thoughts aloud ("to speak / say / explain").',
+    components: [
+      { glyph: '讠', role: 'radical', meaning: 'speech / words' },
+      { glyph: '兑', role: 'phonetic', meaning: 'exchange / open (duì)' }
+    ],
+    strokePaths: []
+  },
+  话: {
+    radical: '讠',
+    radicalMeaning: 'speech',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 8,
+    etymology: 'Speech (讠) + tongue (舌) — spoken words, dialect, or conversation.',
+    components: [
+      { glyph: '讠', role: 'radical', meaning: 'speech / words' },
+      { glyph: '舌', role: 'semantic', meaning: 'tongue' }
+    ],
+    strokePaths: []
+  },
+  听: {
+    radical: '口',
+    radicalMeaning: 'mouth',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 7,
+    etymology: 'Mouth (口) + axe/weight (斤, phonetic) — attentive listening ("to listen / hear").',
+    components: [
+      { glyph: '口', role: 'radical', meaning: 'mouth / voice' },
+      { glyph: '斤', role: 'phonetic', meaning: 'axe / catty (jīn)' }
+    ],
+    strokePaths: []
+  },
+  想: {
+    radical: '心',
+    radicalMeaning: 'heart',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 13,
+    etymology: 'Mutual/image (相, tree + eye) above heart (心) — holding a mental image in your heart ("think / want / miss").',
+    components: [
+      { glyph: '相', role: 'phonetic', meaning: 'appearance / mutual (xiāng)' },
+      { glyph: '心', role: 'radical', meaning: 'heart / mind' }
+    ],
+    strokePaths: []
+  },
+  知: {
+    radical: '矢',
+    radicalMeaning: 'arrow',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 8,
+    etymology: 'Arrow (矢) + mouth (口) — speaking straight to the mark like an arrow ("to know").',
+    components: [
+      { glyph: '矢', role: 'radical', meaning: 'arrow / swift' },
+      { glyph: '口', role: 'semantic', meaning: 'mouth / speech' }
+    ],
+    strokePaths: []
+  },
+  道: {
+    radical: '辶',
+    radicalMeaning: 'walk / road',
+    structure: 'Lower-Left Wrap (⿺)',
+    strokesCount: 12,
+    etymology: 'Walking road (辶) + head (首) — leading the way forward ("way / path / principle / Dao").',
+    components: [
+      { glyph: '辶', role: 'radical', meaning: 'road / walk' },
+      { glyph: '首', role: 'semantic', meaning: 'head / lead' }
+    ],
+    strokePaths: []
+  },
+  要: {
+    radical: '女',
+    radicalMeaning: 'woman',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 9,
+    etymology: 'Originally depicted hands on one’s waist (vital center) — evolved to mean "essential / want / will".',
+    components: [
+      { glyph: '西', role: 'component', meaning: 'cover / west shape' },
+      { glyph: '女', role: 'radical', meaning: 'woman / figure' }
+    ],
+    strokePaths: []
+  },
+  房: {
+    radical: '户',
+    radicalMeaning: 'door / house',
+    structure: 'Upper-Left Wrap (⿸)',
+    strokesCount: 8,
+    etymology: 'Door/household (户) + phonetic 方 (fāng, square) — a walled room or house.',
+    components: [
+      { glyph: '户', role: 'radical', meaning: 'door / dwelling' },
+      { glyph: '方', role: 'phonetic', meaning: 'square / side (fāng)' }
+    ],
+    strokePaths: []
+  },
+  前: {
+    radical: '刂',
+    radicalMeaning: 'knife',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 9,
+    etymology: 'Originally a foot stepping onto a boat moving forward — "in front / ahead / before".',
+    components: [
+      { glyph: '月', role: 'component', meaning: 'boat (original form)' },
+      { glyph: '刂', role: 'radical', meaning: 'standing knife' }
+    ],
+    strokePaths: []
+  },
+  面: {
+    radical: '面',
+    radicalMeaning: 'face / surface',
+    structure: 'Single Component',
+    strokesCount: 9,
+    etymology: 'An eye framed inside the outline of a head — "face / surface / side / noodles".',
+    components: [{ glyph: '面', role: 'radical', meaning: 'face / surface' }],
+    strokePaths: []
+  },
+  山: {
+    radical: '山',
+    radicalMeaning: 'mountain',
+    structure: 'Single Component',
+    strokesCount: 3,
+    etymology: 'Classic pictogram of three jagged mountain peaks rising against the horizon.',
+    components: [{ glyph: '山', role: 'radical', meaning: 'mountain peaks' }],
+    strokePaths: []
+  },
+  风: {
+    radical: '风',
+    radicalMeaning: 'wind',
+    structure: 'Enclosure (几)',
+    strokesCount: 4,
+    etymology: 'Simplified from 風 — billowing sails catching the wind.',
+    components: [
+      { glyph: '几', role: 'radical', meaning: 'wind frame' },
+      { glyph: '乂', role: 'component', meaning: 'swirling gusts' }
+    ],
+    strokePaths: []
+  },
+  王: {
+    radical: '王',
+    radicalMeaning: 'king / jade',
+    structure: 'Single Component',
+    strokesCount: 4,
+    etymology: 'Three horizontal bars (heaven, humanity, earth) unified by one vertical sovereign axis — "king".',
+    components: [{ glyph: '王', role: 'radical', meaning: 'king / sovereign' }],
+    strokePaths: []
+  },
+  牛: {
+    radical: '牛',
+    radicalMeaning: 'ox / cow',
+    structure: 'Single Component',
+    strokesCount: 4,
+    etymology: 'Pictogram of an ox’s head and curved horns seen from the front.',
+    components: [{ glyph: '牛', role: 'radical', meaning: 'ox / bull' }],
+    strokePaths: []
+  },
+  借: {
+    radical: '亻',
+    radicalMeaning: 'person',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 10,
+    etymology: 'Person (亻) + phonetic 昔 (xī, past/stacked) — borrowing or lending between people.',
+    components: [
+      { glyph: '亻', role: 'radical', meaning: 'person' },
+      { glyph: '昔', role: 'phonetic', meaning: 'formerly (xī)' }
+    ],
+    strokePaths: []
+  },
+  给: {
+    radical: '纟',
+    radicalMeaning: 'silk / thread',
+    structure: 'Left–Right (⿰)',
+    strokesCount: 9,
+    etymology: 'Silk thread (纟) + join/fit (合) — supplying and handing over ("to give / for").',
+    components: [
+      { glyph: '纟', role: 'radical', meaning: 'silk / supply' },
+      { glyph: '合', role: 'phonetic', meaning: 'join / fit (hé)' }
+    ],
+    strokePaths: []
+  },
+  走: {
+    radical: '走',
+    radicalMeaning: 'walk / run',
+    structure: 'Top–Bottom (⿱)',
+    strokesCount: 7,
+    etymology: 'A figure swinging arms over a striding foot (止) — "to walk / leave".',
+    components: [
+      { glyph: '土', role: 'component', meaning: 'striding upper body' },
+      { glyph: '止', role: 'semantic', meaning: 'foot / step' }
+    ],
+    strokePaths: []
+  },
+  回: {
+    radical: '囗',
+    radicalMeaning: 'enclosure',
+    structure: 'Full Enclosure (⿴)',
+    strokesCount: 6,
+    etymology: 'A spiral whirlpool turning back on itself — "to return / circle back / answer".',
+    components: [
+      { glyph: '囗', role: 'radical', meaning: 'outer loop' },
+      { glyph: '口', role: 'component', meaning: 'inner center' }
+    ],
+    strokePaths: []
+  },
+  一: {
+    radical: '一',
+    radicalMeaning: 'one',
+    structure: 'Single Component',
+    strokesCount: 1,
+    etymology: 'A single horizontal bar — unity, the number one, and the foundational brush stroke.',
+    components: [{ glyph: '一', role: 'radical', meaning: 'one / unity' }],
+    strokePaths: [[[14, 50], [86, 50]]]
   }
 };
+
+export interface ComponentDetail {
+  glyph: string;
+  pinyin: string;
+  meaning: string;
+  mnemonic: string;
+  isTraceableHanzi: boolean;
+}
+
+const COMPONENT_DETAILS: Record<string, { pinyin: string; meaning: string; mnemonic: string }> = {
+  亻: { pinyin: 'rén', meaning: 'person (standing left)', mnemonic: 'Side-form of 人; almost always signals people, actions, or human relationships (你, 们, 他, 借).' },
+  人: { pinyin: 'rén', meaning: 'person', mnemonic: 'Two legs striding upright; appears as a roof or core in human concepts (大, 会, 从).' },
+  女: { pinyin: 'nǚ', meaning: 'woman / mother', mnemonic: 'Traditional kneeling figure; appears in family and relational words (好, 妈, 她, 要).' },
+  子: { pinyin: 'zǐ', meaning: 'child / seed', mnemonic: 'A swaddled infant with outstretched arms; also a common noun suffix (好, 学, 房子).' },
+  口: { pinyin: 'kǒu', meaning: 'mouth / opening', mnemonic: 'An open mouth; signals speaking, eating, sound particles, or doorways (吃, 喝, 听, 吧, 名).' },
+  讠: { pinyin: 'yán', meaning: 'speech / words', mnemonic: 'Simplified form of 言; marks verbs and nouns of language and thought (请, 说, 话, 谢).' },
+  辶: { pinyin: 'chuò', meaning: 'walk / road', mnemonic: 'A winding road under a foot; signals motion, distance, or arrival (进, 迎, 这, 道, 还).' },
+  钅: { pinyin: 'jīn', meaning: 'metal / gold', mnemonic: 'Simplified left form of 金; marks metals, tools, and forged objects (铁, 钱, 银, 钟).' },
+  户: { pinyin: 'hù', meaning: 'door / household', mnemonic: 'One leaf of a double door; signals houses, rooms, and hinged objects (房, 扇, 所).' },
+  羽: { pinyin: 'yǔ', meaning: 'feathers / wings', mnemonic: 'Two feathered wings side by side; evokes flight, lightness, and fanning air (扇, 习/習).' },
+  心: { pinyin: 'xīn', meaning: 'heart / mind', mnemonic: 'Seat of emotion and cognition; appears at the base of feelings and thoughts (想, 息, 思).' },
+  忄: { pinyin: 'xīn', meaning: 'heart (left form)', mnemonic: 'Standing heart radical on the left; marks emotions and mental states (快, 慢, 情, 忙).' },
+  手: { pinyin: 'shǒu', meaning: 'hand', mnemonic: 'Five fingers spread; marks manual actions (看, 我, 拿).' },
+  扌: { pinyin: 'shǒu', meaning: 'hand (left form)', mnemonic: 'Side form of 手; appears on hundreds of physical action verbs (把, 找, 打, 拿).' },
+  木: { pinyin: 'mù', meaning: 'tree / wood', mnemonic: 'Trunk with branches above and roots below; signals trees, timber, and plants (来, 茶, 树, 桌).' },
+  艹: { pinyin: 'cǎo', meaning: 'grass / plant', mnemonic: 'Twin sprouts atop a character; signals herbs, leaves, flowers, and vegetation (茶, 花, 药).' },
+  氵: { pinyin: 'shuǐ', meaning: 'water (three drops)', mnemonic: 'Three water droplets on the left; signals liquids, rivers, washing, and flow (没, 海, 汽, 汤).' },
+  水: { pinyin: 'shuǐ', meaning: 'water / stream', mnemonic: 'Central river current with rippling droplets on both sides.' },
+  火: { pinyin: 'huǒ', meaning: 'fire / flame', mnemonic: 'Sparks rising around a bright flame; signals heat, cooking, and light (烧, 热, 灯).' },
+  日: { pinyin: 'rì', meaning: 'sun / day', mnemonic: 'Sun disc with a glowing core; signals light, clarity, and time (明, 时, 间, 是, 早).' },
+  月: { pinyin: 'yuè', meaning: 'moon / flesh', mnemonic: 'Crescent moon — or on the left side, stylized 肉 (meat/body) in body parts and possession (明, 有, 朋).' },
+  目: { pinyin: 'mù', meaning: 'eye', mnemonic: 'An eye turned vertically with pupils inside; signals seeing and attention (看, 真, 睡).' },
+  门: { pinyin: 'mén', meaning: 'door / gate', mnemonic: 'Double saloon doors framing an entryway (间, 问, 们, 开).' },
+  宀: { pinyin: 'mián', meaning: 'roof / shelter', mnemonic: 'A pitched roof with chimney dot; shelters home, peace, and security (家, 安, 字, 完).' },
+  土: { pinyin: 'tǔ', meaning: 'earth / soil', mnemonic: 'A mound of earth atop the ground line; signals land, places, and stability (在, 地, 坐, 城).' },
+  囗: { pinyin: 'wéi', meaning: 'enclosure / border', mnemonic: 'Four surrounding walls; frames countries, gardens, and loops (国, 回, 园, 因).' },
+  欠: { pinyin: 'qiàn', meaning: 'yawn / exhale', mnemonic: 'A person leaning back with open mouth exhaling; marks breath, joy, or resting (欢, 歇, 歌).' },
+  糸: { pinyin: 'mì', meaning: 'fine silk', mnemonic: 'Twisted silk threads; evokes ties, textiles, and connections.' },
+  纟: { pinyin: 'sī', meaning: 'silk / thread (left)', mnemonic: 'Simplified silk radical on the left; signals weaving, colors, and giving/tying (给, 红, 经, 结).' },
+  阝: { pinyin: 'fù / yì', meaning: 'mound (left) / city (right)', mnemonic: 'On the left it means hill/steps (院, 阴); on the right it means town/district (那, 都, 邻).' },
+  戈: { pinyin: 'gē', meaning: 'halberd / weapon', mnemonic: 'Ancient bronze spear with curved blade; evokes defense, battle, and self-assertion (我, 战, 成).' },
+  八: { pinyin: 'bā', meaning: 'eight / divide', mnemonic: 'Two strokes parting outward; represents splitting or sharing fairly (公, 分, 六).' },
+  厶: { pinyin: 'sī', meaning: 'private / cocoon', mnemonic: 'A coiled loop representing private possession or curving motion (公, 去, 私).' },
+  寸: { pinyin: 'cùn', meaning: 'inch / hand pulse', mnemonic: 'A wrist marked one thumb-width from the hand; conveys precision, measure, or respect (时, 谢, 对).' },
+  王: { pinyin: 'wáng', meaning: 'king / jade (left)', mnemonic: 'Stands alone as "king", and on the left side abbreviates 玉 (jade/gem) as in 玩, 现, 珍.' },
+  玉: { pinyin: 'yù', meaning: 'jade / jewel', mnemonic: 'King (王) with a gleaming dot — precious jade treasured inside borders (国).' },
+  田: { pinyin: 'tián', meaning: 'field / grid', mnemonic: 'Irrigated rice paddies divided into four quadrants; also the grid of our writing pad (备, 电, 男).' },
+  夕: { pinyin: 'xī', meaning: 'evening / dusk', mnemonic: 'A half-visible crescent moon rising at twilight (名, 多, 外).' },
+  自: { pinyin: 'zì', meaning: 'self / nose', mnemonic: 'Pictogram of a nose — in East Asia you point to your nose to mean "myself" (息, 自).' },
+  矢: { pinyin: 'shǐ', meaning: 'arrow', mnemonic: 'An arrow with fletched tail and sharp point; signals swiftness or accuracy (知, 短).' },
+  首: { pinyin: 'shǒu', meaning: 'head / first', mnemonic: 'A head topped with tufts of hair; means leader, beginning, or classifier for poems (道).' },
+  舌: { pinyin: 'shé', meaning: 'tongue', mnemonic: 'A tongue darting out of a mouth (口); drives speech and taste (话, 甜, 乱).' },
+  青: { pinyin: 'qīng', meaning: 'blue-green / young', mnemonic: 'Sprout above mineral well; super-productive phonetic family for qīng/qǐng/qíng (请, 清, 情, 晴).' },
+  相: { pinyin: 'xiāng', meaning: 'observe / mutual', mnemonic: 'An eye (目) inspecting a tree (木); serves as phonetic in 想 (xiǎng) and 箱 (xiāng).' },
+  方: { pinyin: 'fāng', meaning: 'square / direction', mnemonic: 'Compass directions and open squares; frequent phonetic for fāng/fáng (房, 放, 防).' },
+  失: { pinyin: 'shī', meaning: 'slip / lose', mnemonic: 'Something slipping from a hand; serves as phonetic component in simplified 铁 (tiě).' },
+  巴: { pinyin: 'bā', meaning: 'cling / hope', mnemonic: 'Frequent phonetic giving the "ba" sound in 吧, 把, 爸, 爬.' },
+  合: { pinyin: 'hé', meaning: 'join / fit', mnemonic: 'A lid fitting snugly over a mouth/vessel; conveys joining together (给, 拿, 答).' },
+  一: { pinyin: 'yī', meaning: 'one / horizon', mnemonic: 'The first stroke: unity, sky above (天), or ground beneath.' },
+  大: { pinyin: 'dà', meaning: 'big / outstretched', mnemonic: 'Person (人) stretching both arms wide to show scale (天, 太, 夫).' },
+  白: { pinyin: 'bái', meaning: 'white / bright', mnemonic: 'Bright gleam of sunrise; marks purity, clarity, and daylight (的, 百, 怕).' },
+  止: { pinyin: 'zhǐ', meaning: 'foot / stop', mnemonic: 'Pictogram of toes and heel; signals stepping, walking, or halting (走, 正, 步).' },
+  彡: { pinyin: 'shān', meaning: 'rays / bristles', mnemonic: 'Three slanting strokes representing light rays, hair, or decorative patterns (影, 形, 彩).' },
+  冫: { pinyin: 'bīng', meaning: 'ice (two drops)', mnemonic: 'Two frozen droplets on the left; marks cold, ice, or precision leveling (准, 冷, 冰).' }
+};
+
+export function getComponentDetails(glyph: string): ComponentDetail {
+  const clean = glyph.trim().slice(0, 1);
+  const meta = COMPONENT_DETAILS[clean];
+  const charEntry = CHARACTER_DB[clean];
+  const isTraceableHanzi = /^[\u4e00-\u9fff]$/.test(clean);
+
+  if (meta) {
+    return {
+      glyph: clean,
+      pinyin: meta.pinyin,
+      meaning: meta.meaning,
+      mnemonic: meta.mnemonic,
+      isTraceableHanzi
+    };
+  }
+
+  if (charEntry) {
+    return {
+      glyph: clean,
+      pinyin: '',
+      meaning: charEntry.radicalMeaning,
+      mnemonic: charEntry.etymology,
+      isTraceableHanzi
+    };
+  }
+
+  return {
+    glyph: clean,
+    pinyin: '',
+    meaning: isTraceableHanzi ? 'Character component' : 'Structural radical',
+    mnemonic: isTraceableHanzi
+      ? `“${clean}” functions as a building block here. Trace it on the canvas or explore other lesson words that share it.`
+      : `“${clean}” is a recurring radical component that hints at meaning or character structure.`,
+    isTraceableHanzi
+  };
+}
+
+export interface SharedCharacterWord {
+  word: string;
+  pinyin: string;
+  meaning: string;
+  fromLesson: boolean;
+}
 
 export function extractChineseCharacters(text: string): string[] {
   const matches = text.match(/[\u4e00-\u9fff]/g) || [];
@@ -737,6 +1269,21 @@ export function analyzeCharacter(char: string): CharacterAnalysis {
     return { char: clean, ...found };
   }
 
+  // Fallback check if the character itself is a known radical/component
+  const compMeta = COMPONENT_DETAILS[clean];
+  if (compMeta) {
+    return {
+      char: clean,
+      radical: clean,
+      radicalMeaning: compMeta.meaning,
+      structure: 'Core Component',
+      strokesCount: 0,
+      etymology: compMeta.mnemonic,
+      components: [{ glyph: clean, role: 'radical', meaning: compMeta.meaning }],
+      strokePaths: []
+    };
+  }
+
   return {
     char: clean,
     radical: clean,
@@ -744,8 +1291,73 @@ export function analyzeCharacter(char: string): CharacterAnalysis {
     structure: 'Standard Square Form',
     strokesCount: 0,
     etymology:
-      'Trace this character inside the Tianzige (田字格) grid from top-to-bottom and left-to-right to reinforce visual muscle memory.',
+      'Follow the animated stroke order inside the Tianzige (田字格) grid from top-to-bottom and left-to-right to lock in visual muscle memory.',
     components: [{ glyph: clean, role: 'component', meaning: 'Primary character unit' }],
     strokePaths: []
   };
+}
+
+/**
+ * Finds clickable words sharing a target character (or radical family), prioritizing
+ * vocabulary that actually appears in the active lesson's subtitles first.
+ */
+export function findWordsSharingCharacter(
+  targetChar: string,
+  currentToken: string,
+  lessonTokens: string[],
+  lookupEntry: (word: string) => { pinyin: string; summary: string } | null,
+  dictionaryFallbackWords: string[] = []
+): SharedCharacterWord[] {
+  const clean = targetChar.trim().slice(0, 1);
+  if (!clean) return [];
+
+  const results: SharedCharacterWord[] = [];
+  const seen = new Set<string>([currentToken]);
+
+  const matchesTarget = (word: string): boolean => {
+    if (!word || seen.has(word) || !/[\u4e00-\u9fff]/.test(word)) return false;
+    if (word.includes(clean)) return true;
+    // Also check if any character inside `word` has `clean` as its known radical or component
+    for (const ch of word) {
+      const info = CHARACTER_DB[ch];
+      if (info && (info.radical === clean || info.components.some((c) => c.glyph === clean))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // 1. Scan active lesson words first (highest relevance!)
+  for (const word of lessonTokens) {
+    if (results.length >= 6) break;
+    if (!matchesTarget(word)) continue;
+    const info = lookupEntry(word);
+    if (!info) continue;
+    seen.add(word);
+    results.push({
+      word,
+      pinyin: info.pinyin,
+      meaning: info.summary,
+      fromLesson: true
+    });
+  }
+
+  // 2. Fill remaining slots with common dictionary words sharing the character/radical
+  if (results.length < 6) {
+    for (const word of dictionaryFallbackWords) {
+      if (results.length >= 6) break;
+      if (word.length > 4 || !matchesTarget(word)) continue;
+      const info = lookupEntry(word);
+      if (!info) continue;
+      seen.add(word);
+      results.push({
+        word,
+        pinyin: info.pinyin,
+        meaning: info.summary,
+        fromLesson: false
+      });
+    }
+  }
+
+  return results;
 }

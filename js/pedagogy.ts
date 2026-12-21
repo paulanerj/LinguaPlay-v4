@@ -60,11 +60,18 @@ export interface TokenMemoryRecord {
  */
 export type TokenMemoryStore = Record<string, TokenMemoryRecord>;
 
+let exposureLoggingEnabled = false;
+
+export function setExposureLoggingEnabled(enabled: boolean) {
+  exposureLoggingEnabled = enabled;
+}
+
 /**
  * Instruments exposure logging for Phase R2.2.
- * Observational only. No storage.
+ * Observational only. No storage; silent unless debug mode enables it.
  */
 export function logExposure(event: TokenExposureEvent) {
+  if (!exposureLoggingEnabled) return;
   const { token, attentionState, interactionType, subtitleIndex } = event;
   console.log(
     `[PEDAGOGY] exposure: token=${token} | state=${attentionState} | type=${interactionType} | sub=${subtitleIndex}`

@@ -10,7 +10,7 @@
  */
 
 class TrieNode {
-  children: Map<string, TrieNode> = new Map();
+  children: Map<string, TrieNode> | null = null;
   isEndOfWord: boolean = false;
 }
 
@@ -23,11 +23,17 @@ export class TokenTrie {
    */
   insert(word: string) {
     let node = this.root;
-    for (const char of word) {
-      if (!node.children.has(char)) {
-        node.children.set(char, new TrieNode());
+    for (let i = 0; i < word.length; i++) {
+      const char = word[i];
+      if (!node.children) {
+        node.children = new Map();
       }
-      node = node.children.get(char)!;
+      let next = node.children.get(char);
+      if (!next) {
+        next = new TrieNode();
+        node.children.set(char, next);
+      }
+      node = next;
     }
     node.isEndOfWord = true;
   }
@@ -42,50 +48,45 @@ export class TokenTrie {
   segment(text: string): string[] {
     const tokens: string[] = [];
     let i = 0;
-    while (i < text.length) {
-      let longestMatch = "";
-      let node = this.root;
-      let currentMatch = "";
-      
-      for (let j = i; j < text.length; j++) {
-        const char = text[j];
-        if (node.children.has(char)) {
-          node = node.children.get(char)!;
-          currentMatch += char;
+    const len = text.length;
+    while (i < len) {
+      let longestMatchLen = 0;
+      let node: TrieNode | undefined = this.root;
+
+      for (let j = i; j < len; j++) {
+        const children = node.children;
+        if (!children) break;
+        const next = children.get(text[j]);
+        if (next) {
+          node = next;
           if (node.isEndOfWord) {
-            longestMatch = currentMatch;
+            longestMatchLen = j - i + 1;
           }
         } else {
           break;
         }
       }
 
-      if (longestMatch.length > 0) {
-        tokens.push(longestMatch);
-        i += longestMatch.length;
+      if (longestMatchLen > 0) {
+        tokens.push(text.slice(i, i + longestMatchLen));
+        i += longestMatchLen;
       } else {
         // Fallback to single character if no match found
         const char = text[i];
-        const isChinese = /[\u4e00-\u9fa5]/.test(char);
-        
+        const code = char.charCodeAt(0);
+        const isChinese = code >= 0x4e00 && code <= 0x9fa5;
+
         // Pass 4: Fallback strategy - prefer 2-character chunks over single characters when plausible
-        if (isChinese && i + 1 < text.length) {
-            const nextChar = text[i+1];
-            const isNextChinese = /[\u4e00-\u9fa5]/.test(nextChar);
-            if (isNextChinese) {
-                // Group 2 characters
-                const chunk = char + nextChar;
-                tokens.push(chunk);
-                console.log(`[Tokenizer] Unresolved fallback (2-char): ${chunk}`);
-                i += 2;
-                continue;
-            }
+        if (isChinese && i + 1 < len) {
+          const nextCode = text.charCodeAt(i + 1);
+          if (nextCode >= 0x4e00 && nextCode <= 0x9fa5) {
+            tokens.push(text.slice(i, i + 2));
+            i += 2;
+            continue;
+          }
         }
-        
+
         tokens.push(char);
-        if (isChinese) {
-            console.log(`[Tokenizer] Unresolved fallback (1-char): ${char}`);
-        }
         i++;
       }
     }
@@ -105,11 +106,14 @@ export class TokenTrie {
    */
   getNodeCount(): number {
     let count = 0;
-    const traverse = (node: TrieNode) => {
+    const stack: TrieNode[] = [this.root];
+    while (stack.length > 0) {
+      const node = stack.pop()!;
       count++;
-      node.children.forEach(traverse);
-    };
-    traverse(this.root);
+      if (node.children) {
+        node.children.forEach((child) => stack.push(child));
+      }
+    }
     return count;
   }
 }

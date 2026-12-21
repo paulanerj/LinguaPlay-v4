@@ -13,7 +13,8 @@ import { readCachedLexicon, writeCachedLexicon } from '../engine/lexiconCache.ts
 type WorkerRequest =
   | { type: 'INIT'; url: string; curatedWords: Array<[string, PackedDictEntry]> }
   | { type: 'PREPARE_SUBTITLES'; requestId: number; subtitles: Array<{ id: number; text: string }> }
-  | { type: 'LOOKUP'; requestId: number; token: string };
+  | { type: 'LOOKUP'; requestId: number; token: string }
+  | { type: 'SEARCH'; requestId: number; query: string; limit: number };
 
 const workerDict = new Map<string, PackedDictEntry>();
 const curatedMap = new Map<string, PackedDictEntry>();
@@ -70,11 +71,12 @@ async function handleInit(url: string, curatedWords: Array<[string, PackedDictEn
     if (!response.ok) {
       throw new Error(`Lexicon fetch failed: ${response.status} ${response.statusText}`);
     }
-    const rawData = (await response.json()) as Record<string, unknown>;
+    let rawData: Record<string, unknown> | null = (await response.json()) as Record<string, unknown>;
 
     if (typeof rawData === 'object' && rawData !== null && !Array.isArray(rawData)) {
-      for (const [word, info] of Object.entries(rawData)) {
-        if (curatedMap.has(word)) continue;
+      for (const word in rawData) {
+        if (!Object.prototype.hasOwnProperty.call(rawData, word) || curatedMap.has(word)) continue;
+        const info = rawData[word];
         if (Array.isArray(info) && info.length >= 2 && typeof info[0] === 'string' && typeof info[1] === 'string') {
           const pos = typeof info[2] === 'string' && info[2] !== 'unknown' ? info[2] : undefined;
           workerDict.set(word, { pinyin: info[0], meaning: info[1], pos });
@@ -86,6 +88,10 @@ async function handleInit(url: string, curatedWords: Array<[string, PackedDictEn
         }
       }
     }
+
+    // Release giant parsed JSON object before constructing Trie to cut iOS Safari peak RAM in half
+    rawData = null;
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     hydrateTrieFromDict();
     initialized = true;
@@ -99,9 +105,15 @@ async function handleInit(url: string, curatedWords: Array<[string, PackedDictEn
       durationMs
     });
 
-    // Write precompiled binary artifact asynchronously so subsequent boots are instant
-    const binary = encodeLexiconBinary(workerDict);
-    void writeCachedLexicon(binary, workerDict.size);
+    // Defer binary IndexedDB persistence slightly so iOS WebKit finishes re-segmentation cleanly first
+    setTimeout(() => {
+      try {
+        const binary = encodeLexiconBinary(workerDict);
+        void writeCachedLexicon(binary, workerDict.size);
+      } catch {
+        // Non-fatal: cache write skipped under storage quota pressure
+      }
+    }, 600);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     self.postMessage({
@@ -157,6 +169,90 @@ function handleLookup(requestId: number, token: string) {
   });
 }
 
+function stripPinyinMarks(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ü/g, 'u')
+    .replace(/[1-5]/g, '')
+    .replace(/\s+/g, '');
+}
+
+function handleSearch(requestId: number, rawQuery: string, limit: number) {
+  const query = rawQuery.trim();
+  if (!query) {
+    self.postMessage({ type: 'SEARCH_RESULT', requestId, results: [] });
+    return;
+  }
+
+  const maxResults = Math.max(1, Math.min(40, limit || 24));
+  const hasCjk = /[\u4e00-\u9fff]/.test(query);
+  const qLower = query.toLowerCase();
+  const qPinyin = stripPinyinMarks(query);
+  const escapedEn = qLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const enWordRegex = !hasCjk && qLower.length >= 2 ? new RegExp(`\\b${escapedEn}\\b`, 'i') : null;
+
+  const scored: Array<{ token: string; entry: PackedDictEntry; score: number }> = [];
+
+  workerDict.forEach((entry, token) => {
+    let score = 0;
+
+    if (hasCjk) {
+      if (token === query) {
+        score = 1000;
+      } else if (token.startsWith(query)) {
+        score = 650 - token.length * 10;
+      } else if (token.includes(query)) {
+        score = 350 - token.length * 10;
+      }
+    } else {
+      const pyNorm = stripPinyinMarks(entry.pinyin || '');
+      if (qPinyin.length >= 2) {
+        if (pyNorm === qPinyin) {
+          score = Math.max(score, 820 - token.length * 12);
+        } else if (pyNorm.startsWith(qPinyin)) {
+          score = Math.max(score, 520 - token.length * 10);
+        }
+      }
+
+      const meaningLower = (entry.meaning || '').toLowerCase();
+      if (meaningLower) {
+        if (enWordRegex && enWordRegex.test(meaningLower)) {
+          // Boost shorter everyday words & definitions where the match appears early
+          const idx = meaningLower.search(enWordRegex);
+          const posBonus = idx < 18 ? 140 : idx < 45 ? 60 : 0;
+          score = Math.max(score, 580 + posBonus - token.length * 18);
+        } else if (qLower.length >= 3 && meaningLower.includes(qLower)) {
+          score = Math.max(score, 260 - token.length * 12);
+        }
+      }
+    }
+
+    if (score > 0) {
+      if (entry.hsk) {
+        score += (7 - Math.min(6, entry.hsk)) * 45;
+      }
+      if (/^surname\b/i.test(entry.meaning || '') && !entry.meaning.includes(';')) {
+        score -= 180;
+      }
+      scored.push({ token, entry, score });
+    }
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.token.length - b.token.length);
+  const results = scored.slice(0, maxResults).map((s) => ({
+    token: s.token,
+    entry: s.entry
+  }));
+
+  self.postMessage({
+    type: 'SEARCH_RESULT',
+    requestId,
+    results
+  });
+}
+
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const msg = event.data;
   if (!msg) return;
@@ -170,6 +266,9 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       break;
     case 'LOOKUP':
       handleLookup(msg.requestId, msg.token);
+      break;
+    case 'SEARCH':
+      handleSearch(msg.requestId, msg.query, msg.limit);
       break;
   }
 };

@@ -1,0 +1,909 @@
+/* ==========================================================================
+   Word Study & Phrase Explorer (Tab 2)
+   ========================================================================== */
+
+.study-section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.study-section:first-child {
+  padding-top: 4px;
+}
+
+.study-section:last-child {
+  border-bottom: none;
+}
+
+.study-section-title {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 0 0 10px 0;
+}
+
+.study-word-headline {
+  font-family: var(--font-cjk);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.study-word-pinyin {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--accent-primary);
+  margin-top: 4px;
+}
+
+.study-word-meaning {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+  margin-top: 8px;
+}
+
+.metadata-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin-top: 10px;
+}
+
+.example-row {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.example-row .chinese-line {
+  font-family: var(--font-cjk);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.example-row .pinyin-line {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.example-row .pinyin {
+  display: none;
+}
+
+.study-card-subtle {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  min-height: 34px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle),
+              color var(--duration-fast) var(--ease-settle);
+}
+
+.save-btn:hover {
+  background-color: var(--surface-hover);
+}
+
+.save-btn.saved {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.related-word-btn {
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-cjk);
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle);
+}
+
+.related-word-btn:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--accent-primary);
+}
+
+/* ==========================================================================
+   Sentence Lab (Tab 3)
+   ========================================================================== */
+
+#sentence-lab-workspace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 88px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1.5px dashed var(--border-strong);
+  background-color: var(--surface-canvas);
+}
+
+.lab-token {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 12px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-panel);
+  color: var(--text-primary);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle),
+              background-color var(--duration-fast) var(--ease-settle);
+}
+
+.lab-token:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--surface-elevated);
+}
+
+.lab-token:active {
+  cursor: grabbing;
+}
+
+.lab-token.dragging {
+  opacity: 0.65;
+  transform: scale(1.06);
+  box-shadow: var(--shadow-md);
+  z-index: 50;
+}
+
+.lab-token.is-phrase {
+  border-color: var(--accent-soft);
+  background-color: var(--surface-elevated);
+}
+
+.lab-token.active-token {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+}
+
+.lab-pinyin {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  line-height: 1.1;
+}
+
+.lab-text {
+  font-family: var(--font-cjk);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.lab-structure-label {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--border-subtle);
+  width: 100%;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.lab-feedback {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-secondary);
+}
+
+.lab-feedback.is-match {
+  background-color: var(--status-success-soft);
+  border-color: transparent;
+  color: var(--status-success);
+  font-weight: 500;
+}
+
+
+/* Phase 12: Tianzige Character Writing Lab */
+.writing-char-tab {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-cjk);
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-settle),
+    background-color var(--duration-fast) var(--ease-settle),
+    color var(--duration-fast) var(--ease-settle);
+}
+
+.writing-char-tab:hover {
+  border-color: var(--border-strong);
+}
+
+.writing-char-tab.is-active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.writing-lab-canvas {
+  width: 216px;
+  height: 216px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-canvas);
+  border: 1px solid var(--border-strong);
+  touch-action: none;
+  cursor: crosshair;
+  display: block;
+}
+
+#btn-writing-guide.is-active,
+#btn-writing-quiz.is-active,
+#btn-writing-radical.is-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* Phase 23–25: Stroke Grading, Inline Sandhi, Clean Dictionary & Component Explorer */
+.sandhi-inline {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--accent-primary);
+  white-space: nowrap;
+}
+
+.dict-extra-toggle {
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.dict-extra-toggle:hover {
+  text-decoration: underline;
+}
+
+.dict-footnote {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.writing-feedback-line {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-align: center;
+  min-height: 1.25rem;
+  line-height: 1.35;
+}
+
+.writing-feedback-line.is-success {
+  color: var(--status-success);
+  font-weight: 500;
+}
+
+.writing-feedback-line.is-mistake {
+  color: var(--status-warning);
+  font-weight: 500;
+}
+
+.component-chip-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 9px;
+  min-height: 34px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-canvas);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-settle),
+    background-color var(--duration-fast) var(--ease-settle);
+}
+
+.component-chip-btn:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hover);
+}
+
+.component-chip-btn.is-active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+}
+
+.component-drilldown {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-canvas);
+  border: 1px solid var(--accent-soft);
+}
+
+.related-char-word-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px 10px;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-settle),
+    background-color var(--duration-fast) var(--ease-settle);
+}
+
+.related-char-word-btn:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--surface-hover);
+}
+
+
+/* ==========================================================================
+   Phase 14–16: Dictation Grading Chips, Scene Vocab Drawer, Custom Studio & PWA
+   ========================================================================== */
+
+.dictation-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-panel);
+  color: var(--text-primary);
+}
+
+.dictation-chip.is-exact {
+  background-color: var(--status-success-soft);
+  border-color: transparent;
+  color: var(--status-success);
+}
+
+.dictation-chip.is-tone {
+  background-color: var(--status-warning-soft);
+  border-color: var(--status-warning);
+  color: var(--status-warning);
+}
+
+.dictation-chip.is-missing {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+}
+
+#scene-vocab-drawer {
+  padding: 10px 12px;
+  background-color: var(--surface-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  max-height: 240px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.scene-vocab-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+.scene-vocab-word {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.custom-lesson-textarea {
+  width: 100%;
+  min-height: 132px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-cjk), var(--font-body);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+}
+
+
+/* Phase 21: Tactile 3D Flip Flashcard (Auto-Height Grid Overlay) */
+.fsrs-flip-stage {
+  perspective: 1100px;
+  width: 100%;
+}
+
+.fsrs-flip-card {
+  position: relative;
+  display: grid;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 360ms var(--ease-settle);
+  cursor: pointer;
+}
+
+.fsrs-flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.fsrs-flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 200px;
+  padding: 18px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  box-shadow: var(--shadow-sm);
+}
+
+.fsrs-flip-back {
+  transform: rotateY(180deg);
+  border-color: var(--accent-soft);
+  background-color: var(--surface-panel);
+}
+
+/* Phase 22: Progress Dashboard Continue Watching Resume Card */
+.progress-resume-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-settle),
+              background-color var(--duration-fast) var(--ease-settle),
+              transform var(--duration-fast) var(--ease-settle);
+}
+
+.progress-resume-card:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--surface-hover);
+}
+
+.progress-resume-card:active {
+  transform: scale(0.99);
+}
+
+.progress-resume-thumb {
+  position: relative;
+  width: 92px;
+  height: 54px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+  background-color: #0b0f17;
+}
+
+/* Phase 27: Deck Search & Personal Mnemonic Note Inputs */
+.deck-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color var(--duration-fast) var(--ease-settle),
+              box-shadow var(--duration-fast) var(--ease-settle);
+}
+
+.deck-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.deck-search-input:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.card-note-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color var(--duration-fast) var(--ease-settle),
+              box-shadow var(--duration-fast) var(--ease-settle);
+}
+
+.card-note-input::placeholder {
+  color: var(--text-muted);
+}
+
+.card-note-input:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* Phase 29: Sentence Shadowing Studio Live Waveform */
+.shadow-waveform-canvas {
+  width: 100%;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-canvas);
+  border: 1px solid var(--border-subtle);
+  display: block;
+}
+
+.shadow-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--status-danger);
+  animation: shadowPulse 1s ease-in-out infinite;
+}
+
+@keyframes shadowPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
+}
+
+/* Phase 31: Lesson Studio SRT / VTT / TXT File Dropzone */
+.lesson-dropzone {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--border-strong);
+  background-color: var(--surface-canvas);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-settle),
+              background-color var(--duration-fast) var(--ease-settle);
+}
+
+.lesson-dropzone:hover,
+.lesson-dropzone.is-dragover {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+}
+
+/* Phase 32: Off-Thread 120K Global Dictionary Search Results */
+.dict-search-wrap {
+  position: relative;
+}
+
+.dict-search-results {
+  margin-top: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-panel);
+  box-shadow: var(--shadow-md);
+  max-height: 310px;
+  overflow-y: auto;
+}
+
+.dict-search-hit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-settle);
+}
+
+.dict-search-hit:last-child {
+  border-bottom: none;
+}
+
+.dict-search-hit:hover,
+.dict-search-hit:focus-visible {
+  background-color: var(--surface-elevated);
+  outline: none;
+}
+
+/* Phase 33: 4x4 Mandarin Tone-Pair Mastery Matrix */
+.tone-matrix-grid {
+  display: grid;
+  grid-template-columns: 28px repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+
+.tone-matrix-axis {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+  user-select: none;
+}
+
+.tone-matrix-row-label {
+  text-align: left;
+}
+
+.tone-matrix-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 46px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-settle),
+    background-color var(--duration-fast) var(--ease-settle),
+    transform var(--duration-fast) var(--ease-settle);
+}
+
+.tone-matrix-cell:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.tone-matrix-cell.is-strong {
+  background-color: var(--status-success-soft);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: var(--status-success);
+}
+
+.tone-matrix-cell.is-mid {
+  background-color: var(--status-warning-soft);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: var(--status-warning);
+}
+
+.tone-matrix-cell.is-weak {
+  background-color: var(--status-danger-soft);
+  border-color: rgba(248, 113, 113, 0.38);
+  color: var(--status-danger);
+}
+
+.tone-matrix-cell.is-focused {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.tone-matrix-pair {
+  font-size: 0.68rem;
+  opacity: 0.85;
+  line-height: 1;
+}
+
+.tone-matrix-pct {
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* Phase 35: Mandarin TTS Voice Select */
+.tts-voice-select {
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  outline: none;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-settle);
+}
+
+.tts-voice-select:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* Phase 36: Interactive Vocabulary Bank Explorer & 84-Day Consistency Heatmap */
+.vocab-bank-stat-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-settle),
+    background-color var(--duration-fast) var(--ease-settle),
+    transform var(--duration-fast) var(--ease-settle);
+}
+
+.vocab-bank-stat-btn:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hover);
+}
+
+.vocab-bank-stat-btn.is-active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+}
+
+.vocab-bank-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 270px;
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-canvas);
+}
+
+.vocab-bank-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-settle);
+}
+
+.vocab-bank-row:last-child {
+  border-bottom: none;
+}
+
+.vocab-bank-row:hover {
+  background-color: var(--surface-elevated);
+}
+
+.consistency-heatmap-grid {
+  display: grid;
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.heatmap-cell {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  min-height: 12px;
+  padding: 0;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle);
+}
+
+.heatmap-cell:hover {
+  transform: scale(1.14);
+}
+
+.heatmap-cell.is-today {
+  border-color: var(--text-primary);
+}
+
+.heatmap-cell.is-selected {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.heatmap-cell.level-0,
+.heatmap-legend-swatch.level-0 {
+  background-color: var(--surface-canvas);
+  border-color: var(--border-subtle);
+}
+
+.heatmap-cell.level-1,
+.heatmap-legend-swatch.level-1 {
+  background-color: rgba(56, 189, 248, 0.28);
+}
+
+.heatmap-cell.level-2,
+.heatmap-legend-swatch.level-2 {
+  background-color: rgba(56, 189, 248, 0.52);
+}
+
+.heatmap-cell.level-3,
+.heatmap-legend-swatch.level-3 {
+  background-color: rgba(52, 211, 153, 0.72);
+}
+
+.heatmap-cell.level-4,
+.heatmap-legend-swatch.level-4 {
+  background-color: var(--status-success);
+}
+
+.heatmap-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+}
+
+
+
+
+

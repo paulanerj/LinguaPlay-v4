@@ -9,6 +9,10 @@ import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { learningMemory } from '../learningMemory.ts';
 import { mediaCardStore, MediaFlashcard } from './mediaCardStore.ts';
 import { customLessonStore, CustomLessonRecord } from './customLessonStore.ts';
+import { wordStatusStore, WordStatus } from './wordStatusStore.ts';
+import { TonePairStat, toneStatsStore } from './toneStatsStore.ts';
+import { wordNotesStore } from './wordNotesStore.ts';
+import { bookmarkStore, SavedSentenceBookmark } from './bookmarkStore.ts';
 
 const STORAGE_KEY = 'linguaplay_progress_v1';
 
@@ -18,6 +22,16 @@ export interface DailyActivity {
   wordsInspected: number;
   studySeconds: number;
   lessonsOpened: number;
+  charsImmersed?: number;
+  wordsMastered?: number;
+}
+
+export interface LessonWatchProgress {
+  lessonId: string;
+  lastTimeSec: number;
+  durationSec: number;
+  percent: number;
+  updatedAt: number;
 }
 
 export interface ProgressSnapshot {
@@ -26,6 +40,7 @@ export interface ProgressSnapshot {
   activityByDate: Record<string, DailyActivity>;
   completedLessonIds: string[];
   lastActiveDate: string | null;
+  lessonProgress: Record<string, LessonWatchProgress>;
 }
 
 export interface HSKBandProgress {
@@ -43,6 +58,10 @@ export interface BackupPayload {
   progress: ProgressSnapshot;
   mediaCards: MediaFlashcard[];
   customLessons?: CustomLessonRecord[];
+  wordStatuses?: Record<string, WordStatus>;
+  toneStats?: Record<string, TonePairStat>;
+  wordNotes?: Record<string, string>;
+  bookmarks?: SavedSentenceBookmark[];
 }
 
 function getLocalDateKey(date = new Date()): string {
@@ -58,7 +77,9 @@ function getEmptyDay(date: string): DailyActivity {
     reviews: 0,
     wordsInspected: 0,
     studySeconds: 0,
-    lessonsOpened: 0
+    lessonsOpened: 0,
+    charsImmersed: 0,
+    wordsMastered: 0
   };
 }
 
@@ -76,7 +97,8 @@ class ProgressStore {
       dailyGoalMinutes: 10,
       activityByDate: {},
       completedLessonIds: [],
-      lastActiveDate: null
+      lastActiveDate: null,
+      lessonProgress: {}
     };
 
     if (typeof window === 'undefined' || !window.localStorage) return fallback;
@@ -89,7 +111,9 @@ class ProgressStore {
         dailyGoalMinutes: typeof parsed.dailyGoalMinutes === 'number' ? parsed.dailyGoalMinutes : 10,
         activityByDate: parsed.activityByDate && typeof parsed.activityByDate === 'object' ? parsed.activityByDate : {},
         completedLessonIds: Array.isArray(parsed.completedLessonIds) ? parsed.completedLessonIds : [],
-        lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null
+        lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null,
+        lessonProgress:
+          parsed.lessonProgress && typeof parsed.lessonProgress === 'object' ? parsed.lessonProgress : {}
       };
     } catch {
       return fallback;
@@ -141,6 +165,19 @@ class ProgressStore {
     this.save();
   }
 
+  recordCharsImmersed(count: number) {
+    if (count <= 0 || !Number.isFinite(count)) return;
+    const today = this.ensureToday();
+    today.charsImmersed = (today.charsImmersed || 0) + Math.round(count);
+    this.save();
+  }
+
+  recordWordMastered() {
+    const today = this.ensureToday();
+    today.wordsMastered = (today.wordsMastered || 0) + 1;
+    this.save();
+  }
+
   recordLessonOpened(lessonId: string) {
     const today = this.ensureToday();
     today.lessonsOpened += 1;
@@ -148,6 +185,30 @@ class ProgressStore {
       this.state.completedLessonIds.push(lessonId);
     }
     this.save();
+  }
+
+  recordLessonProgress(lessonId: string, currentTimeSec: number, durationSec: number) {
+    if (!lessonId || !Number.isFinite(currentTimeSec) || !Number.isFinite(durationSec) || durationSec <= 0) {
+      return;
+    }
+    const clampedTime = Math.max(0, Math.min(durationSec, currentTimeSec));
+    const percent = Math.max(0, Math.min(100, Math.round((clampedTime / durationSec) * 100)));
+    const prev = this.state.lessonProgress[lessonId];
+    if (prev && Math.abs(prev.lastTimeSec - clampedTime) < 3 && prev.percent === percent) {
+      return;
+    }
+    this.state.lessonProgress[lessonId] = {
+      lessonId,
+      lastTimeSec: Math.round(clampedTime),
+      durationSec: Math.round(durationSec),
+      percent,
+      updatedAt: Date.now()
+    };
+    this.save();
+  }
+
+  getLessonProgress(lessonId: string): LessonWatchProgress | null {
+    return this.state.lessonProgress[lessonId] || null;
   }
 
   setDailyGoals(reviews: number, minutes: number) {
@@ -187,6 +248,77 @@ class ProgressStore {
     return streak;
   }
 
+  getLongestStreak(): number {
+    const activeKeys = Object.entries(this.state.activityByDate)
+      .filter(
+        ([, day]) =>
+          day &&
+          (day.reviews > 0 ||
+            day.wordsInspected > 0 ||
+            day.studySeconds >= 30 ||
+            day.lessonsOpened > 0 ||
+            (day.charsImmersed || 0) > 0)
+      )
+      .map(([k]) => k)
+      .sort();
+
+    if (activeKeys.length === 0) return 0;
+
+    let best = 1;
+    let run = 1;
+    for (let i = 1; i < activeKeys.length; i++) {
+      const prev = new Date(`${activeKeys[i - 1]}T00:00:00`);
+      const curr = new Date(`${activeKeys[i]}T00:00:00`);
+      const diffDays = Math.round((curr.getTime() - prev.getTime()) / (24 * 60 * 60 * 1000));
+      if (diffDays === 1) {
+        run += 1;
+        if (run > best) best = run;
+      } else if (diffDays > 1) {
+        run = 1;
+      }
+    }
+    return Math.max(best, this.getCurrentStreak());
+  }
+
+  getLifetimeTotals(): {
+    totalReviews: number;
+    totalMinutes: number;
+    totalCharsImmersed: number;
+    totalWordsMastered: number;
+    totalDaysActive: number;
+  } {
+    let totalReviews = 0;
+    let totalSeconds = 0;
+    let totalCharsImmersed = 0;
+    let totalWordsMastered = 0;
+    let totalDaysActive = 0;
+
+    for (const day of Object.values(this.state.activityByDate)) {
+      if (!day) continue;
+      totalReviews += day.reviews || 0;
+      totalSeconds += day.studySeconds || 0;
+      totalCharsImmersed += day.charsImmersed || 0;
+      totalWordsMastered += day.wordsMastered || 0;
+      if (
+        day.reviews > 0 ||
+        day.wordsInspected > 0 ||
+        day.studySeconds >= 30 ||
+        day.lessonsOpened > 0 ||
+        (day.charsImmersed || 0) > 0
+      ) {
+        totalDaysActive += 1;
+      }
+    }
+
+    return {
+      totalReviews,
+      totalMinutes: Math.round(totalSeconds / 60),
+      totalCharsImmersed,
+      totalWordsMastered,
+      totalDaysActive
+    };
+  }
+
   getLast7Days(): Array<{ key: string; shortLabel: string; reviews: number; words: number; minutes: number }> {
     const days: Array<{ key: string; shortLabel: string; reviews: number; words: number; minutes: number }> = [];
     const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -206,6 +338,59 @@ class ProgressStore {
       });
     }
     return days;
+  }
+
+  getHeatmapDays(totalDays = 84): Array<{
+    key: string;
+    label: string;
+    reviews: number;
+    words: number;
+    minutes: number;
+    score: number;
+    level: 0 | 1 | 2 | 3 | 4;
+    isToday: boolean;
+  }> {
+    const out: Array<{
+      key: string;
+      label: string;
+      reviews: number;
+      words: number;
+      minutes: number;
+      score: number;
+      level: 0 | 1 | 2 | 3 | 4;
+      isToday: boolean;
+    }> = [];
+    const now = new Date();
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    for (let offset = totalDays - 1; offset >= 0; offset--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - offset);
+      const key = getLocalDateKey(d);
+      const act = this.state.activityByDate[key];
+      const reviews = act?.reviews || 0;
+      const words = act?.wordsInspected || 0;
+      const minutes = Math.round((act?.studySeconds || 0) / 60);
+      const score = reviews * 2 + words + minutes * 2 + (act?.lessonsOpened || 0) * 3;
+
+      let level: 0 | 1 | 2 | 3 | 4 = 0;
+      if (score >= 45) level = 4;
+      else if (score >= 22) level = 3;
+      else if (score >= 8) level = 2;
+      else if (score > 0) level = 1;
+
+      out.push({
+        key,
+        label: `${monthNames[d.getMonth()]} ${d.getDate()}`,
+        reviews,
+        words,
+        minutes,
+        score,
+        level,
+        isToday: offset === 0
+      });
+    }
+    return out;
   }
 
   getHSKBreakdown(): HSKBandProgress[] {
@@ -233,6 +418,7 @@ class ProgressStore {
       }
     });
     cards.forEach((c) => seenTokens.add(c.token));
+    wordStatusStore.getKnownTokens().forEach((t) => seenTokens.add(t));
 
     seenTokens.forEach((token) => {
       const entry = dictionaryEngine.getEntry(token).entry;
@@ -243,11 +429,12 @@ class ProgressStore {
 
       band.encountered += 1;
       const card = cardMap.get(token);
+      const isMarkedKnown = wordStatusStore.isKnown(token);
       if (card) {
         band.saved += 1;
-        if (card.fsrs.state === 'review' && card.fsrs.stability >= 5) {
-          band.mastered += 1;
-        }
+      }
+      if (isMarkedKnown || (card && card.fsrs.state === 'review' && card.fsrs.stability >= 5)) {
+        band.mastered += 1;
       }
     });
 
@@ -260,7 +447,11 @@ class ProgressStore {
       exportedAt: new Date().toISOString(),
       progress: this.state,
       mediaCards: mediaCardStore.getAllCards(),
-      customLessons: customLessonStore.getAll()
+      customLessons: customLessonStore.getAll(),
+      wordStatuses: wordStatusStore.exportMap(),
+      toneStats: toneStatsStore.exportMap(),
+      wordNotes: wordNotesStore.exportMap(),
+      bookmarks: bookmarkStore.getAll()
     };
     return JSON.stringify(payload, null, 2);
   }
@@ -282,7 +473,9 @@ class ProgressStore {
             reviews: Number(day.reviews) || 0,
             wordsInspected: Number(day.wordsInspected) || 0,
             studySeconds: Number(day.studySeconds) || 0,
-            lessonsOpened: Number(day.lessonsOpened) || 0
+            lessonsOpened: Number(day.lessonsOpened) || 0,
+            charsImmersed: Number(day.charsImmersed) || 0,
+            wordsMastered: Number(day.wordsMastered) || 0
           };
           importedDays += 1;
         } else {
@@ -290,6 +483,8 @@ class ProgressStore {
           existing.wordsInspected = Math.max(existing.wordsInspected, Number(day.wordsInspected) || 0);
           existing.studySeconds = Math.max(existing.studySeconds, Number(day.studySeconds) || 0);
           existing.lessonsOpened = Math.max(existing.lessonsOpened, Number(day.lessonsOpened) || 0);
+          existing.charsImmersed = Math.max(existing.charsImmersed || 0, Number(day.charsImmersed) || 0);
+          existing.wordsMastered = Math.max(existing.wordsMastered || 0, Number(day.wordsMastered) || 0);
         }
       }
     }
@@ -308,6 +503,22 @@ class ProgressStore {
 
     if (Array.isArray(parsed.customLessons)) {
       customLessonStore.importLessons(parsed.customLessons);
+    }
+
+    if (parsed.wordStatuses && typeof parsed.wordStatuses === 'object') {
+      wordStatusStore.importMap(parsed.wordStatuses);
+    }
+
+    if (parsed.toneStats && typeof parsed.toneStats === 'object') {
+      toneStatsStore.importMap(parsed.toneStats);
+    }
+
+    if (parsed.wordNotes && typeof parsed.wordNotes === 'object') {
+      wordNotesStore.importMap(parsed.wordNotes);
+    }
+
+    if (Array.isArray(parsed.bookmarks)) {
+      bookmarkStore.importItems(parsed.bookmarks);
     }
 
     this.save();

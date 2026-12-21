@@ -10,6 +10,8 @@ import { getRendererScriptMode, renderSubtitleRow } from '../subtitleRenderer.ts
 import { getHeatLabel } from '../frequencyHeatmap.ts';
 import { getSentenceTranslation, TranslationMode } from './translationService.ts';
 import { detectToneSandhi, formatScriptText } from '../engine/linguisticAnalyzer.ts';
+import { formatDictEntry } from '../engine/dictionaryFormatter.ts';
+import { WORD_STATUS_LIST, WordStatus, wordStatusStore } from '../engine/wordStatusStore.ts';
 
 function escapeHtml(input: string): string {
   return input
@@ -21,21 +23,29 @@ function escapeHtml(input: string): string {
 }
 
 export type SubtitleMaskMode = 'all' | 'no-pinyin' | 'blur' | 'hidden';
+export type OverlayTranslationMode = 'show' | 'peek' | 'hide';
+
+const OVERLAY_TRANS_KEY = 'linguaplay_overlay_trans_v1';
 
 export interface LearningCoreActions {
   onReplayActive: () => void;
   onSpeakText: (text: string) => void;
   onToggleSaveToken: (token: string) => void;
   onOpenWordStudy: (token: string) => void;
+  onSetWordStatus?: (token: string, status: WordStatus) => void;
 }
 
 export class LearningCoreController {
   private subDisplay: HTMLElement | null;
   private quickWordPanel: HTMLElement | null;
+  private mobileWordSheet: HTMLElement | null;
+  private sentencePanel: HTMLElement | null;
   private sentenceTextEl: HTMLElement | null;
+  private sentenceModeTag: HTMLElement | null;
   private tooltip: HTMLElement | null;
   private translationMode: TranslationMode = 'natural';
   private maskMode: SubtitleMaskMode = 'all';
+  private overlayTranslationMode: OverlayTranslationMode = 'show';
   private activeSubtitle: Subtitle | null = null;
   private actions: LearningCoreActions;
 
@@ -46,11 +56,74 @@ export class LearningCoreController {
     this.actions = actions;
     this.subDisplay = document.getElementById('subtitle-display');
     this.quickWordPanel = document.getElementById('quick-word-panel');
+    this.mobileWordSheet = document.getElementById('mobile-word-sheet');
+    this.sentencePanel = document.getElementById('sentence-panel');
     this.sentenceTextEl = document.getElementById('sentence-panel-text');
+    this.sentenceModeTag = document.getElementById('sentence-mode-tag');
     this.tooltip = document.getElementById('quick-preview-tooltip');
 
+    this.loadOverlayTranslationPref();
     this.bindSentenceStripControls();
     this.bindTooltipDelegation();
+  }
+
+  private loadOverlayTranslationPref() {
+    try {
+      const saved = localStorage.getItem(OVERLAY_TRANS_KEY);
+      if (saved === 'show' || saved === 'peek' || saved === 'hide') {
+        this.overlayTranslationMode = saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    this.syncOverlayTranslationButtons();
+  }
+
+  private syncOverlayTranslationButtons() {
+    document.querySelectorAll<HTMLButtonElement>('[data-overlay-translation]').forEach((b) => {
+      const active = b.dataset.overlayTranslation === this.overlayTranslationMode;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  setOverlayTranslationMode(mode: OverlayTranslationMode) {
+    this.overlayTranslationMode = mode;
+    try {
+      localStorage.setItem(OVERLAY_TRANS_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+    this.syncOverlayTranslationButtons();
+    this.applyOverlayTranslationClass();
+  }
+
+  cycleOverlayTranslationMode(): OverlayTranslationMode {
+    const order: OverlayTranslationMode[] = ['show', 'peek', 'hide'];
+    const next = order[(order.indexOf(this.overlayTranslationMode) + 1) % order.length];
+    this.setOverlayTranslationMode(next);
+    return next;
+  }
+
+  getOverlayTranslationMode(): OverlayTranslationMode {
+    return this.overlayTranslationMode;
+  }
+
+  private applyOverlayTranslationClass() {
+    const el = this.subDisplay?.querySelector<HTMLElement>('#subtitle-translation');
+    if (!el) return;
+    el.classList.remove('is-peek', 'is-revealed', 'is-hidden');
+    if (this.overlayTranslationMode === 'hide') {
+      el.classList.add('is-hidden');
+    } else if (this.overlayTranslationMode === 'peek') {
+      el.classList.add('is-peek');
+    }
+  }
+
+  dismissMobileWordSheet() {
+    if (!this.mobileWordSheet) return;
+    this.mobileWordSheet.classList.remove('is-open');
+    this.mobileWordSheet.setAttribute('aria-hidden', 'true');
   }
 
   setMaskMode(mode: SubtitleMaskMode) {
@@ -66,22 +139,63 @@ export class LearningCoreController {
     return this.maskMode;
   }
 
+  private setTranslationMode(mode: TranslationMode) {
+    this.translationMode = mode;
+    document.querySelectorAll<HTMLButtonElement>('[data-translation-mode]').forEach((b) => {
+      const active = b.dataset.translationMode === mode;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    if (this.sentenceModeTag) {
+      this.sentenceModeTag.textContent = mode === 'literal' ? 'Literal' : 'Natural';
+    }
+    this.renderSentenceStrip(this.activeSubtitle);
+  }
+
+  private handleQuickWordClick(target: HTMLElement) {
+    if (target.closest('[data-quick-dismiss]')) {
+      this.dismissMobileWordSheet();
+      return;
+    }
+
+    const speakBtn = target.closest<HTMLElement>('[data-quick-speak]');
+    if (speakBtn?.dataset.quickSpeak) {
+      this.actions.onSpeakText(speakBtn.dataset.quickSpeak);
+      return;
+    }
+
+    const saveBtn = target.closest<HTMLElement>('[data-quick-save]');
+    if (saveBtn?.dataset.quickSave) {
+      this.actions.onToggleSaveToken(saveBtn.dataset.quickSave);
+      return;
+    }
+
+    const statusBtn = target.closest<HTMLElement>('[data-word-status-token]');
+    if (statusBtn?.dataset.wordStatusToken && statusBtn.dataset.wordStatusValue !== undefined) {
+      const nextStatus = Number(statusBtn.dataset.wordStatusValue) as WordStatus;
+      this.actions.onSetWordStatus?.(statusBtn.dataset.wordStatusToken, nextStatus);
+      return;
+    }
+
+    const studyBtn = target.closest<HTMLElement>('[data-quick-study]');
+    if (studyBtn?.dataset.quickStudy) {
+      this.dismissMobileWordSheet();
+      this.actions.onOpenWordStudy(studyBtn.dataset.quickStudy);
+    }
+  }
+
   private bindSentenceStripControls() {
-    const modeButtons = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[data-translation-mode]')
-    );
-    modeButtons.forEach((btn) => {
+    document.querySelectorAll<HTMLButtonElement>('[data-translation-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.translationMode as TranslationMode;
         if (mode !== 'natural' && mode !== 'literal') return;
-        this.translationMode = mode;
-        modeButtons.forEach((b) => {
-          const active = b.dataset.translationMode === mode;
-          b.classList.toggle('is-active', active);
-          b.setAttribute('aria-pressed', String(active));
-        });
-        this.renderSentenceStrip(this.activeSubtitle);
+        this.setTranslationMode(mode);
       });
+    });
+
+    document.getElementById('btn-sentence-mode-tap')?.addEventListener('click', () => {
+      if (!this.activeSubtitle) return;
+      this.setTranslationMode(this.translationMode === 'natural' ? 'literal' : 'natural');
     });
 
     document.getElementById('btn-sentence-tts')?.addEventListener('click', () => {
@@ -90,35 +204,26 @@ export class LearningCoreController {
       }
     });
 
-    document.getElementById('btn-sentence-replay')?.addEventListener('click', () => {
-      this.actions.onReplayActive();
+    this.quickWordPanel?.addEventListener('click', (e) => {
+      this.handleQuickWordClick(e.target as HTMLElement);
     });
 
-    this.quickWordPanel?.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement;
-      const speakBtn = target.closest<HTMLElement>('[data-quick-speak]');
-      if (speakBtn?.dataset.quickSpeak) {
-        this.actions.onSpeakText(speakBtn.dataset.quickSpeak);
-        return;
-      }
-
-      const saveBtn = target.closest<HTMLElement>('[data-quick-save]');
-      if (saveBtn?.dataset.quickSave) {
-        this.actions.onToggleSaveToken(saveBtn.dataset.quickSave);
-        return;
-      }
-
-      const studyBtn = target.closest<HTMLElement>('[data-quick-study]');
-      if (studyBtn?.dataset.quickStudy) {
-        this.actions.onOpenWordStudy(studyBtn.dataset.quickStudy);
-      }
+    this.mobileWordSheet?.addEventListener('click', (e) => {
+      this.handleQuickWordClick(e.target as HTMLElement);
     });
 
     this.subDisplay?.addEventListener('click', (e) => {
-      const replayBtn = (e.target as HTMLElement).closest('[data-overlay-replay]');
+      const target = e.target as HTMLElement;
+      const replayBtn = target.closest('[data-overlay-replay]');
       if (replayBtn) {
         e.stopPropagation();
         this.actions.onReplayActive();
+        return;
+      }
+      const transEl = target.closest<HTMLElement>('#subtitle-translation');
+      if (transEl && this.overlayTranslationMode === 'peek') {
+        e.stopPropagation();
+        transEl.classList.toggle('is-revealed');
       }
     });
   }
@@ -133,10 +238,14 @@ export class LearningCoreController {
 
       const lookup = dictionaryEngine.getEntry(token);
       if (lookup.entry) {
-        const primaryMeaning = lookup.entry.meaning.split(/[;|]/)[0].trim();
+        const formatted = formatDictEntry(lookup.entry, token);
+        const sandhi = detectToneSandhi(token, formatted.displayPinyin);
         this.tooltip.innerHTML = `
-          <div class="text-sm font-semibold text-[var(--text-primary)]">${escapeHtml(lookup.entry.pinyin)}</div>
-          <div class="text-xs text-[var(--text-secondary)] mt-0.5">${escapeHtml(primaryMeaning)}</div>
+          <div class="flex items-baseline gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
+            <span>${escapeHtml(formatted.displayPinyin)}</span>
+            ${sandhi ? `<span class="text-[11px] font-normal text-[var(--accent-primary)]">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
+          </div>
+          <div class="text-xs text-[var(--text-secondary)] mt-0.5">${escapeHtml(formatted.primarySummary)}</div>
         `;
       } else if (lookup.truthStatus === 'MISSING') {
         this.tooltip.innerHTML = `
@@ -154,46 +263,78 @@ export class LearningCoreController {
     };
 
     const hideTooltip = () => {
-      if (this.tooltipTimeout) clearTimeout(this.tooltipTimeout);
-      this.tooltip?.classList.add('hidden');
+      if (this.tooltipTimeout) {
+        clearTimeout(this.tooltipTimeout);
+        this.tooltipTimeout = null;
+      }
+      if (this.tooltip && !this.tooltip.classList.contains('hidden')) {
+        this.tooltip.classList.add('hidden');
+      }
     };
 
-    document.body.addEventListener('mouseover', (e) => {
-      const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('.token');
-      if (tokenEl) {
-        if (this.tooltipTimeout) clearTimeout(this.tooltipTimeout);
-        showTooltip(tokenEl);
-      }
-    });
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
 
-    document.body.addEventListener('mouseout', (e) => {
-      const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('.token');
-      if (tokenEl) {
-        this.tooltipTimeout = setTimeout(hideTooltip, 110);
-      }
-    });
+    if (!isCoarsePointer) {
+      document.body.addEventListener('mouseover', (e) => {
+        const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('.token');
+        if (tokenEl) {
+          if (this.tooltipTimeout) clearTimeout(this.tooltipTimeout);
+          showTooltip(tokenEl);
+        }
+      });
+
+      document.body.addEventListener('mouseout', (e) => {
+        const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('.token');
+        if (tokenEl) {
+          this.tooltipTimeout = setTimeout(hideTooltip, 110);
+        }
+      });
+    }
 
     document.body.addEventListener(
       'touchstart',
       (e) => {
-        const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('.token');
+        const target = e.target as HTMLElement | null;
+        if (!target || !target.classList) return;
+        const tokenEl = target.closest<HTMLElement>('.token');
         if (tokenEl) {
           if (this.touchTimeout) clearTimeout(this.touchTimeout);
-          this.touchTimeout = setTimeout(() => showTooltip(tokenEl), 420);
+          this.touchTimeout = setTimeout(() => {
+            this.touchTimeout = null;
+            showTooltip(tokenEl);
+          }, 420);
         }
       },
       { passive: true }
     );
 
-    document.body.addEventListener('touchend', () => {
-      if (this.touchTimeout) clearTimeout(this.touchTimeout);
-      this.tooltipTimeout = setTimeout(hideTooltip, 1400);
-    });
+    document.body.addEventListener(
+      'touchend',
+      () => {
+        if (this.touchTimeout) {
+          clearTimeout(this.touchTimeout);
+          this.touchTimeout = null;
+        }
+        if (this.tooltip && !this.tooltip.classList.contains('hidden')) {
+          this.tooltipTimeout = setTimeout(hideTooltip, 1400);
+        }
+      },
+      { passive: true }
+    );
 
     document.body.addEventListener(
       'touchmove',
       () => {
-        if (this.touchTimeout) clearTimeout(this.touchTimeout);
+        if (!this.touchTimeout && (!this.tooltip || this.tooltip.classList.contains('hidden'))) {
+          return;
+        }
+        if (this.touchTimeout) {
+          clearTimeout(this.touchTimeout);
+          this.touchTimeout = null;
+        }
         hideTooltip();
       },
       { passive: true }
@@ -205,10 +346,12 @@ export class LearningCoreController {
     this.renderSentenceStrip(subtitle);
 
     if (!this.subDisplay) return;
+    const videoSurface = document.getElementById('video-surface');
 
     if (!subtitle) {
       this.subDisplay.innerHTML = '';
       this.subDisplay.classList.add('hidden');
+      videoSurface?.classList.remove('has-active-subtitle');
       return;
     }
 
@@ -224,17 +367,19 @@ export class LearningCoreController {
           aria-label="Replay current subtitle"
           title="Replay line (R)"
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
             <path d="M3 3v5h5" />
           </svg>
         </button>
         ${rowHtml}
       </div>
-      <div id="subtitle-translation">${escapeHtml(translation.natural)}</div>
+      <div id="subtitle-translation"><span class="subtitle-translation-text">${escapeHtml(translation.natural)}</span></div>
     `;
     this.subDisplay.classList.remove('hidden');
+    videoSurface?.classList.add('has-active-subtitle');
     this.setMaskMode(this.maskMode);
+    this.applyOverlayTranslationClass();
     this.syncOverlayHighlights(state);
   }
 
@@ -265,17 +410,19 @@ export class LearningCoreController {
     const scriptMode = getRendererScriptMode();
     const token = state.selectedToken;
     if (!token) {
+      this.dismissMobileWordSheet();
       const hintToken = state.lastAttentionTarget;
       if (hintToken) {
+        this.quickWordPanel.classList.remove('is-idle');
         const lookup = dictionaryEngine.getEntry(hintToken);
-        const primary = lookup.entry?.meaning.split(/[;|]/)[0].trim() || '';
+        const formatted = formatDictEntry(lookup.entry, hintToken);
         const displayHint = formatScriptText(hintToken, scriptMode);
         this.quickWordPanel.innerHTML = `
           <div class="quick-word-main">
             <span class="text-xs font-medium text-[var(--text-muted)]">Focus</span>
             <span class="quick-word-hanzi">${escapeHtml(displayHint)}</span>
-            ${lookup.entry?.pinyin ? `<span class="quick-word-pinyin">${escapeHtml(lookup.entry.pinyin)}</span>` : ''}
-            ${primary ? `<span class="quick-word-meaning">${escapeHtml(primary)}</span>` : ''}
+            ${formatted.displayPinyin ? `<span class="quick-word-pinyin">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
+            ${lookup.entry ? `<span class="quick-word-meaning">${escapeHtml(formatted.primarySummary)}</span>` : ''}
           </div>
           <div class="quick-word-actions">
             <button type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2.5 min-h-[34px]" data-quick-study="${escapeHtml(hintToken)}">
@@ -284,6 +431,7 @@ export class LearningCoreController {
           </div>
         `;
       } else {
+        this.quickWordPanel.classList.add('is-idle');
         this.quickWordPanel.innerHTML = `
           <div class="quick-word-main">
             <span class="text-sm text-[var(--text-muted)]">Tap any highlighted word in the subtitles or transcript for pinyin and meaning.</span>
@@ -293,29 +441,53 @@ export class LearningCoreController {
       return;
     }
 
+    this.quickWordPanel.classList.remove('is-idle');
+
     const lookup = dictionaryEngine.getEntry(token);
     const entry = lookup.entry;
+    const formatted = formatDictEntry(entry, token);
     const isSaved = state.savedWords.has(token);
     const displayToken = formatScriptText(token, scriptMode);
-    const sandhi = entry ? detectToneSandhi(token, entry.pinyin) : null;
-    const primaryMeaning = entry?.meaning
-      ? entry.meaning.split(/[;|]/)[0].trim()
-      : 'No direct dictionary entry';
+    const sandhi = entry ? detectToneSandhi(token, formatted.displayPinyin) : null;
+    const primaryMeaning = formatted.primarySummary;
 
     const metaParts: string[] = [];
-    const heat = getHeatLabel(token, state.savedWords);
-    if (heat && heat !== 'None') metaParts.push(heat);
     if (entry?.hsk) metaParts.push(`HSK ${entry.hsk}`);
-    if (sandhi) metaParts.push(`Spoken: ${sandhi.spokenPinyin}`);
+    if (formatted.posLabel) metaParts.push(formatted.posLabel);
+    else {
+      const heat = getHeatLabel(token, state.savedWords);
+      if (heat && heat !== 'None' && heat !== 'Rare') metaParts.push(heat);
+    }
+
+    const currentStatus = wordStatusStore.getStatus(token);
+    const statusBarHtml = (compact: boolean) => `
+      <div class="word-status-bar ${compact ? 'is-compact' : ''}" role="group" aria-label="Word familiarity level">
+        ${WORD_STATUS_LIST.map((item) => {
+          const active = item.status === currentStatus;
+          return `
+            <button
+              type="button"
+              class="word-status-btn status-opt-${item.key} ${active ? 'is-active' : ''}"
+              data-word-status-token="${escapeHtml(token)}"
+              data-word-status-value="${item.status}"
+              aria-pressed="${active}"
+              title="Mark as ${item.label}"
+            >${compact ? item.shortLabel : item.label}</button>
+          `;
+        }).join('')}
+      </div>
+    `;
 
     this.quickWordPanel.innerHTML = `
       <div class="quick-word-main cursor-pointer" data-quick-study="${escapeHtml(token)}">
         <span class="quick-word-hanzi">${escapeHtml(displayToken)}</span>
-        ${entry?.pinyin ? `<span class="quick-word-pinyin">${escapeHtml(entry.pinyin)}</span>` : ''}
-        <span class="quick-word-meaning" title="${escapeHtml(entry?.meaning || '')}">${escapeHtml(primaryMeaning)}</span>
+        ${formatted.displayPinyin ? `<span class="quick-word-pinyin">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
+        ${sandhi ? `<span class="sandhi-inline" title="${escapeHtml(sandhi.rule)}">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
+        <span class="quick-word-meaning" title="${escapeHtml(primaryMeaning)}">${escapeHtml(primaryMeaning)}</span>
         ${metaParts.length > 0 ? `<span class="quick-word-meta">${escapeHtml(metaParts.join(' · '))}</span>` : ''}
       </div>
       <div class="quick-word-actions">
+        ${statusBarHtml(true)}
         <button type="button" class="studio-icon-btn w-[36px] h-[36px]" data-quick-speak="${escapeHtml(token)}" aria-label="Pronounce ${escapeHtml(displayToken)}" title="Pronounce">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -330,6 +502,56 @@ export class LearningCoreController {
         </button>
       </div>
     `;
+
+    // Phase 20 & 24: Mobile Floating Thumb-Zone Word Popover with Clean Gloss & Inline Sandhi
+    if (this.mobileWordSheet) {
+      const mobileMeta = [
+        entry?.hsk ? `HSK ${entry.hsk}` : '',
+        formatted.posLabel,
+        formatted.frequencyTier
+      ]
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(' · ');
+
+      this.mobileWordSheet.innerHTML = `
+        <div class="mobile-word-sheet-top">
+          <div class="min-w-0 flex-1 cursor-pointer" data-quick-study="${escapeHtml(token)}">
+            <div class="flex items-baseline gap-2 flex-wrap">
+              <span class="font-[var(--font-cjk)] text-xl font-bold text-[var(--accent-primary)] leading-tight">${escapeHtml(displayToken)}</span>
+              ${formatted.displayPinyin ? `<span class="text-sm font-medium text-[var(--text-secondary)]">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
+              ${sandhi ? `<span class="sandhi-inline" title="${escapeHtml(sandhi.rule)}">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
+              ${mobileMeta ? `<span class="text-[11px] font-mono text-[var(--text-muted)]">${escapeHtml(mobileMeta)}</span>` : ''}
+            </div>
+            <div class="text-sm text-[var(--text-primary)] mt-0.5 line-clamp-2 leading-snug">${escapeHtml(primaryMeaning)}</div>
+            ${formatted.classifiers.length > 0 ? `<div class="text-[11px] text-[var(--text-muted)] mt-0.5">Measure: ${escapeHtml(formatted.classifiers.slice(0, 2).join(', '))}</div>` : ''}
+          </div>
+          <button type="button" class="studio-icon-btn w-[36px] h-[36px] shrink-0" data-quick-dismiss="true" aria-label="Close word card">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        ${statusBarHtml(false)}
+        <div class="mobile-word-sheet-actions">
+          <button type="button" class="studio-btn min-h-[42px] text-xs" data-quick-speak="${escapeHtml(token)}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            </svg>
+            <span>Hear</span>
+          </button>
+          <button type="button" class="save-btn min-h-[42px] ${isSaved ? 'saved' : ''}" data-quick-save="${escapeHtml(token)}" aria-pressed="${isSaved}">
+            <span>${isSaved ? 'Saved' : 'Save Card'}</span>
+          </button>
+          <button type="button" class="studio-btn studio-btn-primary min-h-[42px] text-xs" data-quick-study="${escapeHtml(token)}">
+            <span>Deep Study ›</span>
+          </button>
+        </div>
+      `;
+      this.mobileWordSheet.classList.add('is-open');
+      this.mobileWordSheet.setAttribute('aria-hidden', 'false');
+    }
   }
 
   private renderSentenceStrip(subtitle: Subtitle | null) {
@@ -344,12 +566,14 @@ export class LearningCoreController {
     if (!this.sentenceTextEl) return;
 
     if (!subtitle) {
+      this.sentencePanel?.classList.add('is-idle');
       this.sentenceTextEl.textContent = 'Play the video or tap any transcript line to inspect its translation.';
       this.sentenceTextEl.classList.remove('is-literal');
       this.sentenceTextEl.classList.add('text-[var(--text-muted)]');
       return;
     }
 
+    this.sentencePanel?.classList.remove('is-idle');
     const result = getSentenceTranslation(subtitle);
     this.sentenceTextEl.classList.remove('text-[var(--text-muted)]');
 
@@ -364,6 +588,8 @@ export class LearningCoreController {
 
   clear() {
     this.activeSubtitle = null;
+    this.dismissMobileWordSheet();
+    document.getElementById('video-surface')?.classList.remove('has-active-subtitle');
     if (this.subDisplay) {
       this.subDisplay.innerHTML = '';
       this.subDisplay.classList.add('hidden');

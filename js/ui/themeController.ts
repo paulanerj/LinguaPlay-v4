@@ -24,6 +24,15 @@ export class ThemeController {
     this.btnToggle?.addEventListener('click', () => {
       this.setTheme(this.theme === 'dark' ? 'light' : 'dark');
     });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const choice = btn.dataset.themeChoice;
+        if (choice === 'dark' || choice === 'light') {
+          this.setTheme(choice);
+        }
+      });
+    });
   }
 
   private loadSavedTheme(): StudioTheme {
@@ -57,8 +66,18 @@ export class ThemeController {
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.setAttribute('data-theme', next);
 
+    const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.content = isDark ? '#0b0f17' : '#f8fafc';
+    }
+
+    document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]').forEach((btn) => {
+      const active = btn.dataset.themeChoice === next;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
     if (this.iconSun && this.iconMoon) {
-      // Show sun icon in dark mode (click to switch to light), moon icon in light mode
       this.iconSun.classList.toggle('hidden', !isDark);
       this.iconMoon.classList.toggle('hidden', isDark);
     }

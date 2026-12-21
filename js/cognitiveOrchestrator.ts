@@ -21,27 +21,35 @@ export class CognitiveOrchestrator {
     reinforcementCandidates: ReinforcementCandidate[],
     subtitlePriority: SubtitleCognitivePriority | null,
     reviewCandidates: ReviewCandidate[],
-    now: number
+    now: number,
+    precomputedReviewQueue?: ReviewQueueEntry[],
+    candidateMap?: Map<string, ReinforcementCandidate>
   ): OrchestrationDecision {
     const rationale: string[] = [];
-    
-    // 1. Compute Review Pressure Score
+
+    // 1. Compute Review Pressure Score with O(1) Map lookups
     let totalRescueTokensInQueue = 0;
     let totalReactivateTokensInQueue = 0;
     let totalLostTokensVisible = 0;
     let highPriorityReviewRows = 0;
 
-    for (const token of activeSubtitleTokens) {
-      const profile = allProfiles.find(p => p.token === token);
+    const profileMap = new Map<string, TokenLearningProfile>(allProfiles.map((p) => [p.token, p]));
+    const rcMap =
+      candidateMap ??
+      new Map<string, ReinforcementCandidate>(reinforcementCandidates.map((c) => [c.token, c]));
+
+    for (let i = 0; i < activeSubtitleTokens.length; i++) {
+      const profile = profileMap.get(activeSubtitleTokens[i]);
       if (profile && profile.inferredState === 'LOST') {
         totalLostTokensVisible++;
       }
     }
 
-    for (const rc of reviewCandidates) {
+    for (let i = 0; i < reviewCandidates.length; i++) {
+      const rc = reviewCandidates[i];
       if (rc.priorityScore >= 5) highPriorityReviewRows++;
-      for (const token of rc.topTokens) {
-        const candidate = reinforcementCandidates.find(c => c.token === token);
+      for (let j = 0; j < rc.topTokens.length; j++) {
+        const candidate = rcMap.get(rc.topTokens[j]);
         if (candidate) {
           if (candidate.reinforcementClass === 'RESCUE') totalRescueTokensInQueue++;
           if (candidate.reinforcementClass === 'REACTIVATE') totalReactivateTokensInQueue++;
@@ -49,7 +57,7 @@ export class CognitiveOrchestrator {
       }
     }
 
-    const reviewPressureScore = 
+    const reviewPressureScore =
       (totalRescueTokensInQueue * 3) +
       (totalReactivateTokensInQueue * 2) +
       (totalLostTokensVisible * 2) +
@@ -57,9 +65,17 @@ export class CognitiveOrchestrator {
 
     rationale.push(`Review Pressure Score: ${reviewPressureScore.toFixed(2)}`);
 
-    // 2. Build Deterministic Review Queue
+    // 2. Build Deterministic Review Queue (or reuse precomputed queue)
     const schedulerState = sessionScheduler.getState();
-    const reviewQueue = buildReviewQueue(reviewCandidates, reinforcementCandidates, schedulerState.recentlySurfacedSubtitleId, now);
+    const reviewQueue =
+      precomputedReviewQueue ??
+      buildReviewQueue(
+        reviewCandidates,
+        reinforcementCandidates,
+        schedulerState.recentlySurfacedSubtitleId,
+        now,
+        rcMap
+      );
     
     // 3. Determine Proposed Mode
     let proposedMode: CognitiveMode = 'PASSIVE_WATCH';

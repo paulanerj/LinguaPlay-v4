@@ -4,6 +4,13 @@
  *                  graded HSK 1–4 scenes immediately or benchmark 3,000-line virtualization.
  */
 
+import princessIronFanCover from '../../src/assets/images/lesson_princess_iron_fan_1797709931477.jpg';
+import housewarmingCover from '../../src/assets/images/lesson_housewarming_1797709931778.jpg';
+import sichuanDinnerCover from '../../src/assets/images/lesson_sichuan_dinner_1797709933845.jpg';
+import morningCommuteCover from '../../src/assets/images/lesson_morning_commute_1797709933562.jpg';
+import weekendTripCover from '../../src/assets/images/lesson_weekend_trip_1797709933247.jpg';
+import startupStandupCover from '../../src/assets/images/lesson_startup_standup_1797709936246.jpg';
+
 export interface CuratedLesson {
   id: string;
   title: string;
@@ -15,6 +22,9 @@ export interface CuratedLesson {
   inlineSrt?: string;
   isBenchmark?: boolean;
   lineCount: number;
+  durationLabel?: string;
+  coverImage?: string;
+  featured?: boolean;
   translations?: Record<string, string>;
 }
 
@@ -205,71 +215,85 @@ export const LESSON_CATALOG: CuratedLesson[] = [
   {
     id: 'princess_iron_fan',
     title: 'Princess Iron Fan (铁扇公主 · 1941)',
-    subtitle: 'Full public-domain Mandarin animated feature (Journey to the West) with synced bilingual SRT',
+    subtitle: 'Full public-domain Mandarin animated feature (Journey to the West) with synced bilingual subtitles',
     level: 'HSK 3–5',
     category: 'Classic Film',
     videoUrl: 'https://archive.org/download/princess_iron_fan/princess_iron_fan_512kb.mp4',
     srtUrl: '/data/princess_iron_fan_bilingual.srt',
-    lineCount: 341
+    lineCount: 341,
+    durationLabel: '73 min',
+    coverImage: princessIronFanCover,
+    featured: true
   },
   {
     id: 'housewarming',
     title: 'Housewarming Visit',
-    subtitle: 'Catching up with an old friend at a new apartment',
+    subtitle: 'Catching up with an old friend over tea at a sunlit new apartment',
     level: 'HSK 1–2',
     category: 'Everyday Life',
     videoUrl: DEFAULT_VIDEO,
     srtUrl: '/data/demo_subtitles.srt',
-    lineCount: 20
+    lineCount: 20,
+    durationLabel: '2 min',
+    coverImage: housewarmingCover
   },
   {
     id: 'sichuan_dinner',
     title: 'Sichuan Dinner Plans',
-    subtitle: 'Ordering food, spice tolerance, and restaurant chatter',
+    subtitle: 'Ordering hotpot, spice tolerance, and lively evening restaurant chatter',
     level: 'HSK 2',
     category: 'Dining',
     videoUrl: DEFAULT_VIDEO,
     srtUrl: '/data/demo_large.srt',
-    lineCount: 50
+    lineCount: 50,
+    durationLabel: '3 min',
+    coverImage: sichuanDinnerCover
   },
   {
     id: 'morning_commute',
     title: 'Morning Coffee & Commute',
-    subtitle: 'Subway rush, cafe ordering, and planning lunch',
+    subtitle: 'Subway rush, neighborhood cafe ordering, and planning lunch',
     level: 'HSK 2–3',
     category: 'Urban Life',
     videoUrl: DEFAULT_VIDEO,
     inlineSrt: MORNING_COMMUTE_SRT,
-    lineCount: 12
+    lineCount: 12,
+    durationLabel: '1 min',
+    coverImage: morningCommuteCover
   },
   {
     id: 'weekend_trip',
     title: 'Weekend Mountain Escape',
-    subtitle: 'Booking a guesthouse, packing, and travel logistics',
+    subtitle: 'Booking a Moganshan guesthouse, packing, and autumn travel plans',
     level: 'HSK 3',
     category: 'Travel',
     videoUrl: DEFAULT_VIDEO,
     inlineSrt: WEEKEND_TRIP_SRT,
-    lineCount: 10
+    lineCount: 10,
+    durationLabel: '1 min',
+    coverImage: weekendTripCover
   },
   {
     id: 'startup_standup',
     title: 'Product Team Standup',
-    subtitle: 'Shipping releases, mobile speed, and team alignment',
+    subtitle: 'Shipping releases, mobile performance, and morning team alignment',
     level: 'HSK 3–4',
     category: 'Workplace',
     videoUrl: DEFAULT_VIDEO,
     inlineSrt: STARTUP_STANDUP_SRT,
-    lineCount: 8
+    lineCount: 8,
+    durationLabel: '1 min',
+    coverImage: startupStandupCover
   },
   {
     id: 'film_benchmark',
     title: 'Feature Film Stress Test',
     subtitle: '3,000-line off-thread segmentation & 60fps virtual scroll benchmark',
     level: 'HSK 2–4',
-    category: 'Performance',
+    category: 'Benchmark',
     videoUrl: DEFAULT_VIDEO,
     isBenchmark: true,
-    lineCount: 3000
+    lineCount: 3000,
+    durationLabel: '150 min'
   }
 ];

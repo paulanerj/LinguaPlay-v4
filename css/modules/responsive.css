@@ -1,0 +1,530 @@
+/* ==========================================================================
+   Wide Desktop Refinement (>= 1280px)
+   ========================================================================== */
+
+@media (min-width: 1280px) {
+  #study-workspace {
+    width: 440px;
+  }
+}
+
+/* ==========================================================================
+   Landscape Tablet & Compact Desktop (900px – 1099px)
+   ========================================================================== */
+
+@media (max-width: 1099px) and (min-width: 900px) {
+  #controls-bar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  #study-workspace {
+    width: 360px;
+  }
+
+  .studio-btn {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+  }
+}
+
+/* ==========================================================================
+   Portrait Tablet (768px – 899px)
+   Balanced Vertical Two-Zone Studio
+   ========================================================================== */
+
+@media (max-width: 899px) and (min-width: 768px) {
+  #controls-bar {
+    height: 52px;
+    padding: 0 16px;
+  }
+
+  .desktop-only {
+    display: none;
+  }
+
+  .tablet-compact-only {
+    display: inline-flex;
+  }
+
+  #studio-main {
+    flex-direction: column;
+  }
+
+  #learning-core {
+    flex: 0 0 auto;
+  }
+
+  #video-surface {
+    flex: 0 0 auto;
+    height: min(38dvh, 360px);
+    min-height: 220px;
+  }
+
+  #quick-word-panel {
+    padding: 0 16px;
+    height: 54px;
+    min-height: 54px;
+    max-height: 54px;
+  }
+
+  #sentence-panel {
+    padding: 0 16px;
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+  }
+
+  #study-workspace {
+    width: 100%;
+    flex: 1;
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .workspace-tab-btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+
+  body.mode-cinema #learning-core {
+    flex: 1;
+  }
+
+  body.mode-cinema #video-surface {
+    flex: 1;
+    height: auto;
+  }
+}
+
+/* ==========================================================================
+   Phone (< 768px) — Native Touch-First Thumb-Zone Ergonomics
+   Header (48px) + Bottom Tab Bar (56px) <= 13% viewport height on 812px phone
+   ========================================================================== */
+
+@media (max-width: 767px) {
+  #controls-bar {
+    height: 48px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .desktop-only,
+  .desktop-tablet-only {
+    display: none !important;
+  }
+
+  .tablet-compact-only {
+    display: inline-flex;
+  }
+
+  .studio-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  #studio-main {
+    flex-direction: column;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.mode-cinema #studio-main {
+    padding-bottom: 0;
+  }
+
+  #learning-core {
+    flex: 0 0 auto;
+  }
+
+  body.mode-cinema #learning-core {
+    flex: 1;
+  }
+
+  #video-surface {
+    flex: 0 0 auto;
+    width: 100%;
+    height: min(56.25vw, 33dvh);
+    min-height: 180px;
+    max-height: 33dvh;
+    contain: layout size;
+  }
+
+  body.mode-cinema #video-surface {
+    flex: 1;
+    height: auto;
+    max-height: none;
+    contain: none;
+  }
+
+  #subtitle-display {
+    left: 6px;
+    right: 6px;
+    bottom: 8px;
+  }
+
+  .overlay-shell {
+    max-width: 98%;
+    gap: 5px;
+  }
+
+  .subtitle-row.overlay-active {
+    padding: 0;
+    border-radius: 0;
+  }
+
+  .subtitle-row.overlay-active .chinese-line {
+    font-size: 15.5px;
+    gap: 2px 2px;
+    line-height: 1.18;
+  }
+
+  .subtitle-row.overlay-active .token-container {
+    padding: 1px 3px 1px;
+    border-radius: 4px;
+  }
+
+  .subtitle-row.overlay-active .sub-punct {
+    padding: 1px 2px;
+    border-radius: 3px;
+  }
+
+  .subtitle-row.overlay-active .sub-token,
+  .subtitle-row.overlay-active .token {
+    padding: 0 1px;
+  }
+
+  .subtitle-row.overlay-active .pinyin {
+    font-size: 9px;
+    margin-bottom: 0;
+  }
+
+  .overlay-replay-btn {
+    width: 26px;
+    height: 26px;
+  }
+
+  #subtitle-translation {
+    display: none;
+  }
+
+  /* Compact Phone Meaning Strip */
+  #quick-word-panel {
+    padding: 8px 12px;
+    min-height: 46px;
+    gap: 8px;
+  }
+
+  .quick-word-hanzi {
+    font-size: 1.125rem;
+  }
+
+  .quick-word-pinyin,
+  .quick-word-meaning {
+    font-size: 0.8125rem;
+  }
+
+  .quick-word-meta {
+    display: none;
+  }
+
+  #sentence-panel {
+    padding: 7px 12px;
+    min-height: 40px;
+    gap: 8px;
+  }
+
+  .sentence-panel-label {
+    display: none;
+  }
+
+  .sentence-panel-text {
+    font-size: 0.8125rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Workspace takes remaining stretch zone cleanly */
+  #study-workspace {
+    width: 100%;
+    flex: 1;
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  /* Hide top tab bar on phone; bottom thumb bar replaces it */
+  #tab-bar {
+    display: none;
+  }
+
+  .tab-pane {
+    padding: 12px;
+  }
+
+  .tab-pane-flush {
+    padding: 0;
+  }
+
+  .transcript-row {
+    padding: 12px 10px;
+    min-height: 56px;
+  }
+
+  .transcript-row .chinese-line {
+    font-size: 1.0625rem;
+  }
+
+  .sub-token,
+  .token {
+    padding: 3px 5px;
+  }
+
+  .replay-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  /* Fixed Bottom Thumb Tab Bar */
+  #mobile-tab-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background-color: var(--surface-panel);
+    border-top: 1px solid var(--border-subtle);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    align-items: center;
+  }
+
+  .mobile-tab-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 48px;
+    padding: 4px 2px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color var(--duration-fast) var(--ease-settle);
+  }
+
+  .mobile-tab-btn[aria-selected="true"] {
+    color: var(--accent-primary);
+    font-weight: 600;
+  }
+}
+
+
+/* Phone Ergonomic Refinements (< 768px) */
+@media (max-width: 767px) {
+  /* Hide inline quick-word-panel & redundant active sentence strip on phones —
+     transcript rows show inline English and tapping any word opens the floating popover */
+  #quick-word-panel,
+  #sentence-panel {
+    display: none !important;
+  }
+
+  /* Hide native scrollbar on transcript panel where tactile scrub rail sits, and refine pane scrollbars */
+  #transcript-panel {
+    scrollbar-width: none;
+    padding: 6px 26px 136px 8px;
+  }
+
+  #transcript-panel::-webkit-scrollbar {
+    display: none;
+  }
+
+  .studio-scroll {
+    scrollbar-width: none;
+  }
+
+  .studio-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Hide desktop keyboard shortcut suffixes on phones */
+  .desktop-shortcut-hint {
+    display: none;
+  }
+
+  /* Compact Settings offset controls so label stays single-line */
+  #btn-offset-minus,
+  #btn-offset-plus {
+    padding-left: 9px;
+    padding-right: 9px;
+    min-height: 36px;
+  }
+
+  #btn-offset-reset {
+    padding-left: 8px;
+    padding-right: 8px;
+    min-height: 36px;
+  }
+
+  /* Full-width evenly distributed 5-slot thumb transport bar */
+  #immersion-bar {
+    padding: 5px 8px;
+    overflow-x: visible;
+  }
+
+  .immersion-transport {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr 1fr auto auto;
+    gap: 5px;
+    width: 100%;
+  }
+
+  .immersion-btn {
+    min-height: 40px;
+    padding: 5px 7px;
+    font-size: 0.75rem;
+    border-radius: 8px;
+  }
+
+  /* Full-width, crisp high-density mobile transcript rows (fit 3–4 lines cleanly) */
+  .transcript-row {
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+  }
+
+  .transcript-meta-col {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding-top: 0;
+  }
+
+  .replay-btn {
+    width: 28px;
+    height: 28px;
+    background-color: var(--surface-elevated);
+    border-color: var(--border-subtle);
+  }
+
+  .transcript-row .chinese-line {
+    font-size: 1.08rem;
+    line-height: 1.4;
+    gap: 2px 3px;
+  }
+
+  .transcript-row .pinyin-line {
+    font-size: 0.75rem;
+    margin-top: 2px;
+  }
+
+  .transcript-english-line {
+    font-size: 0.76rem;
+    margin-top: 2px;
+  }
+
+  /* Floating Thumb-Zone Word Popover */
+  .mobile-word-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    z-index: 65;
+    padding: 13px 14px;
+    border-radius: 16px;
+    background-color: var(--surface-panel);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(18px) scale(0.98);
+    transition: opacity var(--duration-base) var(--ease-settle),
+                transform var(--duration-base) var(--ease-settle);
+  }
+
+  .mobile-word-sheet.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+  }
+
+  .mobile-word-sheet-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .mobile-word-sheet-actions {
+    display: grid;
+    grid-template-columns: 0.9fr 1fr 1.15fr;
+    gap: 8px;
+  }
+
+  .mobile-word-sheet-actions .save-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ==========================================================================
+   iOS Safari / Touch GPU Performance Pass
+   Compositing backdrop-filter over hardware-decoded <video> forces expensive
+   per-frame WebKit texture readbacks on iPhone. Use crisp opaque/translucent
+   scrims on coarse touch pointers and phones for smooth 60fps playback.
+   ========================================================================== */
+
+@media (pointer: coarse), (max-width: 767px) {
+  .overlay-replay-btn,
+  .subtitle-row.overlay-active,
+  #subtitle-translation,
+  .cinema-center-play,
+  #gesture-hud,
+  #mobile-sheet-backdrop,
+  #library-backdrop,
+  #ios-install-backdrop,
+  #onboarding-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .subtitle-row.overlay-active .token-container,
+  .subtitle-row.overlay-active .sub-punct,
+  .subtitle-translation-text,
+  .overlay-replay-btn {
+    background-color: rgba(6, 10, 20, 0.84);
+  }
+
+  #mobile-sheet-backdrop,
+  #library-backdrop,
+  #ios-install-backdrop,
+  #onboarding-backdrop {
+    background-color: var(--surface-backdrop-mobile, rgba(2, 6, 23, 0.8));
+  }
+}
+
+/* ==========================================================================
+   Reduced Motion Preference
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

@@ -13,11 +13,19 @@ export interface ReviewCandidate {
 export function generateReviewCandidates(
   subtitles: { id: string | number; tokens?: string[] }[],
   priorities: Map<string | number, SubtitleCognitivePriority>,
-  candidates: ReinforcementCandidate[]
+  candidates: ReinforcementCandidate[],
+  candidateMap?: Map<string, ReinforcementCandidate>
 ): ReviewCandidate[] {
   const reviewCandidates: ReviewCandidate[] = [];
+  const lookup =
+    candidateMap ??
+    new Map<string, ReinforcementCandidate>(candidates.map((c) => [c.token, c]));
+  const subtitleIndexMap = new Map<string | number, number>();
 
-  for (const subtitle of subtitles) {
+  for (let i = 0; i < subtitles.length; i++) {
+    const subtitle = subtitles[i];
+    subtitleIndexMap.set(subtitle.id, i);
+
     const priority = priorities.get(subtitle.id);
     if (!priority || priority.priorityScore === 0) continue;
 
@@ -26,8 +34,8 @@ export function generateReviewCandidates(
     let totalConfidence = 0;
     let validTokenCount = 0;
 
-    for (const token of tokens) {
-      const candidate = candidates.find(c => c.token === token);
+    for (let j = 0; j < tokens.length; j++) {
+      const candidate = lookup.get(tokens[j]);
       if (candidate) {
         if (candidate.profile.decayRisk > maxDecayRisk) {
           maxDecayRisk = candidate.profile.decayRisk;
@@ -53,22 +61,21 @@ export function generateReviewCandidates(
     });
   }
 
-  // Sort deterministic
+  // Sort deterministically using pre-indexed subtitle order (O(N log N))
   reviewCandidates.sort((a, b) => {
     if (a.priorityScore !== b.priorityScore) return b.priorityScore - a.priorityScore;
-    
+
     const aPriority = priorities.get(a.subtitleId);
     const bPriority = priorities.get(b.subtitleId);
     const aRescue = aPriority ? aPriority.rescueCount : 0;
     const bRescue = bPriority ? bPriority.rescueCount : 0;
-    
+
     if (aRescue !== bRescue) return bRescue - aRescue;
     if (a.maxDecayRisk !== b.maxDecayRisk) return b.maxDecayRisk - a.maxDecayRisk;
     if (a.avgConfidence !== b.avgConfidence) return a.avgConfidence - b.avgConfidence;
-    
-    // Earlier subtitle order
-    const aIdx = subtitles.findIndex(s => s.id === a.subtitleId);
-    const bIdx = subtitles.findIndex(s => s.id === b.subtitleId);
+
+    const aIdx = subtitleIndexMap.get(a.subtitleId) ?? -1;
+    const bIdx = subtitleIndexMap.get(b.subtitleId) ?? -1;
     return aIdx - bIdx;
   });
 

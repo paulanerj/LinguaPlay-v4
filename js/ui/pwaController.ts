@@ -51,6 +51,20 @@ export class PWAController {
 
   private registerServiceWorker() {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (import.meta.env.DEV) {
+      // Unregister any stale dev-sw from earlier preview sessions so dev ESM & worker loads never stall
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => {
+          regs.forEach((reg) => {
+            if (reg.active?.scriptURL.includes('dev-sw')) {
+              void reg.unregister();
+            }
+          });
+        })
+        .catch(() => {});
+      return;
+    }
     try {
       registerSW({
         immediate: true,

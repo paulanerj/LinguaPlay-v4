@@ -9,7 +9,7 @@ import { stateManager, Subtitle } from './state.ts';
 import { syncSubtitles } from './subtitleSync.ts';
 import { attentionEngine } from './attentionEngine.ts';
 import { parseSRT } from './subtitleParser.ts';
-import { logExposure } from './pedagogy.ts';
+import { logExposure, setExposureLoggingEnabled } from './pedagogy.ts';
 import { timeAuthority } from './timeAuthority.ts';
 import { cognitiveSelectors } from './cognitiveSelectors.ts';
 import { engineLoop } from './engineLoop.ts';
@@ -20,7 +20,8 @@ import {
   setRendererScriptMode,
   setSmartPinyinFade
 } from './subtitleRenderer.ts';
-import { ScriptMode } from './engine/linguisticAnalyzer.ts';
+import { detectToneSandhi, formatScriptText, ScriptMode } from './engine/linguisticAnalyzer.ts';
+import { formatDictEntry } from './engine/dictionaryFormatter.ts';
 import { captureVideoThumbnail, mediaCardStore } from './engine/mediaCardStore.ts';
 import { getSentenceTranslation } from './ui/translationService.ts';
 import {
@@ -32,7 +33,7 @@ import {
 import { ThemeController } from './ui/themeController.ts';
 import { TabWorkspaceController } from './ui/tabWorkspaceController.ts';
 import { MobileSheetController } from './ui/mobileSheetController.ts';
-import { LearningCoreController, SubtitleMaskMode } from './ui/learningCoreController.ts';
+import { LearningCoreController, OverlayTranslationMode, SubtitleMaskMode } from './ui/learningCoreController.ts';
 import { TranscriptController } from './ui/transcriptController.ts';
 import { WordStudyController } from './ui/wordStudyController.ts';
 import { SentenceLabController } from './ui/sentenceLabController.ts';
@@ -40,7 +41,12 @@ import { SavedAndDevController } from './ui/savedAndDevController.ts';
 import { LibraryModalController } from './ui/libraryModalController.ts';
 import { ProgressController } from './ui/progressController.ts';
 import { progressStore } from './engine/progressStore.ts';
+import { speechEngine } from './engine/speechEngine.ts';
 import { PWAController } from './ui/pwaController.ts';
+import { CinemaPlayerController } from './ui/cinemaPlayerController.ts';
+import { soundEffects } from './ui/soundEffects.ts';
+import { WORD_STATUS_LIST, WordStatus, wordStatusStore } from './engine/wordStatusStore.ts';
+import { OnboardingController } from './ui/onboardingController.ts';
 
 type ViewMode = 'CINEMA' | 'STUDY' | 'INTENSIVE';
 
@@ -62,11 +68,14 @@ export function initUI() {
   let currentVideoUrl: string | null = null;
   let currentSpeed = 1.0;
   let currentMode: ViewMode = 'INTENSIVE';
-  let currentLessonTitle = 'Housewarming Visit';
+  let currentLessonId = 'princess_iron_fan';
+  let currentLessonTitle = 'Princess Iron Fan (铁扇公主 · 1941)';
+  let userCollapsedVideo = false;
 
   // Phase 3 Immersion Player States
   let abLoopEnabled = false;
   let autoPauseEnabled = false;
+  let preFocusAutoPause: boolean | null = null;
   let maskModeIndex = 0;
   let subtitleOffset = 0;
   let lastAutoPausedSubId: number | null = null;
@@ -83,6 +92,8 @@ export function initUI() {
   let lastSubtitlesRef: Subtitle[] | null = null;
   let lastAttentionTarget: string | null = null;
   let lastReviewProgress: string | undefined = undefined;
+  let lastBadgeSubCount = -1;
+  let lastBadgeSavedCount = -1;
 
   // --- Hydrate persisted FSRS saved flashcards into stateManager ---
   const restoredSaved = mediaCardStore.getSavedTokens();
@@ -92,13 +103,8 @@ export function initUI() {
 
   // --- Speech & Video Helpers ---
 
-  function speakText(text: string, rate = 1.0) {
-    if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'zh-CN';
-    utterance.rate = rate;
-    window.speechSynthesis.speak(utterance);
+  function speakText(text: string, rate?: number) {
+    speechEngine.speak(text, rate);
   }
 
   function clearIntervalPlayback() {
@@ -141,8 +147,12 @@ export function initUI() {
   }
 
   function getActiveSubtitle(): Subtitle | null {
-    const state = stateManager.getState();
-    return state.subtitles.find((s) => s.id === state.activeSubtitleId) || null;
+    const state = stateManager.peekState();
+    if (state.activeSubtitleId === null) return null;
+    for (let i = 0; i < state.subtitles.length; i++) {
+      if (state.subtitles[i].id === state.activeSubtitleId) return state.subtitles[i];
+    }
+    return null;
   }
 
   function replayActiveSubtitle() {
@@ -176,17 +186,40 @@ export function initUI() {
     }
   }
 
+  function syncOptionsActiveDot() {
+    const dot = document.getElementById('options-active-dot');
+    const quickBtn = document.getElementById('btn-quick-options');
+    const hasCustomMode =
+      abLoopEnabled ||
+      autoPauseEnabled ||
+      MASK_ORDER[maskModeIndex] !== 'all' ||
+      getRendererScriptMode() !== 'simplified' ||
+      currentSpeed !== 1.0 ||
+      subtitleOffset !== 0;
+    dot?.classList.toggle('hidden', !hasCustomMode);
+    quickBtn?.classList.toggle('is-active', hasCustomMode);
+  }
+
+  function cycleSpeed() {
+    if (currentSpeed === 1.0) setSpeed(0.75);
+    else if (currentSpeed === 0.75) setSpeed(0.5);
+    else if (currentSpeed === 0.5) setSpeed(1.25);
+    else setSpeed(1.0);
+  }
+
   function setSpeed(speed: number) {
     currentSpeed = speed;
     if (video) video.playbackRate = speed;
     if (btnSlowMode) {
       btnSlowMode.textContent = `${Number(speed.toFixed(2))}x`;
     }
+    cinemaPlayer?.setSpeedLabel(speed);
     document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((btn) => {
       const isMatch = parseFloat(btn.dataset.speed || '1') === speed;
       btn.classList.toggle('is-active', isMatch);
       btn.setAttribute('aria-pressed', String(isMatch));
     });
+    syncOptionsActiveDot();
   }
 
   function setViewMode(mode: ViewMode) {
@@ -211,16 +244,22 @@ export function initUI() {
       readout.textContent = `${subtitleOffset >= 0 ? '+' : ''}${subtitleOffset.toFixed(2)}s`;
     }
     syncSubtitles(getAdjustedTime());
+    syncOptionsActiveDot();
     if (stateManager.getState().debugEnabled) {
       savedAndDevController.renderDev(stateManager.getState());
     }
   }
 
-  function toggleScriptMode() {
-    const next: ScriptMode = getRendererScriptMode() === 'simplified' ? 'traditional' : 'simplified';
+  function applyScriptMode(next: ScriptMode) {
     setRendererScriptMode(next);
     const label = document.getElementById('script-mode-label');
     if (label) label.textContent = next === 'simplified' ? '简' : '繁';
+
+    document.querySelectorAll<HTMLButtonElement>('[data-script-mode]').forEach((btn) => {
+      const active = btn.dataset.scriptMode === next;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
 
     const state = stateManager.getState();
     transcriptController.refreshView();
@@ -229,21 +268,41 @@ export function initUI() {
     wordStudyController.render(state);
     sentenceLabController.renderSubtitle(getActiveSubtitle() || state.subtitles[0] || null);
     savedAndDevController.renderSaved(state);
+    syncOptionsActiveDot();
   }
 
-  function cycleMaskMode() {
-    maskModeIndex = (maskModeIndex + 1) % MASK_ORDER.length;
-    const mode = MASK_ORDER[maskModeIndex];
+  function toggleScriptMode() {
+    const next: ScriptMode = getRendererScriptMode() === 'simplified' ? 'traditional' : 'simplified';
+    applyScriptMode(next);
+  }
+
+  function applyMaskMode(mode: SubtitleMaskMode) {
+    const idx = MASK_ORDER.indexOf(mode);
+    if (idx !== -1) maskModeIndex = idx;
     learningCore.setMaskMode(mode);
     const label = document.getElementById('mask-mode-label');
     if (label) label.textContent = MASK_LABELS[mode];
     const btn = document.getElementById('btn-mask-mode');
     btn?.classList.toggle('is-active', mode !== 'all');
+
+    document.querySelectorAll<HTMLButtonElement>('[data-mask-mode]').forEach((b) => {
+      const active = b.dataset.maskMode === mode;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    syncOptionsActiveDot();
+  }
+
+  function cycleMaskMode() {
+    maskModeIndex = (maskModeIndex + 1) % MASK_ORDER.length;
+    applyMaskMode(MASK_ORDER[maskModeIndex]);
   }
 
   function handleTokenSelection(token: string, seekStart?: number, openWordTab = false) {
     if (!token) return;
-    speakText(token);
+    if (speechEngine.getPreferences().autoSpeakOnTap) {
+      speakText(token);
+    }
 
     if (seekStart !== undefined && !Number.isNaN(seekStart)) {
       seekToTime(seekStart);
@@ -278,6 +337,7 @@ export function initUI() {
 
     if (beforeSaved) {
       mediaCardStore.removeCard(token);
+      soundEffects.play('unsave', true);
     } else {
       const state = stateManager.getState();
       const entry = dictionaryEngine.getEntry(token).entry;
@@ -299,10 +359,60 @@ export function initUI() {
         lessonTitle: currentLessonTitle,
         thumbnailDataUrl: captureVideoThumbnail(video)
       });
+      soundEffects.play('save', true);
     }
 
     const updatedState = stateManager.getState();
     savedAndDevController.renderSaved(updatedState);
+  }
+
+  function refreshAllWordKnowledgeViews() {
+    const state = stateManager.getState();
+    learningCore.renderOverlay(getActiveSubtitle(), state);
+    learningCore.renderQuickWordStrip(state);
+    transcriptController.syncWordStatuses();
+    wordStudyController.render(state);
+    progressController.render();
+  }
+
+  function handleSetWordStatus(token: string, status: WordStatus) {
+    if (!token) return;
+    const prevStatus = wordStatusStore.getStatus(token);
+    wordStatusStore.setStatus(token, status);
+    if (status === 3) {
+      if (prevStatus !== 3) {
+        progressStore.recordWordMastered();
+      }
+      soundEffects.play('success', true);
+    } else if (status === 1 || status === 2) {
+      soundEffects.play('toggleOn', true);
+    } else {
+      soundEffects.play('tap', true);
+    }
+    refreshAllWordKnowledgeViews();
+  }
+
+  function setAutoPauseState(enabled: boolean) {
+    autoPauseEnabled = enabled;
+    lastAutoPausedSubId = null;
+    const btnAutoPauseEl = document.getElementById('btn-auto-pause');
+    if (btnAutoPauseEl) {
+      btnAutoPauseEl.setAttribute('aria-pressed', String(autoPauseEnabled));
+      btnAutoPauseEl.setAttribute('aria-checked', String(autoPauseEnabled));
+      btnAutoPauseEl.classList.toggle('is-active', autoPauseEnabled);
+    }
+    syncOptionsActiveDot();
+  }
+
+  function setAbLoopState(enabled: boolean) {
+    abLoopEnabled = enabled;
+    const btnAbLoopEl = document.getElementById('btn-ab-loop');
+    if (btnAbLoopEl) {
+      btnAbLoopEl.setAttribute('aria-pressed', String(abLoopEnabled));
+      btnAbLoopEl.setAttribute('aria-checked', String(abLoopEnabled));
+      btnAbLoopEl.classList.toggle('is-active', abLoopEnabled);
+    }
+    syncOptionsActiveDot();
   }
 
   function runDriftDiagnosis(): string {
@@ -327,13 +437,20 @@ export function initUI() {
 
   new ThemeController();
   new PWAController();
+  soundEffects.attachGlobalDelegation();
   const sheetController = new MobileSheetController();
   const tabController = new TabWorkspaceController();
+
+  const cinemaPlayer = new CinemaPlayerController(video, {
+    onCycleSpeed: cycleSpeed,
+    onSeek: (sec) => seekToTime(sec)
+  });
 
   const learningCore = new LearningCoreController({
     onReplayActive: replayActiveSubtitle,
     onSpeakText: speakText,
     onToggleSaveToken: handleToggleSave,
+    onSetWordStatus: handleSetWordStatus,
     onOpenWordStudy: (token) => handleTokenSelection(token, undefined, true)
   });
 
@@ -347,10 +464,32 @@ export function initUI() {
       if (Math.abs(video.currentTime - targetTime) > 0.08) {
         video.currentTime = targetTime;
       }
-      stateManager.setState({ currentTime: sub.start });
+      stateManager.updateCurrentTime(sub.start);
       syncSubtitles(sub.start);
     },
     onReplayLine: (start, end) => playInterval(start, end),
+    onLoopLine: (sub) => {
+      setAbLoopState(true);
+      seekToTime(sub.start);
+      void video?.play().catch(() => {});
+      showGestureHud('Bookmarked · Looping');
+    },
+    onFocusModeChange: (enabled) => {
+      if (enabled) {
+        preFocusAutoPause = autoPauseEnabled;
+        setAutoPauseState(true);
+        showGestureHud('Focus Mode · Auto-Pause On');
+      } else {
+        if (preFocusAutoPause !== null) {
+          setAutoPauseState(preFocusAutoPause);
+          preFocusAutoPause = null;
+        }
+        showGestureHud('Focus Mode Off');
+      }
+    },
+    onWordStatusChanged: () => {
+      refreshAllWordKnowledgeViews();
+    },
     onToggleSaveToken: handleToggleSave,
     onSpeakToken: speakText
   });
@@ -360,6 +499,7 @@ export function initUI() {
     onReplayInterval: playInterval,
     onReplayActive: replayActiveSubtitle,
     onToggleSave: handleToggleSave,
+    onSetWordStatus: handleSetWordStatus,
     onSelectToken: (token) => handleTokenSelection(token, undefined, true),
     onJumpToSubtitle: (subtitleId) => {
       const sub = stateManager.getState().subtitles.find((s) => String(s.id) === String(subtitleId));
@@ -385,7 +525,12 @@ export function initUI() {
     onInspectToken: (token) => {
       engineLoop.processEvent({ type: 'TOKEN_CLICK', token });
       wordStudyController.renderPhraseExplorer(token);
-    }
+    },
+    onJumpToSubtitle: (sub) => {
+      seekToTime(sub.start);
+      sentenceLabController.renderSubtitle(sub);
+    },
+    getAllSubtitles: () => stateManager.getState().subtitles
   });
 
   const savedAndDevController = new SavedAndDevController({
@@ -403,8 +548,8 @@ export function initUI() {
     })
   });
 
-  const libraryController = new LibraryModalController((lesson) => {
-    void loadLesson(lesson);
+  const libraryController = new LibraryModalController((lesson, resumeAtSec) => {
+    void loadLesson(lesson, resumeAtSec);
   });
 
   const progressController = new ProgressController({
@@ -418,10 +563,45 @@ export function initUI() {
       stateManager.setState({ savedWords: restored });
       savedAndDevController.renderSaved(stateManager.getState());
       transcriptController.syncSavedTokens(restored);
+      refreshAllWordKnowledgeViews();
+    },
+    onResumeLesson: (lesson, resumeAtSec) => {
+      void loadLesson(lesson, resumeAtSec);
+      tabController.selectTab('transcript');
+    },
+    onInspectToken: (token) => {
+      handleTokenSelection(token, undefined, true);
+    },
+    onSpeakText: speakText
+  });
+
+  const onboardingController = new OnboardingController({
+    onApplyScript: (mode) => applyScriptMode(mode),
+    onApplySmartPinyin: (enabled) => {
+      setSmartPinyinFade(enabled);
+      const el = document.getElementById('toggle-smart-pinyin') as HTMLInputElement | null;
+      if (el) el.checked = enabled;
+    },
+    onComplete: (seededCount) => {
+      transcriptController.refreshView();
+      refreshAllWordKnowledgeViews();
+      if (seededCount > 0) {
+        showGestureHud(`Calibrated · ${seededCount} words known`);
+      }
     }
   });
 
   tabController.onTabChange((tab) => {
+    learningCore.dismissMobileWordSheet();
+    if (window.innerWidth < 768) {
+      if (tab === 'transcript') {
+        document.body.classList.toggle('video-collapsed', userCollapsedVideo);
+      } else {
+        // Automatically fold into compact Mini-Player on Study/Lab/Review/Progress
+        // so phones get ~80% workspace height instead of being crushed below video
+        document.body.classList.add('video-collapsed');
+      }
+    }
     if (tab === 'progress') {
       progressController.render();
     }
@@ -473,6 +653,7 @@ export function initUI() {
     if (subs.length > 0) {
       sentenceLabController.renderSubtitle(subs[0]);
     }
+    cinemaPlayer.setSubtitles(subs);
   }
 
   async function resegmentCurrentSubtitles() {
@@ -485,6 +666,7 @@ export function initUI() {
     lastPrepOffThread = prep.offThread;
 
     stateManager.setState({ subtitles: freshSubs });
+    cinemaPlayer.setSubtitles(freshSubs);
     const updatedState = stateManager.getState();
     const active = getActiveSubtitle();
     learningCore.renderOverlay(active, updatedState);
@@ -496,10 +678,35 @@ export function initUI() {
     }
   }
 
-  async function loadLesson(lesson: CuratedLesson) {
+  function persistCurrentLessonWatchProgress() {
+    if (!video || !currentLessonId) return;
+    const state = stateManager.peekState();
+    const subDur =
+      state.subtitles.length > 0 ? state.subtitles[state.subtitles.length - 1].end : 0;
+    const duration =
+      Number.isFinite(video.duration) && video.duration > 0 ? video.duration : subDur;
+    if (duration > 0 && video.currentTime > 1) {
+      progressStore.recordLessonProgress(currentLessonId, video.currentTime, duration);
+    }
+  }
+
+  async function loadLesson(lesson: CuratedLesson, resumeAtSec?: number) {
+    persistCurrentLessonWatchProgress();
+    currentLessonId = lesson.id;
     currentLessonTitle = lesson.title;
+    transcriptController.setLessonContext(lesson.id, lesson.title);
     libraryController.setActiveLesson(lesson.id);
     progressStore.recordLessonOpened(lesson.id);
+
+    const metaSummary = [
+      lesson.category,
+      lesson.level,
+      lesson.durationLabel || null,
+      `${lesson.lineCount.toLocaleString()} lines`
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    cinemaPlayer.setLessonInfo(lesson.title, metaSummary, lesson.coverImage);
 
     if (currentVideoUrl) {
       URL.revokeObjectURL(currentVideoUrl);
@@ -525,6 +732,17 @@ export function initUI() {
 
       const subs = parseSRT(srtText);
       await applyLoadedSubtitles(subs);
+
+      if (resumeAtSec && resumeAtSec > 2) {
+        const applyResume = () => {
+          seekToTime(resumeAtSec);
+        };
+        if (video.readyState >= 1) {
+          applyResume();
+        } else {
+          video.addEventListener('loadedmetadata', applyResume, { once: true });
+        }
+      }
     } catch (err) {
       console.error('[LinguaPlay] Lesson load failed:', err);
     }
@@ -555,29 +773,263 @@ export function initUI() {
     sheetController.close();
     inputSRT.click();
   });
+  document.getElementById('sheet-btn-onboarding')?.addEventListener('click', () => {
+    sheetController.close();
+    onboardingController.open();
+  });
+
+  // Phase 34: Subtitle & Reader Typography Scale (Zero Video Jump)
+  const SUB_SCALE_KEY = 'linguaplay_sub_scale_v1';
+  const applySubScale = (scale: string) => {
+    const valid = scale === '0.88' || scale === '1.16' ? scale : '1';
+    document.documentElement.style.setProperty('--sub-scale', valid);
+    try {
+      localStorage.setItem(SUB_SCALE_KEY, valid);
+    } catch {
+      // ignore storage errors
+    }
+    document.querySelectorAll<HTMLButtonElement>('[data-sub-scale]').forEach((btn) => {
+      const active = btn.dataset.subScale === valid;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+  try {
+    applySubScale(localStorage.getItem(SUB_SCALE_KEY) || '1');
+  } catch {
+    applySubScale('1');
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-sub-scale]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      soundEffects.play('tap', true);
+      applySubScale(btn.dataset.subScale || '1');
+    });
+  });
+
+  // Phase 34: One-Tap Printable / Markdown Lesson Study Sheet Export
+  const exportLessonStudySheet = () => {
+    const state = stateManager.getState();
+    const subs = state.subtitles;
+    if (!subs.length) return;
+
+    const scriptMode = getRendererScriptMode();
+    const seen = new Set<string>();
+    const rows: Array<{
+      word: string;
+      pinyin: string;
+      hsk: string;
+      status: string;
+      meaning: string;
+      example: string;
+    }> = [];
+
+    for (const sub of subs) {
+      const tokens = getSubtitleTokens(sub);
+      for (const tok of tokens) {
+        if (!tok || seen.has(tok) || !/[\u4e00-\u9fff]/.test(tok)) continue;
+        const lookup = dictionaryEngine.getEntry(tok);
+        if (!lookup.entry || lookup.truthStatus === 'NON_LEXICAL') continue;
+        seen.add(tok);
+
+        const formatted = formatDictEntry(lookup.entry, tok);
+        const sandhi = detectToneSandhi(tok, formatted.displayPinyin);
+        const pinyinLabel = sandhi
+          ? `${formatted.displayPinyin} (spoken: ${sandhi.spokenPinyin})`
+          : formatted.displayPinyin;
+        const statusLabel = WORD_STATUS_LIST[wordStatusStore.getStatus(tok)]?.label || 'New';
+        const hskLabel = lookup.entry.hsk && lookup.entry.hsk <= 6 ? `HSK ${lookup.entry.hsk}` : '—';
+
+        rows.push({
+          word: formatScriptText(tok, scriptMode),
+          pinyin: pinyinLabel.replace(/\|/g, '/'),
+          hsk: hskLabel,
+          status: statusLabel,
+          meaning: formatted.primarySummary.replace(/\|/g, '/'),
+          example: formatScriptText(sub.text, scriptMode).replace(/\|/g, '/')
+        });
+        if (rows.length >= 160) break;
+      }
+      if (rows.length >= 160) break;
+    }
+
+    const knownCount = rows.filter((r) => r.status === 'Known' || r.status === 'Ignored').length;
+    const pct = rows.length > 0 ? Math.round((knownCount / rows.length) * 100) : 0;
+    const today = new Date().toISOString().slice(0, 10);
+
+    const lines = [
+      `# ${currentLessonTitle} — Study Sheet`,
+      '',
+      `Generated on ${today} · ${rows.length} vocabulary entries · ${pct}% known (${knownCount}/${rows.length})`,
+      '',
+      '| Word | Pinyin | Level | Status | Meaning | Context Sentence |',
+      '| --- | --- | --- | --- | --- | --- |',
+      ...rows.map(
+        (r) => `| **${r.word}** | ${r.pinyin} | ${r.hsk} | ${r.status} | ${r.meaning} | ${r.example} |`
+      ),
+      ''
+    ];
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const slug = (currentLessonId || 'linguaplay-lesson').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}-study-sheet.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    soundEffects.play('success', true);
+  };
+
+  document.getElementById('sheet-btn-export-study-sheet')?.addEventListener('click', () => {
+    exportLessonStudySheet();
+    sheetController.close();
+  });
+
+  // Phase 34: Keyboard Shortcuts Command Center Modal
+  const shortcutsBackdrop = document.getElementById('shortcuts-backdrop');
+  const shortcutsModal = document.getElementById('shortcuts-modal');
+  const setShortcutsOpen = (open: boolean) => {
+    shortcutsBackdrop?.classList.toggle('is-open', open);
+    shortcutsModal?.classList.toggle('is-open', open);
+    shortcutsBackdrop?.setAttribute('aria-hidden', String(!open));
+    shortcutsModal?.setAttribute('aria-hidden', String(!open));
+  };
+  const isShortcutsOpen = () => Boolean(shortcutsModal?.classList.contains('is-open'));
+
+  document.getElementById('sheet-btn-shortcuts')?.addEventListener('click', () => {
+    sheetController.close();
+    setShortcutsOpen(true);
+  });
+  document.getElementById('btn-close-shortcuts')?.addEventListener('click', () => setShortcutsOpen(false));
+  shortcutsBackdrop?.addEventListener('click', () => setShortcutsOpen(false));
+
+  // Phase 35: Mandarin Voice & Speech Studio Controls
+  const voiceSelect = document.getElementById('select-tts-voice') as HTMLSelectElement | null;
+  const autoSpeakToggle = document.getElementById('toggle-auto-speak-tap') as HTMLInputElement | null;
+  const syncSpeechUI = () => {
+    const prefs = speechEngine.getPreferences();
+    if (voiceSelect) {
+      const voices = speechEngine.getMandarinVoices();
+      const prevVal = prefs.voiceURI;
+      const optionsHtml = [
+        '<option value="">Auto (Best Available Mandarin)</option>',
+        ...voices.map((v) => {
+          const safeName = v.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const safeUri = v.voiceURI.replace(/"/g, '&quot;');
+          return `<option value="${safeUri}">${safeName} (${v.lang})</option>`;
+        })
+      ].join('');
+      voiceSelect.innerHTML = optionsHtml;
+      voiceSelect.value = voices.some((v) => v.voiceURI === prevVal) ? prevVal : '';
+    }
+    if (autoSpeakToggle) {
+      autoSpeakToggle.checked = prefs.autoSpeakOnTap;
+    }
+    document.querySelectorAll<HTMLButtonElement>('[data-tts-rate]').forEach((btn) => {
+      const rateVal = parseFloat(btn.dataset.ttsRate || '0.95');
+      const active = Math.abs(rateVal - prefs.rate) < 0.03;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+  syncSpeechUI();
+  speechEngine.subscribe(syncSpeechUI);
+
+  voiceSelect?.addEventListener('change', () => {
+    speechEngine.setVoiceURI(voiceSelect.value);
+    soundEffects.play('tap', true);
+  });
+  document.getElementById('btn-tts-test')?.addEventListener('click', () => {
+    soundEffects.play('tap', true);
+    speechEngine.speak('你好，欢迎使用 LinguaPlay 学习中文。');
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-tts-rate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rate = parseFloat(btn.dataset.ttsRate || '0.95');
+      if (Number.isFinite(rate)) {
+        speechEngine.setRate(rate);
+        soundEffects.play('tap', true);
+      }
+    });
+  });
+  autoSpeakToggle?.addEventListener('change', () => {
+    speechEngine.setAutoSpeakOnTap(autoSpeakToggle.checked);
+    soundEffects.play(autoSpeakToggle.checked ? 'toggleOn' : 'toggleOff', true);
+  });
+
+  // Phase 37: Video Overlay English Translation Mode (Show / Tap to Reveal / Hidden)
+  document.querySelectorAll<HTMLButtonElement>('[data-overlay-translation]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.overlayTranslation as OverlayTranslationMode;
+      if (mode === 'show' || mode === 'peek' || mode === 'hide') {
+        learningCore.setOverlayTranslationMode(mode);
+        soundEffects.play('tap', true);
+      }
+    });
+  });
+
+  const stepActiveLineWord = (delta: -1 | 1) => {
+    const active = getActiveSubtitle();
+    if (!active) return;
+    const lexicalTokens = getSubtitleTokens(active).filter((tok) => {
+      if (!tok || !/[\u4e00-\u9fff]/.test(tok)) return false;
+      return dictionaryEngine.getEntry(tok).truthStatus !== 'NON_LEXICAL';
+    });
+    if (lexicalTokens.length === 0) return;
+
+    const current = stateManager.getState().selectedToken;
+    const currentIdx = current ? lexicalTokens.indexOf(current) : -1;
+    let nextIdx = 0;
+    if (currentIdx === -1) {
+      nextIdx = delta > 0 ? 0 : lexicalTokens.length - 1;
+    } else {
+      nextIdx = (currentIdx + delta + lexicalTokens.length) % lexicalTokens.length;
+    }
+    const targetToken = lexicalTokens[nextIdx];
+    if (targetToken) {
+      handleTokenSelection(targetToken, undefined, false);
+    }
+  };
 
   // Immersion Bar Controls
   document.getElementById('btn-prev-line')?.addEventListener('click', () => stepSubtitle(-1));
   document.getElementById('btn-replay-line')?.addEventListener('click', () => replayActiveSubtitle());
   document.getElementById('btn-next-line')?.addEventListener('click', () => stepSubtitle(1));
+  document.getElementById('btn-quick-options')?.addEventListener('click', () => sheetController.open('playback'));
 
   const btnAbLoop = document.getElementById('btn-ab-loop');
   btnAbLoop?.addEventListener('click', () => {
-    abLoopEnabled = !abLoopEnabled;
-    btnAbLoop.setAttribute('aria-pressed', String(abLoopEnabled));
-    btnAbLoop.classList.toggle('is-active', abLoopEnabled);
+    setAbLoopState(!abLoopEnabled);
   });
 
   const btnAutoPause = document.getElementById('btn-auto-pause');
   btnAutoPause?.addEventListener('click', () => {
-    autoPauseEnabled = !autoPauseEnabled;
-    lastAutoPausedSubId = null;
-    btnAutoPause.setAttribute('aria-pressed', String(autoPauseEnabled));
-    btnAutoPause.classList.toggle('is-active', autoPauseEnabled);
+    preFocusAutoPause = null;
+    setAutoPauseState(!autoPauseEnabled);
   });
 
   document.getElementById('btn-mask-mode')?.addEventListener('click', () => cycleMaskMode());
   document.getElementById('btn-script-toggle')?.addEventListener('click', () => toggleScriptMode());
+
+  document.querySelectorAll<HTMLButtonElement>('[data-mask-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.maskMode as SubtitleMaskMode;
+      if (mode && MASK_ORDER.includes(mode)) {
+        applyMaskMode(mode);
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-script-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.scriptMode as ScriptMode;
+      if (mode === 'simplified' || mode === 'traditional') {
+        applyScriptMode(mode);
+      }
+    });
+  });
 
   // Phone/Tablet Collapsible Mini-Player Controls (Phase 8)
   const syncMiniPlayIcon = () => {
@@ -587,13 +1039,18 @@ export function initUI() {
   };
 
   video?.addEventListener('play', syncMiniPlayIcon);
-  video?.addEventListener('pause', syncMiniPlayIcon);
+  video?.addEventListener('pause', () => {
+    syncMiniPlayIcon();
+    persistCurrentLessonWatchProgress();
+  });
   syncMiniPlayIcon();
 
   document.getElementById('btn-collapse-video')?.addEventListener('click', () => {
+    userCollapsedVideo = true;
     document.body.classList.add('video-collapsed');
   });
   document.getElementById('btn-expand-video')?.addEventListener('click', () => {
+    userCollapsedVideo = false;
     document.body.classList.remove('video-collapsed');
   });
   document.getElementById('btn-mini-play')?.addEventListener('click', () => {
@@ -608,10 +1065,11 @@ export function initUI() {
     tabController.selectTab('dev');
   });
 
-  // Track active listening/study time (10s ticks while video plays)
+  // Track active listening/study time + lesson resume progress (10s ticks while video plays)
   setInterval(() => {
     if (video && !video.paused && !document.hidden) {
       progressStore.recordStudySeconds(10);
+      persistCurrentLessonWatchProgress();
     }
   }, 10000);
 
@@ -627,12 +1085,7 @@ export function initUI() {
     });
   });
 
-  btnSlowMode?.addEventListener('click', () => {
-    if (currentSpeed === 1.0) setSpeed(0.75);
-    else if (currentSpeed === 0.75) setSpeed(0.5);
-    else if (currentSpeed === 0.5) setSpeed(1.25);
-    else setSpeed(1.0);
-  });
+  btnSlowMode?.addEventListener('click', cycleSpeed);
 
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -643,6 +1096,7 @@ export function initUI() {
 
   toggleDevMode?.addEventListener('change', () => {
     const enabled = Boolean(toggleDevMode.checked);
+    setExposureLoggingEnabled(enabled);
     tabController.setDevModeVisible(enabled);
     stateManager.setState({ debugEnabled: enabled });
   });
@@ -655,6 +1109,15 @@ export function initUI() {
     learningCore.renderOverlay(getActiveSubtitle(), state);
     transcriptController.refreshView();
   });
+
+  // Tactile UI Sound Effects Toggle
+  const toggleUiSfx = document.getElementById('toggle-ui-sfx') as HTMLInputElement | null;
+  if (toggleUiSfx) {
+    toggleUiSfx.checked = soundEffects.isEnabled();
+    toggleUiSfx.addEventListener('change', () => {
+      soundEffects.setEnabled(Boolean(toggleUiSfx.checked));
+    });
+  }
 
   // Phase 11: Video Surface Touch Gestures (Horizontal Swipe Prev/Next & Double-Tap Replay)
   const videoSurface = document.getElementById('video-surface');
@@ -728,11 +1191,14 @@ export function initUI() {
   inputVideo.addEventListener('change', (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
+    persistCurrentLessonWatchProgress();
+    currentLessonId = '';
     currentLessonTitle = file.name.replace(/\.[^.]+$/, '');
     if (currentVideoUrl) URL.revokeObjectURL(currentVideoUrl);
     currentVideoUrl = URL.createObjectURL(file);
     video.src = currentVideoUrl;
     video.load();
+    cinemaPlayer.setLessonInfo(currentLessonTitle, 'Local Video', undefined);
     resetContentState();
   });
 
@@ -779,7 +1245,7 @@ export function initUI() {
       return;
     }
 
-    stateManager.setState({ currentTime: adjustedTime });
+    stateManager.updateCurrentTime(adjustedTime);
     syncSubtitles(adjustedTime);
   });
 
@@ -791,8 +1257,9 @@ export function initUI() {
     if (tokenEl) {
       e.stopPropagation();
       const token = tokenEl.dataset.token;
+      const isOverlayToken = Boolean(tokenEl.closest('#subtitle-display'));
       const startAttr = tokenEl.dataset.start || tokenEl.closest<HTMLElement>('.subtitle-row')?.dataset.start;
-      const start = startAttr !== undefined ? parseFloat(startAttr) : undefined;
+      const start = !isOverlayToken && startAttr !== undefined ? parseFloat(startAttr) : undefined;
       if (token) {
         const autoSwitchWord = currentMode === 'INTENSIVE' && window.innerWidth >= 900;
         handleTokenSelection(token, start, autoSwitchWord);
@@ -805,8 +1272,9 @@ export function initUI() {
     if (target.classList.contains('token') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       const token = target.dataset.token;
+      const isOverlayToken = Boolean(target.closest('#subtitle-display'));
       const startAttr = target.dataset.start || target.closest<HTMLElement>('.subtitle-row')?.dataset.start;
-      const start = startAttr !== undefined ? parseFloat(startAttr) : undefined;
+      const start = !isOverlayToken && startAttr !== undefined ? parseFloat(startAttr) : undefined;
       if (token) handleTokenSelection(token, start, currentMode === 'INTENSIVE');
       return;
     }
@@ -817,6 +1285,26 @@ export function initUI() {
       target.tagName === 'SELECT' ||
       target.getAttribute('role') === 'tab'
     ) {
+      return;
+    }
+
+    if (e.key === 'Escape' && isShortcutsOpen()) {
+      e.preventDefault();
+      setShortcutsOpen(false);
+      return;
+    }
+
+    if (e.key === '?') {
+      e.preventDefault();
+      setShortcutsOpen(!isShortcutsOpen());
+      return;
+    }
+
+    if (e.key === '/') {
+      e.preventDefault();
+      if (isShortcutsOpen()) setShortcutsOpen(false);
+      tabController.selectTab('word');
+      wordStudyController.focusSearch();
       return;
     }
 
@@ -839,6 +1327,38 @@ export function initUI() {
     } else if (key === 'h') {
       e.preventDefault();
       cycleMaskMode();
+    } else if (key === 't') {
+      e.preventDefault();
+      const next = learningCore.cycleOverlayTranslationMode();
+      const label = next === 'show' ? 'English: Show' : next === 'peek' ? 'English: Tap to Reveal' : 'English: Hidden';
+      showGestureHud(label);
+    } else if (e.key === '[') {
+      e.preventDefault();
+      stepActiveLineWord(-1);
+    } else if (e.key === ']') {
+      e.preventDefault();
+      stepActiveLineWord(1);
+    } else if (key === 'e') {
+      e.preventDefault();
+      const sel = stateManager.getState().selectedToken;
+      if (sel) speakText(sel);
+      else {
+        const active = getActiveSubtitle();
+        if (active) speakText(active.text);
+      }
+    } else if (key === 'k') {
+      const sel = stateManager.getState().selectedToken;
+      if (sel) {
+        e.preventDefault();
+        handleSetWordStatus(sel, 3);
+        showGestureHud(`${sel} · Known`);
+      }
+    } else if (key === 'f') {
+      const sel = stateManager.getState().selectedToken;
+      if (sel) {
+        e.preventDefault();
+        handleToggleSave(sel);
+      }
     } else if (e.key === ' ' && target.tagName !== 'BUTTON') {
       e.preventDefault();
       if (video.paused) void video.play().catch(() => {});
@@ -850,9 +1370,10 @@ export function initUI() {
 
   stateManager.subscribe((state) => {
     const decision = state.activeGuidedControlDecision;
-    if (decision) {
+    const progressChangedForPause = state.reviewProgressState !== lastReviewProgress;
+    if (decision && progressChangedForPause) {
+      // Only auto-pause when the learner has explicitly accepted an active guided review step
       const shouldPause =
-        decision.shouldSurfaceReviewEntry ||
         decision.reviewProgressState === 'ROW_PROPOSED' ||
         decision.reviewProgressState === 'ROW_ACTIVE';
       if (shouldPause && !video.paused) {
@@ -860,7 +1381,11 @@ export function initUI() {
       }
     }
 
-    tabController.updateBadgeCounts(state.subtitles.length, state.savedWords.size);
+    if (state.subtitles.length !== lastBadgeSubCount || state.savedWords.size !== lastBadgeSavedCount) {
+      lastBadgeSubCount = state.subtitles.length;
+      lastBadgeSavedCount = state.savedWords.size;
+      tabController.updateBadgeCounts(lastBadgeSubCount, lastBadgeSavedCount);
+    }
 
     if (state.subtitles !== lastSubtitlesRef) {
       lastSubtitlesRef = state.subtitles;
@@ -898,11 +1423,20 @@ export function initUI() {
 
         attentionEngine.resetAttentionCycle();
         if (isNewActive) {
+          if (video && !video.paused) {
+            const hanziCount = (currentSub.text.match(/[\u4e00-\u9fff]/g) || []).length;
+            if (hanziCount > 0) {
+              progressStore.recordCharsImmersed(hanziCount);
+            }
+          }
           engineLoop.processEvent({
             type: 'SUBTITLE_TRANSITION',
             subtitleId: state.activeSubtitleId,
             tokens
           });
+          // engineLoop already dispatched the updated post-pipeline state synchronously;
+          // return so this stale outer snapshot never overwrites fresh attention/review refs.
+          return;
         }
       }
     }
@@ -922,22 +1456,25 @@ export function initUI() {
       }
     }
 
+    const tokenChanged = state.selectedToken !== lastSelectedToken;
+    const savedChanged = state.savedWords !== lastSavedWordsRef;
     const reviewProgressChanged = state.reviewProgressState !== lastReviewProgress;
-    if (
-      state.selectedToken !== lastSelectedToken ||
-      state.savedWords !== lastSavedWordsRef ||
-      reviewProgressChanged
-    ) {
+
+    if (tokenChanged || savedChanged || reviewProgressChanged) {
       lastSelectedToken = state.selectedToken;
       lastSavedWordsRef = state.savedWords;
       lastReviewProgress = state.reviewProgressState;
 
       learningCore.syncOverlayHighlights(state);
       learningCore.renderQuickWordStrip(state);
-      transcriptController.syncSelectedToken(state.selectedToken);
-      transcriptController.syncSavedTokens(state.savedWords);
+      if (tokenChanged) {
+        transcriptController.syncSelectedToken(state.selectedToken);
+      }
+      if (savedChanged) {
+        transcriptController.syncSavedTokens(state.savedWords);
+        savedAndDevController.renderSaved(state);
+      }
       wordStudyController.render(state);
-      savedAndDevController.renderSaved(state);
     }
 
     if (state.debugEnabled) {
@@ -960,6 +1497,7 @@ export function initUI() {
   wordStudyController.render(stateManager.getState());
   savedAndDevController.renderSaved(stateManager.getState());
   progressController.render();
+  onboardingController.maybeAutoOpen();
 
   return { loadDemo, resegmentCurrentSubtitles };
 }

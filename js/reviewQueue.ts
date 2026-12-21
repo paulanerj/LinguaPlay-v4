@@ -8,18 +8,23 @@ export function buildReviewQueue(
   reviewCandidates: ReviewCandidate[],
   reinforcementCandidates: ReinforcementCandidate[],
   recentlySurfacedSubtitleId: string | number | null,
-  now: number = timeAuthority.getNow()
+  now: number = timeAuthority.getNow(),
+  candidateMap?: Map<string, ReinforcementCandidate>
 ): ReviewQueueEntry[] {
   const queue: ReviewQueueEntry[] = [];
+  const lookup =
+    candidateMap ??
+    new Map<string, ReinforcementCandidate>(reinforcementCandidates.map((c) => [c.token, c]));
 
-  for (const candidate of reviewCandidates) {
+  for (let i = 0; i < reviewCandidates.length; i++) {
+    const candidate = reviewCandidates[i];
     let rescueTokenCount = 0;
     let reactivateTokenCount = 0;
     let dueTokensCount = 0;
     let minNextReviewAt = Number.MAX_SAFE_INTEGER;
 
-    for (const token of candidate.topTokens) {
-      const rc = reinforcementCandidates.find(c => c.token === token);
+    for (let j = 0; j < candidate.topTokens.length; j++) {
+      const rc = lookup.get(candidate.topTokens[j]);
       if (rc) {
         if (rc.reinforcementClass === 'RESCUE') rescueTokenCount++;
         if (rc.reinforcementClass === 'REACTIVATE') reactivateTokenCount++;

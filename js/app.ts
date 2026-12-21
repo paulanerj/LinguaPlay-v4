@@ -14,19 +14,36 @@ import { dictionaryEngine } from './dictionaryEngine.ts';
 async function bootstrap() {
   const bootStart = performance.now();
 
-  // 1. Instant non-blocking lexicon startup (curated FALLBACK in <5ms, Worker FULL in background)
-  const lexiconReadyPromise = dictionaryEngine.initializeInstant();
+  // 1. Prime curated lexicon synchronously (<1ms) so UI & Progress render safely on frame 1
+  dictionaryEngine.initializeCuratedBaseline();
 
-  // 2. Mount responsive UI & load initial lesson immediately without blocking paint
+  // 2. Mount responsive UI & load initial lesson immediately on instant curated lexicon
   const { loadDemo, resegmentCurrentSubtitles } = initUI();
   await loadDemo();
 
   console.log(`[LinguaPlay] First interactive paint in ${Math.round(performance.now() - bootStart)}ms`);
 
-  // 3. Once full 120k lexicon finishes off-thread (IndexedDB or network), upgrade active subtitles seamlessly
-  lexiconReadyPromise.then(() => {
-    void resegmentCurrentSubtitles();
-  });
+  // 2. Defer 120k background lexicon worker until after first paint & initial media metadata
+  //    so iPhone Safari never competes with 13MB JSON hydration during boot interaction.
+  const scheduleIdle = (cb: () => void, delayMs: number) => {
+    const win = window as Window & {
+      requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      setTimeout(() => win.requestIdleCallback!(cb, { timeout: 2000 }), delayMs);
+    } else {
+      setTimeout(cb, delayMs);
+    }
+  };
+
+  scheduleIdle(() => {
+    const lexiconReadyPromise = dictionaryEngine.initializeInstant();
+    lexiconReadyPromise.then(() => {
+      scheduleIdle(() => {
+        void resegmentCurrentSubtitles();
+      }, 120);
+    });
+  }, 650);
 }
 
 bootstrap();

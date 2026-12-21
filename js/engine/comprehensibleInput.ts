@@ -8,11 +8,14 @@ import { Subtitle } from '../state.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { classifyToken } from '../frequencyHeatmap.ts';
 import { getSubtitleTokens } from '../subtitleRenderer.ts';
+import { wordStatusStore } from './wordStatusStore.ts';
 
 export interface ComprehensionReport {
   totalLexicalTokens: number;
   uniqueLexicalTokens: number;
   familiarPercent: number;
+  knownTokenCount: number;
+  learningUniqueCount: number;
   newUniqueCount: number;
   readinessLabel: 'Beginner Friendly' | 'Ideal Stretch (i+1)' | 'Challenging';
 }
@@ -25,6 +28,8 @@ export function analyzeComprehension(
   let familiarCount = 0;
   const uniqueAll = new Set<string>();
   const uniqueNew = new Set<string>();
+  const uniqueLearning = new Set<string>();
+  const hasExplicitKnowledge = wordStatusStore.hasAnyUserProgress();
 
   for (let i = 0; i < subtitles.length; i++) {
     const tokens = getSubtitleTokens(subtitles[i]);
@@ -33,21 +38,34 @@ export function analyzeComprehension(
       const res = dictionaryEngine.getEntry(token);
       if (res.truthStatus === 'NON_LEXICAL') continue;
 
+      const status = wordStatusStore.getStatus(token);
+      if (status === 4) continue; // Ignored words do not count against comprehension
+
       totalLexical++;
       uniqueAll.add(token);
 
-      const band = classifyToken(token, savedWords);
-      const isFamiliar = band === 'known' || band === 'common' || (res.entry?.hsk !== undefined && res.entry.hsk <= 2);
-
-      if (isFamiliar) {
+      if (status === 3) {
         familiarCount++;
+      } else if (status === 2 || status === 1) {
+        uniqueLearning.add(token);
+        if (status === 2) familiarCount += 0.5;
+      } else if (!hasExplicitKnowledge) {
+        // Fallback baseline before learner has calibrated or marked words
+        const band = classifyToken(token, savedWords);
+        const isFamiliar =
+          band === 'known' || band === 'common' || (res.entry?.hsk !== undefined && res.entry.hsk <= 1);
+        if (isFamiliar) {
+          familiarCount++;
+        } else {
+          uniqueNew.add(token);
+        }
       } else {
         uniqueNew.add(token);
       }
     }
   }
 
-  const familiarPercent = totalLexical > 0 ? Math.round((familiarCount / totalLexical) * 100) : 0;
+  const familiarPercent = totalLexical > 0 ? Math.min(100, Math.round((familiarCount / totalLexical) * 100)) : 0;
 
   let readinessLabel: ComprehensionReport['readinessLabel'] = 'Ideal Stretch (i+1)';
   if (familiarPercent >= 88) readinessLabel = 'Beginner Friendly';
@@ -57,6 +75,8 @@ export function analyzeComprehension(
     totalLexicalTokens: totalLexical,
     uniqueLexicalTokens: uniqueAll.size,
     familiarPercent,
+    knownTokenCount: Math.round(familiarCount),
+    learningUniqueCount: uniqueLearning.size,
     newUniqueCount: uniqueNew.size,
     readinessLabel
   };

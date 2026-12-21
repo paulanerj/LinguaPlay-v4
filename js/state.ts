@@ -135,6 +135,20 @@ class StateManager {
     this.notify();
   }
 
+  /**
+   * Silent high-frequency clock update for video.timeupdate without cloning arrays or triggering subscriber storms.
+   */
+  updateCurrentTime(currentTime: number) {
+    this.state.currentTime = currentTime;
+  }
+
+  /**
+   * Zero-copy read-only snapshot for hot paths (timeupdate, subtitle sync, rendering guards).
+   */
+  peekState(): Readonly<AppState> {
+    return this.state;
+  }
+
   getState(): AppState {
     return {
       ...this.state,

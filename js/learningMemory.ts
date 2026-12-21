@@ -21,9 +21,23 @@ const STORAGE_KEY = 'linguaplay_memory_v1';
 
 class LearningMemory {
   private memory: TokenMemoryStore = {};
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private dirty = false;
 
   constructor() {
     this.load();
+    if (typeof window !== 'undefined') {
+      const flushNow = () => this.flushSave();
+      window.addEventListener('pagehide', flushNow);
+      window.addEventListener('beforeunload', flushNow);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') {
+            this.flushSave();
+          }
+        });
+      }
+    }
   }
 
   private load() {
@@ -42,12 +56,40 @@ class LearningMemory {
     }
   }
 
-  private save() {
+  private saveNow() {
     if (typeof localStorage === 'undefined') return;
+    this.dirty = false;
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.memory));
     } catch (err) {
       console.error('[MEMORY] Failed to save memory:', err);
+    }
+  }
+
+  private scheduleSave() {
+    if (typeof localStorage === 'undefined') return;
+    // In headless/test environments, persist immediately for synchronous assertions
+    if (typeof window === 'undefined') {
+      this.saveNow();
+      return;
+    }
+    this.dirty = true;
+    if (this.saveTimer !== null) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      if (this.dirty) {
+        this.saveNow();
+      }
+    }, 350);
+  }
+
+  flushSave() {
+    if (this.dirty) {
+      this.saveNow();
     }
   }
 
@@ -59,8 +101,9 @@ class LearningMemory {
     return { ...this.memory };
   }
 
-  recordEncounter(token: string, timestamp: number) {
-    if (!this.memory[token]) {
+  private mutateEncounter(token: string, timestamp: number) {
+    const existing = this.memory[token];
+    if (!existing) {
       this.memory[token] = {
         token,
         encounterCount: 1,
@@ -70,10 +113,22 @@ class LearningMemory {
         lastSeenAt: timestamp
       };
     } else {
-      this.memory[token].encounterCount++;
-      this.memory[token].lastSeenAt = timestamp;
+      existing.encounterCount++;
+      existing.lastSeenAt = timestamp;
     }
-    this.save();
+  }
+
+  recordEncounter(token: string, timestamp: number) {
+    this.mutateEncounter(token, timestamp);
+    this.scheduleSave();
+  }
+
+  recordEncountersBatch(tokens: string[], timestamp: number) {
+    if (tokens.length === 0) return;
+    for (let i = 0; i < tokens.length; i++) {
+      this.mutateEncounter(tokens[i], timestamp);
+    }
+    this.scheduleSave();
   }
 
   recordReview(token: string, timestamp: number) {
@@ -91,7 +146,7 @@ class LearningMemory {
       this.memory[token].reviewCount++;
       this.memory[token].lastReviewedAt = timestamp;
     }
-    this.save();
+    this.scheduleSave();
   }
 
   recordSave(token: string, timestamp: number) {
@@ -109,12 +164,19 @@ class LearningMemory {
       this.memory[token].saveCount++;
       this.memory[token].lastSavedAt = timestamp;
     }
-    this.save();
+    this.scheduleSave();
   }
 
   clearAllMemory() {
     this.memory = {};
-    localStorage.removeItem(STORAGE_KEY);
+    this.dirty = false;
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+    }
   }
 }
 

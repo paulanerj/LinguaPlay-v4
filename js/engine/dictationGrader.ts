@@ -301,18 +301,35 @@ export function gradeDictation(subtitle: Subtitle, rawInput: string): DictationG
 // ============================================================================
 
 const FALLBACK_TONE_PAIRS: Array<{ token: string; pinyin: string; meaning: string }> = [
+  // Tone 1 + 1..4
   { token: '咖啡', pinyin: 'kā fēi', meaning: 'coffee' },
-  { token: '天气', pinyin: 'tiān qì', meaning: 'weather' },
-  { token: '方便', pinyin: 'fāng biàn', meaning: 'convenient' },
-  { token: '准备', pinyin: 'zhǔn bèi', meaning: 'to prepare' },
-  { token: '地铁', pinyin: 'dì tiě', meaning: 'subway' },
   { token: '公园', pinyin: 'gōng yuán', meaning: 'park' },
+  { token: '风景', pinyin: 'fēng jǐng', meaning: 'scenery' },
+  { token: '天气', pinyin: 'tiān qì', meaning: 'weather' },
+  // Tone 2 + 1..4
+  { token: '国家', pinyin: 'guó jiā', meaning: 'country' },
+  { token: '学习', pinyin: 'xué xí', meaning: 'to study' },
+  { token: '牛奶', pinyin: 'niú nǎi', meaning: 'milk' },
+  { token: '环境', pinyin: 'huán jìng', meaning: 'environment' },
+  // Tone 3 + 1..4
+  { token: '老师', pinyin: 'lǎo shī', meaning: 'teacher' },
+  { token: '旅行', pinyin: 'lǚ xíng', meaning: 'to travel' },
+  { token: '水果', pinyin: 'shuǐ guǒ', meaning: 'fruit' },
+  { token: '准备', pinyin: 'zhǔn bèi', meaning: 'to prepare' },
+  // Tone 4 + 1..4
+  { token: '地方', pinyin: 'dì fāng', meaning: 'place' },
+  { token: '问题', pinyin: 'wèn tí', meaning: 'question / problem' },
+  { token: '地铁', pinyin: 'dì tiě', meaning: 'subway' },
   { token: '锻炼', pinyin: 'duàn liàn', meaning: 'to exercise' },
+  // Extra common pairs for variety
+  { token: '方便', pinyin: 'fāng biàn', meaning: 'convenient' },
   { token: '热情', pinyin: 'rè qíng', meaning: 'warm / enthusiastic' },
   { token: '周末', pinyin: 'zhōu mò', meaning: 'weekend' },
-  { token: '风景', pinyin: 'fēng jǐng', meaning: 'scenery' },
   { token: '出发', pinyin: 'chū fā', meaning: 'to set out' },
-  { token: '问题', pinyin: 'wèn tí', meaning: 'question / problem' }
+  { token: '手机', pinyin: 'shǒu jī', meaning: 'mobile phone' },
+  { token: '电影', pinyin: 'diàn yǐng', meaning: 'movie' },
+  { token: '时间', pinyin: 'shí jiān', meaning: 'time' },
+  { token: '办法', pinyin: 'bàn fǎ', meaning: 'method / way' }
 ];
 
 const ALL_CORE_TONES: MandarinTone[] = [1, 2, 3, 4];
@@ -352,9 +369,12 @@ function buildTonePairOptions(target: [MandarinTone, MandarinTone], seed: number
     });
 }
 
-export function buildTonePairDrillQueue(subtitles: Subtitle[]): TonePairItem[] {
+export function buildTonePairDrillQueue(
+  subtitles: Subtitle[],
+  prioritizePairs?: string[]
+): TonePairItem[] {
   const seen = new Set<string>();
-  const items: TonePairItem[] = [];
+  const allItems: TonePairItem[] = [];
 
   const tryPush = (token: string, pinyin: string, meaning: string) => {
     if (seen.has(token) || token.length !== 2) return;
@@ -364,7 +384,7 @@ export function buildTonePairDrillQueue(subtitles: Subtitle[]): TonePairItem[] {
     seen.add(token);
     const pair: [MandarinTone, MandarinTone] = [tones[0], tones[1]];
     const seed = token.charCodeAt(0) + token.charCodeAt(1);
-    items.push({
+    allItems.push({
       token,
       pinyin,
       meaning: meaning.split(/[;|]/)[0].trim(),
@@ -375,7 +395,7 @@ export function buildTonePairDrillQueue(subtitles: Subtitle[]): TonePairItem[] {
   };
 
   // Prioritize real 2-syllable words from the active lesson
-  for (let i = 0; i < Math.min(subtitles.length, 120); i++) {
+  for (let i = 0; i < Math.min(subtitles.length, 160); i++) {
     const tokens = getSubtitleTokens(subtitles[i]);
     for (const token of tokens) {
       if (token.length !== 2) continue;
@@ -383,16 +403,29 @@ export function buildTonePairDrillQueue(subtitles: Subtitle[]): TonePairItem[] {
       if (res.entry?.pinyin && res.entry.meaning) {
         tryPush(token, res.entry.pinyin, res.entry.meaning);
       }
-      if (items.length >= 16) break;
+      if (allItems.length >= 48) break;
     }
-    if (items.length >= 16) break;
+    if (allItems.length >= 48) break;
   }
 
-  // Pad with curated HSK minimal pairs if lesson is tiny
+  // Always include curated HSK coverage so any weak pair can be drilled immediately
   for (const fb of FALLBACK_TONE_PAIRS) {
-    if (items.length >= 10) break;
     tryPush(fb.token, fb.pinyin, fb.meaning);
   }
 
-  return items;
+  if (prioritizePairs && prioritizePairs.length > 0) {
+    const priorityRank = new Map<string, number>();
+    prioritizePairs.forEach((pair, idx) => priorityRank.set(pair, idx));
+
+    const prioritized = allItems.filter((it) => priorityRank.has(it.pairKey));
+    prioritized.sort((a, b) => (priorityRank.get(a.pairKey) ?? 99) - (priorityRank.get(b.pairKey) ?? 99));
+
+    if (prioritized.length >= 6) {
+      return prioritized.slice(0, 16);
+    }
+    const rest = allItems.filter((it) => !priorityRank.has(it.pairKey));
+    return [...prioritized, ...rest].slice(0, 16);
+  }
+
+  return allItems.slice(0, 16);
 }

@@ -1,17 +1,19 @@
-import { stateManager } from './state.ts';
+import { stateManager, AppState } from './state.ts';
 import { timeAuthority } from './timeAuthority.ts';
 import { learningMemory } from './learningMemory.ts';
 import { attentionEngine } from './attentionEngine.ts';
 import { cognitiveSelectors } from './cognitiveSelectors.ts';
 import { cognitiveInference } from './cognitiveInference.ts';
 import { reinforcementPlanner } from './reinforcementPlanner.ts';
+import { computeCognitiveAttentionAdvice } from './cognitiveAttention.ts';
+import { computeSubtitlePriority } from './subtitleCognitivePriority.ts';
 import { cognitiveOrchestrator } from './cognitiveOrchestrator.ts';
 import { buildReviewQueue } from './reviewQueue.ts';
 import { guidedLearningController } from './guidedLearningController.ts';
 import { sessionScheduler } from './sessionScheduler.ts';
 import { dictionaryEngine } from './dictionaryEngine.ts';
 
-export type EngineEvent = 
+export type EngineEvent =
   | { type: 'SUBTITLE_TRANSITION', subtitleId: number | null, tokens: string[] }
   | { type: 'TOKEN_CLICK', token: string }
   | { type: 'TOKEN_SAVE', token: string }
@@ -22,65 +24,80 @@ export type EngineEvent =
   | { type: 'REVIEW_STILL_LEARNING', token: string }
   | { type: 'REVIEW_SKIP' };
 
+const MAX_REVIEW_SCAN_WINDOW = 400;
+
 export class EngineLoop {
   processEvent(event: EngineEvent) {
     const now = timeAuthority.getNow();
-    const state = stateManager.getState();
+    const state = stateManager.peekState();
+    const pendingState: Partial<AppState> = {};
 
-    // 1. Handle Event & Mutate Memory/State
+    // 1. Handle Event & Mutate Memory/Pending State (coalesced with pipeline update)
     switch (event.type) {
-      case 'SUBTITLE_TRANSITION':
-        stateManager.setState({ activeSubtitleId: event.subtitleId });
+      case 'SUBTITLE_TRANSITION': {
+        if (state.activeSubtitleId !== event.subtitleId) {
+          pendingState.activeSubtitleId = event.subtitleId;
+        }
         if (event.subtitleId !== null && event.tokens.length > 0) {
           let newTokensSeen = 0;
-          event.tokens.forEach(token => {
+          const lexicalTokens: string[] = [];
+          for (let i = 0; i < event.tokens.length; i++) {
+            const token = event.tokens[i];
             const lookup = dictionaryEngine.getEntry(token);
             if (lookup.truthStatus !== 'NON_LEXICAL') {
               const record = learningMemory.getRecord(token);
               if (!record || record.encounterCount === 0) {
                 newTokensSeen++;
               }
-              learningMemory.recordEncounter(token, now);
+              lexicalTokens.push(token);
             }
-          });
-          
+          }
+          if (lexicalTokens.length > 0) {
+            learningMemory.recordEncountersBatch(lexicalTokens, now);
+          }
+
           if (newTokensSeen > 0) {
-            const metrics = state.sessionMetrics || { tokensSeen: 0, tokensReviewed: 0, rescueTokensResolved: 0, sessionStartTime: now };
-            stateManager.setState({
-              sessionMetrics: {
-                ...metrics,
-                tokensSeen: metrics.tokensSeen + newTokensSeen
-              }
-            });
+            const metrics = state.sessionMetrics || {
+              tokensSeen: 0,
+              tokensReviewed: 0,
+              rescueTokensResolved: 0,
+              sessionStartTime: now
+            };
+            pendingState.sessionMetrics = {
+              ...metrics,
+              tokensSeen: metrics.tokensSeen + newTokensSeen
+            };
           }
         }
         break;
-      case 'TOKEN_CLICK':
+      }
+      case 'TOKEN_CLICK': {
         learningMemory.recordReview(event.token, now);
         attentionEngine.markTokenReviewed(event.token);
-        
+
         const profile = cognitiveSelectors.getProfile(event.token, now);
         const candidates = cognitiveSelectors.getReinforcementCandidates(now);
-        const candidate = candidates.find(c => c.token === event.token);
-        
-        const metrics = state.sessionMetrics || { tokensSeen: 0, tokensReviewed: 0, rescueTokensResolved: 0, sessionStartTime: now };
-        let rescueResolved = 0;
-        if (candidate && candidate.reinforcementClass === 'RESCUE') {
-          rescueResolved = 1;
-        }
+        const candidate = candidates.find((c) => c.token === event.token);
 
-        stateManager.setState({ 
-          selectedToken: event.token,
-          selectedTokenLearningProfile: profile,
-          selectedTokenReinforcementClass: candidate ? candidate.reinforcementClass : null,
-          sessionMetrics: {
-            ...metrics,
-            tokensReviewed: metrics.tokensReviewed + 1,
-            rescueTokensResolved: metrics.rescueTokensResolved + rescueResolved
-          }
-        });
+        const metrics = state.sessionMetrics || {
+          tokensSeen: 0,
+          tokensReviewed: 0,
+          rescueTokensResolved: 0,
+          sessionStartTime: now
+        };
+        const rescueResolved = candidate && candidate.reinforcementClass === 'RESCUE' ? 1 : 0;
+
+        pendingState.selectedToken = event.token;
+        pendingState.selectedTokenLearningProfile = profile;
+        pendingState.selectedTokenReinforcementClass = candidate ? candidate.reinforcementClass : null;
+        pendingState.sessionMetrics = {
+          ...metrics,
+          tokensReviewed: metrics.tokensReviewed + 1,
+          rescueTokensResolved: metrics.rescueTokensResolved + rescueResolved
+        };
         break;
-      case 'TOKEN_SAVE':
+      }
+      case 'TOKEN_SAVE': {
         learningMemory.recordSave(event.token, now);
         const newSaved = new Set(state.savedWords);
         if (newSaved.has(event.token)) {
@@ -88,11 +105,12 @@ export class EngineLoop {
         } else {
           newSaved.add(event.token);
         }
-        stateManager.setState({ savedWords: newSaved });
+        pendingState.savedWords = newSaved;
         break;
+      }
       case 'REVIEW_ACCEPT':
         if (state.reviewEntryState === 'SURFACED') {
-          stateManager.setState({ reviewEntryState: 'ACCEPTED' });
+          pendingState.reviewEntryState = 'ACCEPTED';
         }
         break;
       case 'REVIEW_DECLINE':
@@ -103,97 +121,144 @@ export class EngineLoop {
             consecutiveDowngrades: 0,
             lastProposedReviewSubtitleId: null
           };
-          stateManager.setState({ 
-            reviewEntryState: 'DECLINED',
-            controlHistory: {
-              ...history,
-              lastDeclinedReviewPressure: state.activeOrchestrationDecision?.reviewPressureScore || null,
-              lastDeclinedTimestamp: now
-            }
-          });
+          pendingState.reviewEntryState = 'DECLINED';
+          pendingState.controlHistory = {
+            ...history,
+            lastDeclinedReviewPressure: state.activeOrchestrationDecision?.reviewPressureScore || null,
+            lastDeclinedTimestamp: now
+          };
         }
         break;
       case 'REVIEW_RESOLVE':
         if (state.reviewProgressState === 'ROW_ACTIVE') {
-          stateManager.setState({ reviewProgressState: 'ROW_RESOLVED' });
+          pendingState.reviewProgressState = 'ROW_RESOLVED';
         }
         break;
       case 'REVIEW_GOT_IT': {
         learningMemory.recordReview(event.token, now);
         if (state.reviewProgressState === 'ROW_ACTIVE') {
-          const candidate = cognitiveSelectors.getReinforcementCandidates(now).find(c => c.token === event.token);
-          const rescueResolved = (candidate && candidate.reinforcementClass === 'RESCUE') ? 1 : 0;
-          const metrics = state.sessionMetrics || { tokensSeen: 0, tokensReviewed: 0, rescueTokensResolved: 0, sessionStartTime: now };
-          stateManager.setState({ 
-            reviewProgressState: 'ROW_RESOLVED',
-            sessionMetrics: {
-              ...metrics,
-              tokensReviewed: metrics.tokensReviewed + 1,
-              rescueTokensResolved: metrics.rescueTokensResolved + rescueResolved
-            }
-          });
+          const candidate = cognitiveSelectors
+            .getReinforcementCandidates(now)
+            .find((c) => c.token === event.token);
+          const rescueResolved = candidate && candidate.reinforcementClass === 'RESCUE' ? 1 : 0;
+          const metrics = state.sessionMetrics || {
+            tokensSeen: 0,
+            tokensReviewed: 0,
+            rescueTokensResolved: 0,
+            sessionStartTime: now
+          };
+          pendingState.reviewProgressState = 'ROW_RESOLVED';
+          pendingState.sessionMetrics = {
+            ...metrics,
+            tokensReviewed: metrics.tokensReviewed + 1,
+            rescueTokensResolved: metrics.rescueTokensResolved + rescueResolved
+          };
         }
         break;
       }
       case 'REVIEW_STILL_LEARNING': {
         learningMemory.recordEncounter(event.token, now);
         if (state.reviewProgressState === 'ROW_ACTIVE') {
-          const candidate = cognitiveSelectors.getReinforcementCandidates(now).find(c => c.token === event.token);
-          const rescueResolved = (candidate && candidate.reinforcementClass === 'RESCUE') ? 1 : 0;
-          const metrics = state.sessionMetrics || { tokensSeen: 0, tokensReviewed: 0, rescueTokensResolved: 0, sessionStartTime: now };
-          stateManager.setState({ 
-            reviewProgressState: 'ROW_RESOLVED',
-            sessionMetrics: {
-              ...metrics,
-              tokensReviewed: metrics.tokensReviewed + 1,
-              rescueTokensResolved: metrics.rescueTokensResolved + rescueResolved
-            }
-          });
+          const candidate = cognitiveSelectors
+            .getReinforcementCandidates(now)
+            .find((c) => c.token === event.token);
+          const rescueResolved = candidate && candidate.reinforcementClass === 'RESCUE' ? 1 : 0;
+          const metrics = state.sessionMetrics || {
+            tokensSeen: 0,
+            tokensReviewed: 0,
+            rescueTokensResolved: 0,
+            sessionStartTime: now
+          };
+          pendingState.reviewProgressState = 'ROW_RESOLVED';
+          pendingState.sessionMetrics = {
+            ...metrics,
+            tokensReviewed: metrics.tokensReviewed + 1,
+            rescueTokensResolved: metrics.rescueTokensResolved + rescueResolved
+          };
         }
         break;
       }
       case 'REVIEW_SKIP':
         if (state.reviewProgressState === 'ROW_ACTIVE') {
-          stateManager.setState({ reviewProgressState: 'ROW_RESOLVED' });
+          pendingState.reviewProgressState = 'ROW_RESOLVED';
         }
         break;
     }
 
-    // 2. Run Pipeline (if we have an active subtitle)
-    this.runPipeline(now);
+    // 2. Run Pipeline once and commit all changes in a single setState()
+    this.runPipeline(now, pendingState);
   }
 
-  runPipeline(now: number = timeAuthority.getNow()) {
-    const state = stateManager.getState();
-    
-    if (state.activeSubtitleId === null) {
-      stateManager.setState({ 
+  runPipeline(now: number = timeAuthority.getNow(), pendingState: Partial<AppState> = {}) {
+    const baseState = stateManager.peekState();
+    const activeSubtitleId =
+      pendingState.activeSubtitleId !== undefined
+        ? pendingState.activeSubtitleId
+        : baseState.activeSubtitleId;
+    const savedWords = pendingState.savedWords ?? baseState.savedWords;
+    const subtitles = baseState.subtitles;
+
+    if (activeSubtitleId === null) {
+      stateManager.setState({
+        ...pendingState,
         activeCognitiveAttentionAdvice: null,
         activeSubtitleCognitivePriority: null
       });
       return;
     }
 
-    const activeSub = state.subtitles.find(s => s.id === state.activeSubtitleId);
+    let activeIdx = -1;
+    for (let i = 0; i < subtitles.length; i++) {
+      if (subtitles[i].id === activeSubtitleId) {
+        activeIdx = i;
+        break;
+      }
+    }
+    const activeSub = activeIdx >= 0 ? subtitles[activeIdx] : undefined;
     const tokens = activeSub?.tokens || [];
 
-    const baselineTarget = attentionEngine.getNextTargetToken(tokens, state.savedWords);
-    
-    const advice = cognitiveSelectors.getAttentionAdvice(tokens, baselineTarget, now);
-    const priority = cognitiveSelectors.getSubtitlePriority(state.activeSubtitleId, tokens, now);
-    const reviewCandidates = cognitiveSelectors.getReviewCandidates(state.subtitles, now);
+    const baselineTarget = attentionEngine.getNextTargetToken(tokens, savedWords);
 
+    // Compute profiles, reinforcement candidates, and O(1) lookup map ONCE per pipeline pass
     const allProfiles = cognitiveInference.deriveAllProfiles(now);
     const reinforcementCandidates = reinforcementPlanner.planReinforcement(now, allProfiles);
-    
-    sessionScheduler.recordSubtitleTransition(
-      priority.priorityScore,
-      priority.rescueCount,
-      null
+    const candidateMap = new Map(reinforcementCandidates.map((c) => [c.token, c]));
+
+    const advice = computeCognitiveAttentionAdvice(tokens, baselineTarget, reinforcementCandidates);
+    const priority = computeSubtitlePriority(
+      activeSubtitleId,
+      tokens,
+      reinforcementCandidates,
+      candidateMap
+    );
+
+    // For very long tracks (3,000+ lines), scan a bounded deterministic window around the active line
+    let scanSubtitles = subtitles;
+    if (subtitles.length > MAX_REVIEW_SCAN_WINDOW) {
+      const half = MAX_REVIEW_SCAN_WINDOW >> 1;
+      const start = Math.max(0, Math.min(subtitles.length - MAX_REVIEW_SCAN_WINDOW, (activeIdx >= 0 ? activeIdx : 0) - half));
+      scanSubtitles = subtitles.slice(start, start + MAX_REVIEW_SCAN_WINDOW);
+    }
+
+    const reviewCandidates = cognitiveSelectors.getReviewCandidates(
+      scanSubtitles,
+      now,
+      reinforcementCandidates,
+      candidateMap
+    );
+
+    sessionScheduler.recordSubtitleTransition(priority.priorityScore, priority.rescueCount, null);
+
+    const reviewQueue = buildReviewQueue(
+      reviewCandidates,
+      reinforcementCandidates,
+      sessionScheduler.getState().recentlySurfacedSubtitleId,
+      now,
+      candidateMap
     );
 
     const orchestrationDecision = cognitiveOrchestrator.orchestrate(
-      state.activeSubtitleId,
+      activeSubtitleId,
       tokens,
       baselineTarget,
       advice.shouldOverride ? advice.advisedTarget : null,
@@ -201,15 +266,23 @@ export class EngineLoop {
       reinforcementCandidates,
       priority,
       reviewCandidates,
-      now
+      now,
+      reviewQueue,
+      candidateMap
     );
 
-    const reviewQueue = buildReviewQueue(reviewCandidates, reinforcementCandidates, sessionScheduler.getState().recentlySurfacedSubtitleId, now);
-    const snapshot = cognitiveOrchestrator.generateSnapshot(state.activeSubtitleId, orchestrationDecision, reinforcementCandidates, reviewQueue);
+    const snapshot = cognitiveOrchestrator.generateSnapshot(
+      activeSubtitleId,
+      orchestrationDecision,
+      reinforcementCandidates,
+      reviewQueue
+    );
 
-    const currentEntryState = state.reviewEntryState || 'NOT_AVAILABLE';
-    const currentProgressState = state.reviewProgressState || 'IDLE';
-    const history = state.controlHistory || {
+    const currentEntryState =
+      pendingState.reviewEntryState ?? baseState.reviewEntryState ?? 'NOT_AVAILABLE';
+    const currentProgressState =
+      pendingState.reviewProgressState ?? baseState.reviewProgressState ?? 'IDLE';
+    const history = pendingState.controlHistory ?? baseState.controlHistory ?? {
       lastDeclinedReviewPressure: null,
       lastDeclinedTimestamp: null,
       consecutiveDowngrades: 0,
@@ -217,7 +290,7 @@ export class EngineLoop {
     };
 
     const guidedControlDecision = guidedLearningController.deriveControlDecision(
-      state.activeSubtitleId,
+      activeSubtitleId,
       orchestrationDecision,
       snapshot,
       reviewQueue,
@@ -230,6 +303,7 @@ export class EngineLoop {
     const lastAttentionTarget = orchestrationDecision.advisedTarget || baselineTarget;
 
     stateManager.setState({
+      ...pendingState,
       activeCognitiveAttentionAdvice: advice,
       activeSubtitleCognitivePriority: priority,
       topReviewCandidates: reviewCandidates,

@@ -19,11 +19,17 @@ export interface PreparedSubtitlesPayload {
   durationMs: number;
 }
 
+export interface LexiconSearchHit {
+  token: string;
+  entry: PackedDictEntry;
+}
+
 type WorkerInboundMessage =
   | ({ type: 'READY' } & WorkerReadyInfo)
   | { type: 'ERROR'; message?: string }
   | ({ type: 'SUBTITLES_PREPARED'; requestId: number } & PreparedSubtitlesPayload)
-  | { type: 'LOOKUP_RESULT'; requestId: number; entry?: PackedDictEntry | null };
+  | { type: 'LOOKUP_RESULT'; requestId: number; entry?: PackedDictEntry | null }
+  | { type: 'SEARCH_RESULT'; requestId: number; results: LexiconSearchHit[] };
 
 class LexiconWorkerClient {
   private worker: Worker | null = null;
@@ -84,7 +90,11 @@ class LexiconWorkerClient {
           return;
         }
 
-        if (msg.type === 'SUBTITLES_PREPARED' || msg.type === 'LOOKUP_RESULT') {
+        if (
+          msg.type === 'SUBTITLES_PREPARED' ||
+          msg.type === 'LOOKUP_RESULT' ||
+          msg.type === 'SEARCH_RESULT'
+        ) {
           const resolver = this.pending.get(msg.requestId);
           if (resolver) {
             this.pending.delete(msg.requestId);
@@ -141,6 +151,19 @@ class LexiconWorkerClient {
         resolve(msg.type === 'LOOKUP_RESULT' ? msg.entry || null : null);
       });
       this.worker!.postMessage({ type: 'LOOKUP', requestId, token });
+    });
+  }
+
+  search(query: string, limit = 24): Promise<LexiconSearchHit[]> {
+    if (!this.worker || !this.ready || !query.trim()) {
+      return Promise.resolve([]);
+    }
+    const requestId = this.nextRequestId++;
+    return new Promise((resolve) => {
+      this.pending.set(requestId, (msg) => {
+        resolve(msg.type === 'SEARCH_RESULT' ? msg.results || [] : []);
+      });
+      this.worker!.postMessage({ type: 'SEARCH', requestId, query, limit });
     });
   }
 }
