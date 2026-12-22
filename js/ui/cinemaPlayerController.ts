@@ -10,7 +10,8 @@ import { Subtitle } from '../state.ts';
 import {
   HtmlMediaPlaybackAdapter,
   MediaPlaybackAdapter,
-  setActiveMediaAdapter
+  setActiveMediaAdapter,
+  subscribeActiveMediaAdapter
 } from '../engine/mediaPlaybackAdapter.ts';
 import { clamp, formatClockTime } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
@@ -99,6 +100,7 @@ export class CinemaPlayerController {
     this.tapRippleEl = document.getElementById('cinema-tap-ripple');
 
     this.bindVideoEvents();
+    this.bindExternalAdapterEvents();
     this.bindControls();
     this.bindTimelineScrubbing();
     this.syncPlaybackUI();
@@ -120,6 +122,9 @@ export class CinemaPlayerController {
   }
 
   setSpeedLabel(speed: number) {
+    if (this.adapter?.getKind() === 'youtube') {
+      this.adapter.setPlaybackRate(speed);
+    }
     if (this.speedBtn) {
       this.speedBtn.textContent = `${Number(speed.toFixed(2))}x`;
     }
@@ -141,6 +146,51 @@ export class CinemaPlayerController {
     this.syncPlaybackUI();
     this.syncVolumeUI();
     this.syncTimelineUI();
+  }
+
+  private seekToTime(seconds: number) {
+    if (this.adapter?.getKind() === 'youtube') {
+      this.adapter.seekTo(seconds);
+    }
+    this.actions.onSeek(seconds);
+  }
+
+  private bindExternalAdapterEvents() {
+    subscribeActiveMediaAdapter((next) => {
+      this.adapter = next;
+      this.lastDuration = this.getEffectiveDuration();
+      this.renderCueTicks();
+      this.syncPlaybackUI();
+      this.syncVolumeUI();
+      this.syncTimelineUI();
+      this.syncABLoopUI();
+    });
+
+    window.addEventListener('linguaplay:adapter-state', () => {
+      if (this.adapter?.getKind() !== 'youtube') return;
+      this.syncPlaybackUI();
+      this.syncVolumeUI();
+      this.syncTimelineUI();
+      if (this.adapter.isPaused()) {
+        this.setHudVisible(true);
+        this.clearHideTimer();
+      } else {
+        this.scheduleAutoHide();
+      }
+    });
+
+    window.addEventListener('linguaplay:adapter-tick', () => {
+      if (this.adapter?.getKind() !== 'youtube') return;
+      const nextDur = this.getEffectiveDuration();
+      if (Math.abs(nextDur - this.lastDuration) > 0.5) {
+        this.lastDuration = nextDur;
+        this.renderCueTicks();
+      }
+      if (!this.isScrubbing) {
+        this.syncTimelineUI();
+        this.handleActiveLoopOrGapSkip();
+      }
+    });
   }
 
   private getEffectiveDuration(): number {
@@ -236,6 +286,9 @@ export class CinemaPlayerController {
         this.adapter.pause();
         if (showRipple) this.flashTapRipple('pause');
       }
+      if (this.adapter.getKind() === 'youtube') {
+        this.syncPlaybackUI();
+      }
     };
 
     this.playBtn?.addEventListener('click', (e) => {
@@ -254,8 +307,10 @@ export class CinemaPlayerController {
       if (
         target.closest('#cinema-hud') ||
         target.closest('#subtitle-display') ||
+        target.closest('.youtube-stage-fallback') ||
         target.closest('button') ||
-        target.closest('input')
+        target.closest('input') ||
+        target.closest('a')
       ) {
         return;
       }
@@ -277,7 +332,7 @@ export class CinemaPlayerController {
           const delta = zone === 'left' ? -5 : 5;
           const cur = this.adapter.getCurrentTime();
           const next = dur > 0 ? clamp(cur + delta, 0, dur) : Math.max(0, cur + delta);
-          this.actions.onSeek(next);
+          this.seekToTime(next);
           this.syncTimelineUI();
           soundEffects.play('step', true);
           this.flashTapRipple(zone === 'left' ? 'back5' : 'fwd5');
@@ -330,7 +385,7 @@ export class CinemaPlayerController {
       e.stopPropagation();
       if (!this.adapter) return;
       const next = Math.max(0, this.adapter.getCurrentTime() - 5);
-      this.actions.onSeek(next);
+      this.seekToTime(next);
       this.syncTimelineUI();
       this.scheduleAutoHide();
     });
@@ -341,7 +396,7 @@ export class CinemaPlayerController {
       const dur = this.getEffectiveDuration();
       const cur = this.adapter.getCurrentTime();
       const next = dur > 0 ? Math.min(dur, cur + 5) : cur + 5;
-      this.actions.onSeek(next);
+      this.seekToTime(next);
       this.syncTimelineUI();
       this.scheduleAutoHide();
     });
@@ -429,7 +484,7 @@ export class CinemaPlayerController {
       if (duration <= 0) return;
       const targetSec = ratio * duration;
       this.applyProgressVisual(ratio, targetSec, duration);
-      this.actions.onSeek(targetSec);
+      this.seekToTime(targetSec);
     };
 
     this.timeline.addEventListener('pointerdown', (e) => {
@@ -487,7 +542,7 @@ export class CinemaPlayerController {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         const delta = e.key === 'ArrowRight' ? 5 : -5;
-        this.actions.onSeek(clamp(this.adapter.getCurrentTime() + delta, 0, dur));
+        this.seekToTime(clamp(this.adapter.getCurrentTime() + delta, 0, dur));
         this.syncTimelineUI();
       }
     });
@@ -548,7 +603,7 @@ export class CinemaPlayerController {
       this.loopA = a;
       this.loopB = b;
       soundEffects.play('success', true);
-      this.actions.onSeek(a);
+      this.seekToTime(a);
       if (this.adapter.isPaused()) {
         const res = this.adapter.play();
         if (res && typeof (res as Promise<void>).catch === 'function') {
@@ -600,7 +655,7 @@ export class CinemaPlayerController {
     // 1. A–B Segment Loop takes highest priority
     if (this.loopA !== null && this.loopB !== null) {
       if (t >= this.loopB || t < this.loopA - 0.5) {
-        this.actions.onSeek(this.loopA);
+        this.seekToTime(this.loopA);
       }
       return;
     }
@@ -632,7 +687,7 @@ export class CinemaPlayerController {
     if (nextCue && nextCue.start - t > 2.6) {
       this.lastGapSkipAt = now;
       const target = Math.max(t + 0.5, nextCue.start - 0.35);
-      this.actions.onSeek(target);
+      this.seekToTime(target);
       this.flashTapRipple('skip');
     }
   }

@@ -13,6 +13,8 @@ export const OFFLINE_PACK_CACHE_NAME = 'linguaplay-lesson-packs-v1';
 export const OFFLINE_PACK_MANIFEST_KEY = 'linguaplay_offline_packs_v1';
 export const MAX_STROKES_TO_PREWARM = 80;
 export const PARTIAL_STREAM_NOTE = 'Transcript & strokes cached (stream requires network)';
+export const YOUTUBE_PARTIAL_STREAM_NOTE =
+  'Transcript & strokes cached · YouTube stream requires internet';
 
 export type OfflinePackState = 'not-saved' | 'saving' | 'saved' | 'partial' | 'error';
 
@@ -384,8 +386,12 @@ export class OfflinePackStore {
         throw new Error('Offline save cancelled.');
       }
 
-      // 2. Cache media asset (graceful fallback on CORS/opaque or offline stream)
-      if (options.localMediaFile && cache) {
+      // 2. Cache media asset (skip stream fetch for YouTube lessons; graceful fallback on CORS/opaque)
+      const isYouTubeLesson = lesson.mediaKind === 'youtube' || Boolean(lesson.youtubeVideoId);
+      if (isYouTubeLesson) {
+        mediaCached = false;
+        note = YOUTUBE_PARTIAL_STREAM_NOTE;
+      } else if (options.localMediaFile && cache) {
         await cache.put(
           buildPackMediaKey(lesson.id),
           new Response(options.localMediaFile, {
@@ -584,17 +590,19 @@ export class OfflinePackStore {
         }
       }
 
-      const mediaResp = await cache.match(buildPackMediaKey(lesson.id));
-      if (mediaResp && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        const existingObjUrl = this.resolvedObjectUrls.get(lesson.id);
-        if (existingObjUrl) {
-          hydrated.videoUrl = existingObjUrl;
-        } else {
-          const blob = await mediaResp.blob();
-          if (blob && blob.size > 0) {
-            const objUrl = URL.createObjectURL(blob);
-            this.resolvedObjectUrls.set(lesson.id, objUrl);
-            hydrated.videoUrl = objUrl;
+      if (lesson.mediaKind !== 'youtube' && !lesson.youtubeVideoId) {
+        const mediaResp = await cache.match(buildPackMediaKey(lesson.id));
+        if (mediaResp && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          const existingObjUrl = this.resolvedObjectUrls.get(lesson.id);
+          if (existingObjUrl) {
+            hydrated.videoUrl = existingObjUrl;
+          } else {
+            const blob = await mediaResp.blob();
+            if (blob && blob.size > 0) {
+              const objUrl = URL.createObjectURL(blob);
+              this.resolvedObjectUrls.set(lesson.id, objUrl);
+              hydrated.videoUrl = objUrl;
+            }
           }
         }
       }

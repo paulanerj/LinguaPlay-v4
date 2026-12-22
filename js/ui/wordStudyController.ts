@@ -5,7 +5,8 @@
  *                  Grammar context, Phrase Explorer, and live YIN F0 Pitch-Tracking Shadowing Diagnostics.
  */
 
-import { AppState } from '../state.ts';
+import { AppState, stateManager } from '../state.ts';
+import { seekActiveExternalAdapter } from '../engineLoop.ts';
 import { dictionaryEngine, LexiconSearchHit } from '../dictionaryEngine.ts';
 import { getRendererScriptMode, renderSubtitleRow } from '../subtitleRenderer.ts';
 import { getHeatLabel } from '../frequencyHeatmap.ts';
@@ -100,7 +101,29 @@ export class WordStudyController {
   private exampleTranslationMode: 'natural' | 'literal' = 'natural';
 
   constructor(actions: WordStudyActions) {
-    this.actions = actions;
+    this.actions = {
+      ...actions,
+      onReplayInterval: (start, end) => {
+        actions.onReplayInterval(start, end);
+        seekActiveExternalAdapter(start, { end, play: true });
+      },
+      onReplayActive: () => {
+        actions.onReplayActive();
+        const state = stateManager.peekState();
+        const active = state.subtitles.find((s) => s.id === state.activeSubtitleId);
+        if (active) {
+          seekActiveExternalAdapter(active.start, { end: active.end, play: true });
+        }
+      },
+      onJumpToSubtitle: (subtitleId) => {
+        actions.onJumpToSubtitle(subtitleId);
+        const state = stateManager.peekState();
+        const target = state.subtitles.find((s) => String(s.id) === String(subtitleId));
+        if (target) {
+          seekActiveExternalAdapter(target.start);
+        }
+      }
+    };
     this.focusPanel = document.getElementById('focus-panel');
     this.explorerEl = document.getElementById('phrase-explorer');
     this.explorerContent = document.getElementById('phrase-explorer-content');

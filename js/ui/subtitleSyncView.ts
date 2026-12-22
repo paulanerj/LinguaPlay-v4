@@ -20,6 +20,7 @@ import {
   TimingAnchor
 } from '../engine/subtitleTimingOffset.ts';
 import { escapeHtml } from '../engine/sharedUtils.ts';
+import { getActiveMediaAdapter } from '../engine/mediaPlaybackAdapter.ts';
 import { soundEffects } from './soundEffects.ts';
 
 function formatClockSec(sec: number): string {
@@ -190,6 +191,11 @@ class SubtitleSyncViewController {
   }
 
   private getCurrentVideoTime(): number {
+    const adapter = getActiveMediaAdapter();
+    if (adapter) {
+      const t = adapter.getCurrentTime();
+      if (Number.isFinite(t)) return t;
+    }
     const video = document.querySelector<HTMLVideoElement>('video');
     return video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
   }

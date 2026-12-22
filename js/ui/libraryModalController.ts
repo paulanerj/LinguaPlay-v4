@@ -14,8 +14,10 @@ import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { tokenTrie } from '../tokenTrie.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { audioStageView } from './audioStageView.ts';
+import { youtubeStageView } from './youtubeStageView.ts';
 import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
 import { escapeHtml, formatClockTime } from '../engine/sharedUtils.ts';
+import { parseYouTubeUrl } from '../engine/youtubeUrlParser.ts';
 import { soundEffects } from './soundEffects.ts';
 import { vocabImporterModal } from './vocabImporterModal.ts';
 
@@ -75,7 +77,23 @@ interface CreateFormatCopy {
   textareaPlaceholder: string;
 }
 
-function getCreateFormatCopy(kind: 'video' | 'audio'): CreateFormatCopy {
+function getCreateFormatCopy(kind: 'video' | 'audio' | 'youtube'): CreateFormatCopy {
+  if (kind === 'youtube') {
+    return {
+      titlePlaceholder: 'e.g. Beijing Street Interview',
+      dropzoneAria: 'Upload or drop paired transcript (.srt, .vtt, .lrc, .txt) file',
+      dropzoneHtml:
+        'Drop paired <span class="font-mono">.srt/.vtt/.lrc/.txt</span> transcript here, or tap to browse',
+      fileInputAccept: '.srt,.vtt,.lrc,.txt',
+      mediaInputAccept: '.srt,.vtt,.lrc,.txt',
+      attachBtnLabel: 'Attach Transcript (.srt / .vtt / .lrc)',
+      removeBtnLabel: 'Remove File',
+      textareaLabelHtml:
+        'Or paste paired <span class="font-mono">.srt/.vtt/.lrc</span> or bilingual lines (<span class="font-mono">中文 | English</span>)',
+      textareaPlaceholder:
+        '1\n00:00:01,000 --> 00:00:04,500\n你好！今天我们一起用油管视频练习中文。'
+    };
+  }
   if (kind === 'audio') {
     return {
       titlePlaceholder: 'e.g. Beijing Morning Podcast',
@@ -122,6 +140,22 @@ const SAMPLE_LRC_SCRIPT = `[ti:Beijing Morning Podcast]
 [00:05.50]今天我们聊聊在北京坐地铁的日常体验。 | Today we're talking about riding the Beijing subway daily.
 [00:11.00]虽然早高峰人很多，但是非常准时方便。 | Although rush hour is crowded, it's super punctual and convenient.`;
 
+const SAMPLE_YOUTUBE_URL = 'https://youtu.be/dQw4w9WgXcQ?t=15s';
+const SAMPLE_YOUTUBE_SRT = `1
+00:00:01,000 --> 00:00:04,500
+大家好！今天我们一起看一段中文视频。
+Hello everyone! Today let's watch a Mandarin clip together.
+
+2
+00:00:05,000 --> 00:00:09,000
+你可以点击任何生词，马上查看拼音和例句。
+You can tap any unfamiliar word to inspect its pinyin and context.
+
+3
+00:00:09,500 --> 00:00:13,500
+还能随时调整字幕同步时间，反复跟读练习。
+You can also fine-tune subtitle sync anytime and shadow along.`;
+
 function renderBenchmarkCoverSvg(): string {
   return `
     <div class="lesson-art-fallback lesson-art-benchmark" aria-hidden="true">
@@ -159,10 +193,11 @@ export class LibraryModalController {
   private curatedFilter: CuratedFilter = 'all';
   private isOpen = false;
   private createError = '';
-  private createMediaKind: 'video' | 'audio' = 'video';
+  private createMediaKind: 'video' | 'audio' | 'youtube' = 'video';
   private pendingAudioFile: File | null = null;
   private pendingVideoFile: File | null = null;
   private pendingAudioDurationSec: number | undefined = undefined;
+  private pendingYouTubeUrl = '';
   private onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void;
 
   constructor(onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void) {
@@ -173,6 +208,7 @@ export class LibraryModalController {
     this.footerHost = document.getElementById('library-offline-footer-host');
 
     audioStageView.mount();
+    youtubeStageView.mount();
 
     document.getElementById('btn-open-library')?.addEventListener('click', () => this.open());
     document.getElementById('btn-close-library')?.addEventListener('click', () => this.close());
@@ -202,7 +238,9 @@ export class LibraryModalController {
 
       const mediaKindBtn = target.closest<HTMLElement>('[data-create-media-kind]');
       if (mediaKindBtn?.dataset.createMediaKind) {
-        const nextKind = mediaKindBtn.dataset.createMediaKind === 'audio' ? 'audio' : 'video';
+        const rawKind = mediaKindBtn.dataset.createMediaKind;
+        const nextKind: 'video' | 'audio' | 'youtube' =
+          rawKind === 'audio' ? 'audio' : rawKind === 'youtube' ? 'youtube' : 'video';
         this.createMediaKind = nextKind;
         soundEffects.play('tap', true);
         this.syncCreateMediaToggleUi();
@@ -262,7 +300,16 @@ export class LibraryModalController {
       if (target.closest('#btn-insert-sample-script')) {
         const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
         const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
-        if (this.createMediaKind === 'audio') {
+        const ytInput = document.getElementById('custom-lesson-youtube-url') as HTMLInputElement | null;
+        if (this.createMediaKind === 'youtube') {
+          if (titleEl && !titleEl.value.trim()) titleEl.value = 'Beijing Street Interview';
+          if (ytInput && !ytInput.value.trim()) {
+            ytInput.value = SAMPLE_YOUTUBE_URL;
+            this.pendingYouTubeUrl = SAMPLE_YOUTUBE_URL;
+            this.syncYouTubePreviewUi();
+          }
+          if (textEl) textEl.value = SAMPLE_YOUTUBE_SRT;
+        } else if (this.createMediaKind === 'audio') {
           if (titleEl && !titleEl.value.trim()) titleEl.value = 'Beijing Morning Podcast';
           if (textEl) textEl.value = SAMPLE_LRC_SCRIPT;
         } else {
@@ -314,6 +361,16 @@ export class LibraryModalController {
         e.preventDefault();
         const lesson = this.findLessonById(card.dataset.lessonId);
         if (lesson) void this.launchLesson(lesson);
+      }
+    });
+
+    // Live YouTube URL preview on input
+    this.modal?.addEventListener('input', (e) => {
+      const target = e.target as HTMLElement;
+      const ytInput = target.closest<HTMLInputElement>('#custom-lesson-youtube-url');
+      if (ytInput) {
+        this.pendingYouTubeUrl = ytInput.value;
+        this.syncYouTubePreviewUi();
       }
     });
 
@@ -399,6 +456,7 @@ export class LibraryModalController {
     // Hydrate cached SRT / cached media from Offline Pack Cache API before passing to RC-1 core
     const hydrated = await offlinePackStore.resolveLessonForPlayback(lesson);
     audioStageView.setActiveLesson(hydrated);
+    youtubeStageView.setActiveLesson(hydrated, resumeSec);
     this.onSelectLesson(hydrated, resumeSec);
   }
 
@@ -488,10 +546,18 @@ export class LibraryModalController {
     if (mediaInput) mediaInput.accept = copy.mediaInputAccept;
 
     const attachBtn = document.getElementById('btn-pick-audio-file');
-    if (attachBtn) attachBtn.textContent = copy.attachBtnLabel;
+    if (attachBtn) {
+      attachBtn.textContent = copy.attachBtnLabel;
+      attachBtn.classList.toggle('hidden', this.createMediaKind === 'youtube');
+    }
 
     const clearBtn = document.getElementById('btn-clear-pending-audio');
     if (clearBtn) clearBtn.textContent = copy.removeBtnLabel;
+
+    const ytSection = document.getElementById('custom-lesson-youtube-section');
+    if (ytSection) {
+      ytSection.classList.toggle('hidden', this.createMediaKind !== 'youtube');
+    }
 
     const textLabel = document.getElementById('custom-lesson-text-label');
     if (textLabel) textLabel.innerHTML = copy.textareaLabelHtml;
@@ -500,6 +566,52 @@ export class LibraryModalController {
     if (textArea) textArea.placeholder = copy.textareaPlaceholder;
 
     this.syncAudioStatusUi();
+    this.syncYouTubePreviewUi();
+  }
+
+  private syncYouTubePreviewUi() {
+    const previewEl = document.getElementById('custom-lesson-youtube-preview');
+    if (!previewEl) return;
+    const raw = this.pendingYouTubeUrl.trim();
+    if (!raw) {
+      previewEl.innerHTML = '';
+      previewEl.classList.add('hidden');
+      previewEl.classList.remove('is-error');
+      return;
+    }
+
+    const parsed = parseYouTubeUrl(raw);
+    if (!parsed) {
+      previewEl.classList.remove('hidden');
+      previewEl.classList.add('is-error');
+      previewEl.innerHTML = `
+        <div class="youtube-url-meta">
+          <span class="text-xs font-medium text-[var(--status-danger)]">Invalid YouTube URL or Video ID</span>
+          <span class="text-[11px] text-[var(--text-muted)]">Paste a youtube.com, youtu.be, /shorts/, /embed/ link, or 11-character ID.</span>
+        </div>
+      `;
+      return;
+    }
+
+    const startBadge =
+      parsed.startSeconds && parsed.startSeconds > 0
+        ? ` · Start at ${formatClockTime(parsed.startSeconds)}`
+        : '';
+
+    previewEl.classList.remove('hidden', 'is-error');
+    previewEl.innerHTML = `
+      <img
+        src="${escapeHtml(parsed.thumbnailUrl)}"
+        alt="YouTube video thumbnail"
+        class="youtube-url-thumb"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+      />
+      <div class="youtube-url-meta">
+        <span class="text-xs font-semibold text-[var(--text-primary)] truncate">YouTube Video Ready</span>
+        <span class="text-[11px] font-mono text-[var(--text-muted)] truncate" data-youtube-preview-id="${escapeHtml(parsed.videoId)}">ID: ${escapeHtml(parsed.videoId)}${escapeHtml(startBadge)}</span>
+      </div>
+    `;
   }
 
   private syncAudioStatusUi() {
@@ -565,13 +677,32 @@ export class LibraryModalController {
     const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
     const levelEl = document.getElementById('custom-lesson-level') as HTMLSelectElement | null;
     const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
+    const ytInput = document.getElementById('custom-lesson-youtube-url') as HTMLInputElement | null;
 
     const rawInput = textEl?.value || '';
-    const isAudio = this.createMediaKind === 'audio' || this.pendingAudioFile !== null;
-    const attachedFile = isAudio ? this.pendingAudioFile : this.pendingVideoFile;
+    const isYouTube = this.createMediaKind === 'youtube';
+    const isAudio = !isYouTube && (this.createMediaKind === 'audio' || this.pendingAudioFile !== null);
+    const attachedFile = isYouTube ? null : isAudio ? this.pendingAudioFile : this.pendingVideoFile;
     let mediaUrl: string | undefined;
+    let youtubeVideoId: string | undefined;
+    let youtubeStartSec: number | undefined;
 
-    if (attachedFile && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    if (isYouTube) {
+      const rawYt = (ytInput?.value || this.pendingYouTubeUrl || '').trim();
+      const parsed = parseYouTubeUrl(rawYt);
+      if (!parsed) {
+        soundEffects.play('error', true);
+        this.createError = 'Paste a valid YouTube link or 11-character video ID.';
+        const errEl = document.getElementById('custom-lesson-error');
+        if (errEl) {
+          errEl.textContent = this.createError;
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      youtubeVideoId = parsed.videoId;
+      youtubeStartSec = parsed.startSeconds;
+    } else if (attachedFile && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       mediaUrl = URL.createObjectURL(attachedFile);
     }
 
@@ -579,12 +710,14 @@ export class LibraryModalController {
       const created = customLessonStore.createLesson({
         title: titleEl?.value || '',
         level: levelEl?.value || 'HSK 2–3',
-        category: isAudio ? 'Audio Podcast' : 'Custom Script',
+        category: isYouTube ? 'YouTube' : isAudio ? 'Audio Podcast' : 'Custom Script',
         rawInput,
-        mediaKind: isAudio ? 'audio' : 'video',
+        mediaKind: isYouTube ? 'youtube' : isAudio ? 'audio' : 'video',
         audioFileName: isAudio ? this.pendingAudioFile?.name : undefined,
         durationSec: isAudio ? this.pendingAudioDurationSec : undefined,
-        mediaUrl
+        mediaUrl,
+        youtubeVideoId,
+        youtubeStartSec
       });
 
       if (attachedFile) {
@@ -599,6 +732,7 @@ export class LibraryModalController {
       this.pendingAudioFile = null;
       this.pendingVideoFile = null;
       this.pendingAudioDurationSec = undefined;
+      this.pendingYouTubeUrl = '';
       this.createMediaKind = 'video';
       this.createError = '';
       this.activeLessonId = created.id;
@@ -607,7 +741,8 @@ export class LibraryModalController {
       soundEffects.play('success', true);
       this.close();
       audioStageView.setActiveLesson(created);
-      this.onSelectLesson(created);
+      youtubeStageView.setActiveLesson(created, created.youtubeStartSec);
+      this.onSelectLesson(created, created.youtubeStartSec);
     } catch (err) {
       soundEffects.play('error', true);
       this.createError = err instanceof Error ? err.message : 'Unable to create lesson.';
@@ -623,6 +758,7 @@ export class LibraryModalController {
     this.activeLessonId = lessonId;
     const lesson = this.findLessonById(lessonId) || null;
     audioStageView.setActiveLesson(lesson);
+    youtubeStageView.setActiveLesson(lesson);
     if (this.isOpen) {
       this.renderView();
     }
@@ -806,9 +942,10 @@ export class LibraryModalController {
       this.listEl.innerHTML = `
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <span class="text-xs font-medium text-[var(--text-muted)]">Lesson Format</span>
-          <div class="segmented-control grid grid-cols-2" role="group" aria-label="Lesson media format">
-            <button type="button" class="segmented-btn py-1.5 px-3 text-xs ${this.createMediaKind === 'video' ? 'is-active' : ''}" data-create-media-kind="video" aria-pressed="${this.createMediaKind === 'video'}">Video / Script</button>
-            <button type="button" class="segmented-btn py-1.5 px-3 text-xs ${this.createMediaKind === 'audio' ? 'is-active' : ''}" data-create-media-kind="audio" aria-pressed="${this.createMediaKind === 'audio'}">Audio Podcast</button>
+          <div class="segmented-control lesson-format-segmented grid grid-cols-3" role="group" aria-label="Lesson media format">
+            <button type="button" class="segmented-btn py-1.5 px-2.5 text-xs ${this.createMediaKind === 'video' ? 'is-active' : ''}" data-create-media-kind="video" aria-pressed="${this.createMediaKind === 'video'}">Video / Script</button>
+            <button type="button" class="segmented-btn py-1.5 px-2.5 text-xs ${this.createMediaKind === 'audio' ? 'is-active' : ''}" data-create-media-kind="audio" aria-pressed="${this.createMediaKind === 'audio'}">Audio Podcast</button>
+            <button type="button" class="segmented-btn py-1.5 px-2.5 text-xs ${this.createMediaKind === 'youtube' ? 'is-active' : ''}" data-create-media-kind="youtube" aria-pressed="${this.createMediaKind === 'youtube'}">YouTube</button>
           </div>
         </div>
 
@@ -835,6 +972,19 @@ export class LibraryModalController {
           </div>
         </div>
 
+        <div id="custom-lesson-youtube-section" class="flex flex-col gap-1.5 ${this.createMediaKind === 'youtube' ? '' : 'hidden'}">
+          <label for="custom-lesson-youtube-url" class="text-xs font-medium text-[var(--text-muted)]">YouTube URL or Video ID</label>
+          <input
+            id="custom-lesson-youtube-url"
+            type="url"
+            class="transcript-search-input px-3"
+            placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
+            value="${escapeHtml(this.pendingYouTubeUrl)}"
+            autocomplete="off"
+          />
+          <div id="custom-lesson-youtube-preview" class="youtube-url-preview hidden"></div>
+        </div>
+
         <div
           id="custom-lesson-dropzone"
           class="lesson-dropzone"
@@ -848,7 +998,7 @@ export class LibraryModalController {
             ${copy.dropzoneHtml}
           </div>
           <div class="flex items-center justify-center gap-2 mt-2">
-            <button id="btn-pick-audio-file" type="button" class="studio-btn text-xs py-1 px-2.5 min-h-[32px]">
+            <button id="btn-pick-audio-file" type="button" class="studio-btn text-xs py-1 px-2.5 min-h-[32px] ${this.createMediaKind === 'youtube' ? 'hidden' : ''}">
               ${escapeHtml(copy.attachBtnLabel)}
             </button>
             <button id="btn-clear-pending-audio" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2 min-h-[32px] ${hasPendingMedia ? '' : 'hidden'}">
@@ -883,12 +1033,13 @@ export class LibraryModalController {
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-1">
-          <span class="text-xs text-[var(--text-muted)]">Auto-timed, segmented, and saved locally for offline study.</span>
+          <span class="text-xs text-[var(--text-muted)]">Auto-timed, segmented, and saved locally for study.</span>
           <button id="btn-create-custom-lesson" type="button" class="studio-btn studio-btn-primary min-h-[42px] px-4 shrink-0">
             Create &amp; Study
           </button>
         </div>
       `;
+      this.syncYouTubePreviewUi();
       return;
     }
 
@@ -898,7 +1049,7 @@ export class LibraryModalController {
         this.listEl.innerHTML = `
           <p class="text-sm font-medium text-[var(--text-primary)] m-0">No custom lessons yet</p>
           <p class="text-xs text-[var(--text-muted)] m-0 max-w-[38ch] leading-relaxed">
-            Import a Mandarin MP3 podcast + LRC transcript, or paste any dialogue or bilingual SRT/VTT to study offline.
+            Pair a YouTube video with subtitles, import a Mandarin MP3 podcast + LRC, or paste any dialogue or SRT/VTT.
           </p>
           <button type="button" class="studio-btn studio-btn-primary text-xs min-h-[40px]" data-library-view="create">
             + Create First Lesson
@@ -912,12 +1063,14 @@ export class LibraryModalController {
         .map((lesson) => {
           const isActive = lesson.id === this.activeLessonId;
           const isAudio = lesson.mediaKind === 'audio';
+          const isYouTube = lesson.mediaKind === 'youtube';
           const offlineEntry = offlinePackStore.getOfflinePackStatus(lesson.id);
           return `
             <div class="library-lesson-card ${isActive ? 'is-active' : ''}" data-lesson-id="${escapeHtml(lesson.id)}" role="button" tabindex="0">
               <div class="flex items-center justify-between gap-2 w-full">
                 <span class="font-[var(--font-display)] text-sm font-semibold text-[var(--text-primary)] text-left truncate">${escapeHtml(lesson.title)}</span>
                 <span class="flex items-center gap-1.5 shrink-0">
+                  ${isYouTube ? '<span class="youtube-lesson-badge" data-youtube-badge="true">YouTube</span>' : ''}
                   ${isAudio ? '<span class="audio-lesson-badge" data-audio-badge="true">Audio</span>' : ''}
                   <span class="text-xs font-mono text-[var(--accent-primary)]">${escapeHtml(lesson.level)}</span>
                 </span>
@@ -925,6 +1078,7 @@ export class LibraryModalController {
               <div class="flex items-center justify-between gap-2 w-full mt-2">
                 <div class="metadata-line mt-0 text-xs">
                   <span class="tabular-nums">${lesson.lineCount} lines</span>
+                  ${isYouTube && lesson.youtubeVideoId ? `<span aria-hidden="true">·</span><span class="font-mono text-[11px] truncate max-w-[110px]">${escapeHtml(lesson.youtubeVideoId)}</span>` : ''}
                   ${lesson.audioFileName ? `<span aria-hidden="true">·</span><span class="truncate max-w-[130px]">${escapeHtml(lesson.audioFileName)}</span>` : ''}
                   ${isActive ? '<span aria-hidden="true">·</span><span class="text-[var(--accent-primary)] font-medium">Now Playing</span>' : ''}
                 </div>

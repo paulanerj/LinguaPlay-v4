@@ -139,11 +139,32 @@ export class HtmlMediaPlaybackAdapter implements MediaPlaybackAdapter {
 }
 
 let activeMediaAdapter: MediaPlaybackAdapter | null = null;
+let baseHtmlMediaAdapter: HtmlMediaPlaybackAdapter | null = null;
+const adapterListeners: Array<(adapter: MediaPlaybackAdapter | null) => void> = [];
 
 export function setActiveMediaAdapter(adapter: MediaPlaybackAdapter | null): void {
+  if (adapter instanceof HtmlMediaPlaybackAdapter) {
+    baseHtmlMediaAdapter = adapter;
+  }
   activeMediaAdapter = adapter;
+  adapterListeners.forEach((fn) => fn(adapter));
 }
 
 export function getActiveMediaAdapter(): MediaPlaybackAdapter | null {
   return activeMediaAdapter;
 }
+
+export function getHtmlMediaAdapter(): HtmlMediaPlaybackAdapter | null {
+  return baseHtmlMediaAdapter;
+}
+
+export function subscribeActiveMediaAdapter(
+  fn: (adapter: MediaPlaybackAdapter | null) => void
+): () => void {
+  adapterListeners.push(fn);
+  return () => {
+    const idx = adapterListeners.indexOf(fn);
+    if (idx >= 0) adapterListeners.splice(idx, 1);
+  };
+}
+

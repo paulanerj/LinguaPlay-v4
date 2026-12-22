@@ -12,6 +12,8 @@ import { buildReviewQueue } from './reviewQueue.ts';
 import { guidedLearningController } from './guidedLearningController.ts';
 import { sessionScheduler } from './sessionScheduler.ts';
 import { dictionaryEngine } from './dictionaryEngine.ts';
+import { syncSubtitles } from './subtitleSync.ts';
+import { getActiveMediaAdapter } from './engine/mediaPlaybackAdapter.ts';
 
 export type EngineEvent =
   | { type: 'SUBTITLE_TRANSITION', subtitleId: number | null, tokens: string[] }
@@ -324,3 +326,113 @@ export class EngineLoop {
 }
 
 export const engineLoop = new EngineLoop();
+
+/**
+ * Phase 54 — RC-1 Clock Bridge for External Media Adapters (YouTube).
+ * Reads adapter.getCurrentTime() as the sole read-only temporal authority
+ * and feeds frozen syncSubtitles(currentTime) directly without independent subtitle timers.
+ */
+let bridgeRafId: number | null = null;
+let bridgeIntervalId: ReturnType<typeof setInterval> | null = null;
+let bridgeTickCallback: ((time: number, duration: number) => void) | null = null;
+let activeExternalIntervalEnd: number | null = null;
+
+export function syncFromActiveMediaAdapter(): number | null {
+  const adapter = getActiveMediaAdapter();
+  if (!adapter || adapter.getKind() !== 'youtube') return null;
+
+  const currentTime = adapter.getCurrentTime();
+  if (!Number.isFinite(currentTime)) return null;
+
+  if (
+    activeExternalIntervalEnd !== null &&
+    !adapter.isPaused() &&
+    currentTime >= activeExternalIntervalEnd
+  ) {
+    adapter.pause();
+    activeExternalIntervalEnd = null;
+  }
+
+  stateManager.updateCurrentTime(currentTime);
+  syncSubtitles(currentTime);
+  return currentTime;
+}
+
+export function startMediaAdapterClockBridge(
+  onTick?: (time: number, duration: number) => void
+): void {
+  stopMediaAdapterClockBridge();
+  bridgeTickCallback = onTick || null;
+
+  const tick = () => {
+    const adapter = getActiveMediaAdapter();
+    if (!adapter || adapter.getKind() !== 'youtube') {
+      stopMediaAdapterClockBridge();
+      return;
+    }
+
+    const t = syncFromActiveMediaAdapter();
+    if (t !== null && bridgeTickCallback) {
+      bridgeTickCallback(t, adapter.getDuration());
+    }
+  };
+
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    const loop = () => {
+      const adapter = getActiveMediaAdapter();
+      if (!adapter || adapter.getKind() !== 'youtube') {
+        bridgeRafId = null;
+        return;
+      }
+      tick();
+      bridgeRafId = window.requestAnimationFrame(loop);
+    };
+    bridgeRafId = window.requestAnimationFrame(loop);
+  } else {
+    bridgeIntervalId = setInterval(tick, 120);
+  }
+}
+
+export function stopMediaAdapterClockBridge(): void {
+  if (bridgeRafId !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    window.cancelAnimationFrame(bridgeRafId);
+  }
+  bridgeRafId = null;
+  if (bridgeIntervalId !== null) {
+    clearInterval(bridgeIntervalId);
+    bridgeIntervalId = null;
+  }
+  bridgeTickCallback = null;
+  activeExternalIntervalEnd = null;
+}
+
+export function seekActiveExternalAdapter(
+  startSeconds: number,
+  options: { end?: number; play?: boolean } = {}
+): boolean {
+  const adapter = getActiveMediaAdapter();
+  if (!adapter || adapter.getKind() !== 'youtube') return false;
+
+  const target = Number.isFinite(startSeconds) && startSeconds >= 0 ? startSeconds : 0;
+  activeExternalIntervalEnd =
+    typeof options.end === 'number' && Number.isFinite(options.end) && options.end > target
+      ? options.end
+      : null;
+
+  adapter.seekTo(target);
+  stateManager.updateCurrentTime(target);
+  syncSubtitles(target);
+  if (options.play) {
+    void adapter.play();
+  }
+  return true;
+}
+
+export function pauseActiveExternalAdapter(): boolean {
+  const adapter = getActiveMediaAdapter();
+  if (!adapter || adapter.getKind() !== 'youtube') return false;
+  activeExternalIntervalEnd = null;
+  adapter.pause();
+  return true;
+}
+

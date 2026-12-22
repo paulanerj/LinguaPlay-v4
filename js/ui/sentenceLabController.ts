@@ -26,6 +26,7 @@ import {
 } from '../engine/pitchTracker.ts';
 import { progressStore } from '../engine/progressStore.ts';
 import { escapeHtml } from '../engine/sharedUtils.ts';
+import { pauseActiveExternalAdapter, seekActiveExternalAdapter } from '../engineLoop.ts';
 import { soundEffects } from './soundEffects.ts';
 
 export type LabSubMode = 'builder' | 'cloze' | 'dictate' | 'shadow' | 'grammar';
@@ -95,7 +96,23 @@ export class SentenceLabController {
   private grammarExpandedPatternId: string | null = null;
 
   constructor(actions: SentenceLabActions) {
-    this.actions = actions;
+    this.actions = {
+      ...actions,
+      onReplaySubtitle: (subtitle) => {
+        actions.onReplaySubtitle(subtitle);
+        seekActiveExternalAdapter(subtitle.start, { end: subtitle.end, play: true });
+      },
+      onPauseVideo: () => {
+        actions.onPauseVideo();
+        pauseActiveExternalAdapter();
+      },
+      onJumpToSubtitle: actions.onJumpToSubtitle
+        ? (subtitle) => {
+            actions.onJumpToSubtitle?.(subtitle);
+            seekActiveExternalAdapter(subtitle.start);
+          }
+        : undefined
+    };
     this.workspace = document.getElementById('sentence-lab-workspace');
     this.analysisEl = document.getElementById('sentence-analysis');
     this.feedbackEl = document.getElementById('sentence-lab-feedback');

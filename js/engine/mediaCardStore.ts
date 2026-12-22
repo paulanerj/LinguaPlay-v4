@@ -12,6 +12,7 @@ import {
   scheduleFSRSReview
 } from './fsrsEngine.ts';
 import { wordNotesStore } from './wordNotesStore.ts';
+import { getActiveMediaAdapter } from './mediaPlaybackAdapter.ts';
 
 export interface MediaFlashcard {
   token: string;
@@ -31,6 +32,10 @@ export interface MediaFlashcard {
 const STORAGE_KEY = 'linguaplay_media_cards_v2';
 
 export function captureVideoThumbnail(video: HTMLVideoElement | null): string | undefined {
+  const activeAdapter = getActiveMediaAdapter();
+  if (activeAdapter && !activeAdapter.canCaptureFrame()) {
+    return undefined;
+  }
   if (!video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
     return undefined;
   }

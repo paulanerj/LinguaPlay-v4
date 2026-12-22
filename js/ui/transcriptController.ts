@@ -25,6 +25,7 @@ import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { bookmarkStore } from '../engine/bookmarkStore.ts';
 import { soundEffects } from './soundEffects.ts';
 import { matchesHskTranscriptFilter } from '../engine/hskBands.ts';
+import { seekActiveExternalAdapter } from '../engineLoop.ts';
 import { subtitleSyncView } from './subtitleSyncView.ts';
 
 export type TranscriptFilter = 'all' | 'iplus1' | 'saved' | 'new' | 'bookmarked' | 'hsk12' | 'hsk34' | 'hsk56';
@@ -119,7 +120,27 @@ export class TranscriptController {
   private searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
   constructor(actions: TranscriptActions) {
-    this.actions = actions;
+    this.actions = {
+      ...actions,
+      onSeekToLine: (start) => {
+        actions.onSeekToLine(start);
+        seekActiveExternalAdapter(start);
+      },
+      onScrubToLine: (sub) => {
+        actions.onScrubToLine(sub);
+        seekActiveExternalAdapter(sub.start);
+      },
+      onReplayLine: (start, end) => {
+        actions.onReplayLine(start, end);
+        seekActiveExternalAdapter(start, { end, play: true });
+      },
+      onLoopLine: actions.onLoopLine
+        ? (sub) => {
+            actions.onLoopLine?.(sub);
+            seekActiveExternalAdapter(sub.start, { end: sub.end, play: true });
+          }
+        : undefined
+    };
     this.container = document.getElementById('transcript-panel');
     this.metaEl = document.getElementById('transcript-meta');
     this.followBtn = document.getElementById('btn-jump-active');

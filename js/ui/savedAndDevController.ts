@@ -31,6 +31,7 @@ import { WritingLabUpdate, WritingLabWidget } from './writingLabWidget.ts';
 import { getSentenceTranslation } from './translationService.ts';
 import { ankiExportView } from './ankiExportView.ts';
 import { escapeHtml } from '../engine/sharedUtils.ts';
+import { seekActiveExternalAdapter } from '../engineLoop.ts';
 import { soundEffects } from './soundEffects.ts';
 
 export interface SavedAndDevActions {
@@ -102,7 +103,13 @@ export class SavedAndDevController {
   private reviewWritingLab = new WritingLabWidget();
 
   constructor(actions: SavedAndDevActions) {
-    this.actions = actions;
+    this.actions = {
+      ...actions,
+      onReplayInterval: (start, end) => {
+        actions.onReplayInterval(start, end);
+        seekActiveExternalAdapter(start, { end, play: true });
+      }
+    };
     this.savedContainer = document.getElementById('saved-panel-content');
     this.devContainer = document.getElementById('dev-panel-content');
 

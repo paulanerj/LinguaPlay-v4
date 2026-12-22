@@ -554,6 +554,213 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
       expect(isClipped, 'Idle mini-player text must not truncate on 390px phone').toBe(false);
     }
   });
+
+  test('Sprint 7: YouTube Embed Format Sync, Paired Immersion Stage & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const openLibrarySelector = isMobile ? '#btn-open-library-mobile' : '#btn-open-library';
+
+    // Inject deterministic YT.Player stub BEFORE app boot so we verify zero-network offline-safe E2E playback
+    await page.addInitScript(() => {
+      const mockRegistry: {
+        instances: Array<{
+          videoId: string;
+          currentTime: number;
+          duration: number;
+          state: number;
+          rate: number;
+          muted: boolean;
+          volume: number;
+          destroyed: boolean;
+          onStateChange?: (ev: { data: number }) => void;
+        }>;
+      } = { instances: [] };
+
+      (window as unknown as Record<string, unknown>).__mockYtRegistry = mockRegistry;
+
+      class MockYTPlayer {
+        private record: (typeof mockRegistry.instances)[number];
+        private hostEl: HTMLElement | null;
+
+        constructor(
+          elementOrId: string | HTMLElement,
+          opts: {
+            videoId: string;
+            playerVars?: { start?: number };
+            events?: {
+              onReady?: () => void;
+              onStateChange?: (ev: { data: number }) => void;
+            };
+          }
+        ) {
+          this.hostEl =
+            typeof elementOrId === 'string'
+              ? document.getElementById(elementOrId)
+              : elementOrId;
+
+          this.record = {
+            videoId: opts.videoId,
+            currentTime: opts.playerVars?.start ?? 0,
+            duration: 180,
+            state: 2,
+            rate: 1,
+            muted: false,
+            volume: 100,
+            destroyed: false,
+            onStateChange: opts.events?.onStateChange
+          };
+          mockRegistry.instances.push(this.record);
+
+          if (this.hostEl) {
+            const iframe = document.createElement('iframe');
+            iframe.setAttribute('data-mock-youtube-iframe', opts.videoId);
+            iframe.src = 'about:blank';
+            this.hostEl.appendChild(iframe);
+          }
+
+          setTimeout(() => {
+            opts.events?.onReady?.();
+          }, 10);
+        }
+
+        playVideo() {
+          this.record.state = 1;
+          this.record.onStateChange?.({ data: 1 });
+        }
+        pauseVideo() {
+          this.record.state = 2;
+          this.record.onStateChange?.({ data: 2 });
+        }
+        seekTo(sec: number) {
+          this.record.currentTime = sec;
+        }
+        getCurrentTime() {
+          return this.record.currentTime;
+        }
+        getDuration() {
+          return this.record.duration;
+        }
+        getPlayerState() {
+          return this.record.state;
+        }
+        setPlaybackRate(r: number) {
+          this.record.rate = r;
+        }
+        getPlaybackRate() {
+          return this.record.rate;
+        }
+        mute() {
+          this.record.muted = true;
+        }
+        unMute() {
+          this.record.muted = false;
+        }
+        isMuted() {
+          return this.record.muted;
+        }
+        setVolume(v: number) {
+          this.record.volume = v;
+        }
+        getVolume() {
+          return this.record.volume;
+        }
+        destroy() {
+          this.record.destroyed = true;
+          if (this.hostEl) this.hostEl.innerHTML = '';
+        }
+      }
+
+      (window as unknown as Record<string, unknown>).YT = {
+        Player: MockYTPlayer
+      };
+    });
+
+    await bootAppCleanly(page);
+
+    // 1. Zero Startup Overhead: YouTube IFrame API script must NOT be loaded on app boot
+    const ytScriptCountOnBoot = await page.evaluate(
+      () => document.querySelectorAll('script[src*="youtube.com/iframe_api"]').length
+    );
+    expect(ytScriptCountOnBoot, 'No YouTube IFrame API script on initial boot').toBe(0);
+
+    const baseline = await measureVideoSurface(page);
+
+    // 2. Open Library -> + Create and verify 3-way format toggle sync & zero horizontal overflow
+    await page.locator(openLibrarySelector).click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await page.locator('[data-library-view="create"]').click();
+
+    await expect(page.locator('[data-create-media-kind="video"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#custom-lesson-youtube-section')).toBeHidden();
+
+    await page.locator('[data-create-media-kind="audio"]').click();
+    await expect(page.locator('[data-create-media-kind="audio"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#custom-lesson-youtube-section')).toBeHidden();
+
+    await page.locator('[data-create-media-kind="youtube"]').click();
+    await expect(page.locator('[data-create-media-kind="youtube"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#custom-lesson-youtube-section')).toBeVisible();
+    await expect(page.locator('#btn-pick-audio-file')).toBeHidden();
+
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(hasHorizontalOverflow, '3-way format toggle must not overflow viewport').toBe(false);
+
+    // 3. Enter YouTube URL + paired Mandarin SRT and assert live thumbnail/ID preview
+    await page.locator('#custom-lesson-title').fill('YouTube Beijing Street Chat');
+    await page.locator('#custom-lesson-youtube-url').fill('https://youtu.be/dQw4w9WgXcQ?t=1m30s');
+    await expect(page.locator('[data-youtube-preview-id="dQw4w9WgXcQ"]')).toBeVisible();
+    await expect(page.locator('#custom-lesson-youtube-preview')).toContainText('1:30');
+
+    const pairedSrt = [
+      '1',
+      '00:00:01,000 --> 00:00:04,500',
+      '大家好！欢迎来到北京街头中文课堂。',
+      'Hello everyone! Welcome to Beijing street Mandarin class.',
+      '',
+      '2',
+      '00:00:05,000 --> 00:00:09,000',
+      '今天我们用油管视频和字幕一起学习生词。',
+      'Today we use YouTube video and subtitles to study new words.'
+    ].join('\n');
+
+    await page.locator('#custom-lesson-text').fill(pairedSrt);
+    await page.locator('#btn-create-custom-lesson').click();
+
+    // 4. Verify YouTube stage activates with Zero Video Jump (<= 1px) and paired interactive subtitles sync
+    await expect(page.locator('#video-surface')).toHaveClass(/is-youtube-stage/);
+    await expect(page.locator('#youtube-stage-overlay')).toBeVisible();
+    await expect(page.locator('[data-mock-youtube-iframe="dQw4w9WgXcQ"]')).toBeAttached();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'enter YouTube immersion stage');
+
+    await expect(page.locator('#transcript-panel .subtitle-row')).toHaveCount(2);
+
+    // Advance mock YouTube clock into Cue 1 and verify RC-1 Clock Bridge renders interactive Hanzi overlay
+    await page.evaluate(() => {
+      const reg = (window as unknown as {
+        __mockYtRegistry?: { instances: Array<{ currentTime: number }> };
+      }).__mockYtRegistry;
+      const last = reg?.instances[reg.instances.length - 1];
+      if (last) last.currentTime = 2.0;
+    });
+    await expect(page.locator('#subtitle-display .token')).not.toHaveCount(0);
+    await expect(page.locator('#subtitle-display')).toContainText('北京');
+
+    // 5. Verify My Lessons displays clean YouTube badge and switching back to curated video restores stage cleanly
+    await page.locator(openLibrarySelector).click();
+    await page.locator('[data-library-view="custom"]').click();
+    await expect(page.locator('[data-youtube-badge="true"]')).toHaveText('YouTube');
+
+    await page.locator('[data-library-view="curated"]').click();
+    await page.locator('[data-lesson-id="princess_iron_fan"]').click();
+
+    await expect(page.locator('#video-surface')).not.toHaveClass(/is-youtube-stage/);
+    await expect(page.locator('#youtube-stage-overlay')).toBeHidden();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'return to curated video lesson');
+  });
 });
+
 
 

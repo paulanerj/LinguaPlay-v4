@@ -13,6 +13,7 @@ import { getSubtitleTokens } from '../subtitleRenderer.ts';
 import { analyzeComprehension } from './comprehensibleInput.ts';
 import { convertLrcToSrt, isLrcText } from './lrcParser.ts';
 import { formatSrtTimestamp, readStorageJson, writeStorageJson } from './sharedUtils.ts';
+import { buildYouTubeThumbnailUrl, isValidYouTubeVideoId } from './youtubeUrlParser.ts';
 
 const STORAGE_KEY = 'linguaplay_custom_lessons_v1';
 const DEFAULT_VIDEO = 'https://www.w3schools.com/html/mov_bbb.mp4';
@@ -20,9 +21,11 @@ const DEFAULT_VIDEO = 'https://www.w3schools.com/html/mov_bbb.mp4';
 export interface CustomLessonRecord extends CuratedLesson {
   isCustom: true;
   createdAt: string;
-  mediaKind?: 'video' | 'audio';
+  mediaKind?: 'video' | 'audio' | 'youtube';
   audioFileName?: string;
   durationSec?: number;
+  youtubeVideoId?: string;
+  youtubeStartSec?: number;
 }
 
 export interface SceneVocabItem {
@@ -146,17 +149,42 @@ class CustomLessonStore {
     level: string;
     category: string;
     rawInput: string;
-    mediaKind?: 'video' | 'audio';
+    mediaKind?: 'video' | 'audio' | 'youtube';
     audioFileName?: string;
     durationSec?: number;
     mediaUrl?: string;
+    youtubeVideoId?: string;
+    youtubeStartSec?: number;
   }): CustomLessonRecord {
     const { srt, lineCount } = buildSrtFromPastedInput(params.rawInput);
     if (!srt || lineCount === 0) {
       throw new Error('Paste at least one Chinese sentence, LRC, or SRT subtitle cue.');
     }
 
-    const mediaKind = params.mediaKind === 'audio' ? 'audio' : 'video';
+    const mediaKind: 'video' | 'audio' | 'youtube' =
+      params.mediaKind === 'audio'
+        ? 'audio'
+        : params.mediaKind === 'youtube'
+          ? 'youtube'
+          : 'video';
+
+    let validatedYouTubeId: string | undefined;
+    let validatedStartSec: number | undefined;
+    if (mediaKind === 'youtube') {
+      const candidateId = (params.youtubeVideoId || '').trim();
+      if (!isValidYouTubeVideoId(candidateId)) {
+        throw new Error('Paste a valid YouTube link or 11-character video ID.');
+      }
+      validatedYouTubeId = candidateId;
+      if (
+        typeof params.youtubeStartSec === 'number' &&
+        Number.isFinite(params.youtubeStartSec) &&
+        params.youtubeStartSec > 0
+      ) {
+        validatedStartSec = Math.floor(params.youtubeStartSec);
+      }
+    }
+
     const cleanTitle = params.title.trim() || `Custom Lesson ${this.lessons.length + 1}`;
     const durationLabel =
       params.durationSec && Number.isFinite(params.durationSec) && params.durationSec > 0
@@ -167,18 +195,29 @@ class CustomLessonStore {
       id: `custom_${Date.now()}`,
       title: cleanTitle,
       subtitle:
-        mediaKind === 'audio'
-          ? `Audio immersion${params.audioFileName ? ` · ${params.audioFileName}` : ''}`
-          : 'Custom imported Mandarin study script',
+        mediaKind === 'youtube'
+          ? 'YouTube immersion · Paired transcript'
+          : mediaKind === 'audio'
+            ? `Audio immersion${params.audioFileName ? ` · ${params.audioFileName}` : ''}`
+            : 'Custom imported Mandarin study script',
       level: params.level || 'Custom',
-      category: params.category || (mediaKind === 'audio' ? 'Audio Podcast' : 'My Script'),
-      videoUrl: params.mediaUrl || DEFAULT_VIDEO,
+      category:
+        params.category ||
+        (mediaKind === 'youtube'
+          ? 'YouTube'
+          : mediaKind === 'audio'
+            ? 'Audio Podcast'
+            : 'My Script'),
+      videoUrl: mediaKind === 'youtube' ? '' : params.mediaUrl || DEFAULT_VIDEO,
+      coverImage: validatedYouTubeId ? buildYouTubeThumbnailUrl(validatedYouTubeId) : undefined,
       inlineSrt: srt,
       lineCount,
       durationLabel,
       durationSec: params.durationSec,
       mediaKind,
       audioFileName: params.audioFileName,
+      youtubeVideoId: validatedYouTubeId,
+      youtubeStartSec: validatedStartSec,
       isCustom: true,
       createdAt: new Date().toISOString()
     };
@@ -205,21 +244,47 @@ class CustomLessonStore {
       if (!item || typeof item.id !== 'string' || typeof item.inlineSrt !== 'string') continue;
       if (existingIds.has(item.id)) continue;
       existingIds.add(item.id);
-      const mediaKind: 'video' | 'audio' = item.mediaKind === 'audio' ? 'audio' : 'video';
+
+      const hasValidYtId =
+        typeof item.youtubeVideoId === 'string' && isValidYouTubeVideoId(item.youtubeVideoId.trim());
+      const mediaKind: 'video' | 'audio' | 'youtube' =
+        item.mediaKind === 'youtube' && hasValidYtId
+          ? 'youtube'
+          : item.mediaKind === 'audio'
+            ? 'audio'
+            : 'video';
+
+      const youtubeVideoId = mediaKind === 'youtube' ? item.youtubeVideoId!.trim() : undefined;
+      const youtubeStartSec =
+        mediaKind === 'youtube' &&
+        typeof item.youtubeStartSec === 'number' &&
+        Number.isFinite(item.youtubeStartSec) &&
+        item.youtubeStartSec > 0
+          ? Math.floor(item.youtubeStartSec)
+          : undefined;
+
       const rawUrl = typeof item.videoUrl === 'string' ? item.videoUrl : '';
       const isTransientBlob = rawUrl.startsWith('blob:');
-      const safeUrl = isTransientBlob
-        ? mediaKind === 'audio'
+      const safeUrl =
+        mediaKind === 'youtube'
           ? ''
-          : DEFAULT_VIDEO
-        : rawUrl || (mediaKind === 'audio' ? '' : DEFAULT_VIDEO);
+          : isTransientBlob
+            ? mediaKind === 'audio'
+              ? ''
+              : DEFAULT_VIDEO
+            : rawUrl || (mediaKind === 'audio' ? '' : DEFAULT_VIDEO);
 
       this.lessons.push({
         ...item,
         isCustom: true,
         mediaKind,
         videoUrl: safeUrl,
+        coverImage:
+          item.coverImage ||
+          (youtubeVideoId ? buildYouTubeThumbnailUrl(youtubeVideoId) : undefined),
         audioFileName: typeof item.audioFileName === 'string' ? item.audioFileName : undefined,
+        youtubeVideoId,
+        youtubeStartSec,
         durationSec:
           typeof item.durationSec === 'number' && Number.isFinite(item.durationSec) && item.durationSec > 0
             ? item.durationSec
