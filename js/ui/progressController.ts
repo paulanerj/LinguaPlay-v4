@@ -18,16 +18,8 @@ import { CuratedLesson, LESSON_CATALOG } from '../data/lessonCatalog.ts';
 import { soundEffects } from './soundEffects.ts';
 import { vocabImporterModal } from './vocabImporterModal.ts';
 import { HskSystem } from '../engine/hskBands.ts';
+import { escapeHtml } from '../engine/sharedUtils.ts';
 import { renderHskBandsCard } from './hskBandsView.ts';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export interface ProgressControllerActions {
   onOpenReviewTab: () => void;

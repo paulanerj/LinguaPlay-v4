@@ -26,6 +26,9 @@ export interface CuratedLesson {
   coverImage?: string;
   featured?: boolean;
   translations?: Record<string, string>;
+  mediaKind?: 'video' | 'audio';
+  audioFileName?: string;
+  durationSec?: number;
 }
 
 const DEFAULT_VIDEO = 'https://www.w3schools.com/html/mov_bbb.mp4';

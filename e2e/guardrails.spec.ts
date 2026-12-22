@@ -281,4 +281,279 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
       expect(obs.tokens.length).toBeGreaterThan(0);
     }
   });
+
+  test('Sprint 3: Audio Podcast + LRC Stage (Zero Video Jump) & Offline Lesson Packs', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const openLibrarySelector = isMobile ? '#btn-open-library-mobile' : '#btn-open-library';
+    await bootAppCleanly(page);
+
+    const baseline = await measureVideoSurface(page);
+    expect(baseline.width).toBeGreaterThan(200);
+    expect(baseline.height).toBeGreaterThan(100);
+
+    // 1. Open Library and verify Offline Storage footer + per-lesson Save Offline / Remove flow
+    await page.locator(openLibrarySelector).click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('#library-offline-footer')).toBeVisible();
+    await expect(page.locator('#library-offline-footer')).toContainText('0 packs saved');
+
+    const saveCommuteBtn = page.locator('[data-offline-save="morning_commute"]');
+    await expect(saveCommuteBtn).toBeVisible();
+    await saveCommuteBtn.click();
+
+    const removeCommuteBtn = page.locator('[data-offline-remove="morning_commute"]');
+    await expect(removeCommuteBtn).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#library-offline-footer')).toContainText('1 pack saved');
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'save offline pack in Library');
+
+    await removeCommuteBtn.click();
+    await expect(saveCommuteBtn).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#library-offline-footer')).toContainText('0 packs saved');
+
+    // 2. Create an Audio Podcast + synced LRC lesson via + Create studio
+    await page.locator('[data-library-view="create"]').click();
+    await page.locator('[data-create-media-kind="audio"]').click();
+    await page.locator('#btn-insert-sample-script').click();
+    await page.locator('#btn-create-custom-lesson').click();
+
+    // 3. Assert Audio Stage overlay is active inside #video-surface with Zero Video Jump (<= 1px)
+    await expect(page.locator('#audio-stage-overlay')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#video-surface')).toHaveClass(/is-audio-stage/);
+    await expect(page.locator('#transcript-panel .transcript-row')).toHaveCount(3, {
+      timeout: 10_000
+    });
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'enter Audio Podcast lesson');
+
+    // Verify zero horizontal overflow in Audio Podcast mode
+    const overflowMetrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflowMetrics.scrollWidth,
+      `Horizontal overflow in Audio Podcast mode (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflowMetrics.innerWidth);
+
+    // 4. Verify Audio badge in My Lessons and switch back to curated Video lesson with Zero Video Jump
+    await page.locator(openLibrarySelector).click();
+    await page.locator('[data-library-view="custom"]').click();
+    await expect(page.locator('[data-audio-badge="true"]').first()).toBeVisible();
+
+    await page.locator('[data-library-view="curated"]').click();
+    await page.locator('[data-lesson-id="morning_commute"]').click();
+
+    await expect(page.locator('#audio-stage-overlay')).toBeHidden({ timeout: 10_000 });
+    await expect(page.locator('#video-surface')).not.toHaveClass(/is-audio-stage/);
+    assertZeroVideoJump(
+      baseline,
+      await measureVideoSurface(page),
+      'return from Audio Podcast to Video lesson'
+    );
+  });
+
+  test('Sprint 4: Handwriting & Radical Lookup Pad + Rich Anki Media Export (Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    await bootAppCleanly(page);
+
+    const baseline = await measureVideoSurface(page);
+    expect(baseline.width).toBeGreaterThan(200);
+    expect(baseline.height).toBeGreaterThan(100);
+
+    // 1. Open Word Study tab -> open Handwriting & Radical Lookup Pad
+    await selectLearnerTab(page, 'word', isMobile);
+    if (!isMobile) {
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'switch to Word Study tab');
+    }
+
+    const padTrigger = page.locator('#btn-toggle-hanzi-pad');
+    await expect(padTrigger).toBeVisible();
+    await padTrigger.click();
+    await expect(page.locator('#hanzi-lookup-pad')).toBeVisible();
+    if (!isMobile) {
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'open Handwriting/Radical Pad');
+    }
+
+    // Verify touch-action: none on drawing canvas
+    const canvas = page.locator('#hanzi-lookup-canvas');
+    await expect(canvas).toBeVisible();
+    const touchAction = await canvas.evaluate((el) => getComputedStyle(el).touchAction);
+    expect(touchAction).toBe('none');
+
+    // Draw a horizontal stroke (一) across the canvas via pointer events
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.move(box!.x + box!.width * 0.2, box!.y + box!.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + box!.width * 0.8, box!.y + box!.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+
+    await expect(page.locator('#hanzi-draw-stroke-counter')).toHaveText('1 stroke');
+    await expect(page.locator('#hanzi-draw-candidates [data-hanzi-candidate="一"]')).toBeVisible();
+
+    // Verify Undo & Clear work deterministically
+    await page.locator('#btn-hanzi-draw-undo').click();
+    await expect(page.locator('#hanzi-draw-stroke-counter')).toHaveText('0 strokes');
+
+    // Switch to Radical Lookup -> select 木 -> pick 木 and inspect full Word Study entry
+    await page.locator('[data-hanzi-pad-mode="radical"]').click();
+    await page.locator('[data-hanzi-radical="木"]').click();
+    const woodChip = page.locator('.hanzi-rad-results-grid [data-hanzi-candidate="木"]');
+    await expect(woodChip).toBeVisible();
+    await woodChip.click();
+
+    await expect(page.locator('#focus-panel')).toContainText('木');
+
+    // Check zero horizontal overflow on Word Study with pad used
+    const wordOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      wordOverflow.scrollWidth,
+      `Horizontal overflow in Word Study Hanzi Pad (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(wordOverflow.innerWidth);
+
+    // Dismiss mobile quick-word popover if open so Review controls are unobstructed
+    const closePopoverBtn = page.locator('#btn-close-popover');
+    if (await closePopoverBtn.isVisible().catch(() => false)) {
+      await closePopoverBtn.click();
+    }
+
+    // 2. Open Review -> Deck -> mine cards -> open Rich Anki Export sheet
+    await selectLearnerTab(page, 'saved', isMobile);
+
+    const exportBtn = page.locator('#btn-export-anki');
+    await expect(async () => {
+      if (!(await exportBtn.isVisible())) {
+        await page.locator('#btn-mine-scene-cards').first().click();
+      }
+      await expect(exportBtn).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 15_000 });
+    await exportBtn.click();
+
+    const ankiModal = page.locator('#anki-export-modal');
+    await expect(ankiModal).toHaveClass(/is-open/);
+    await expect(ankiModal.locator('[data-anki-preview-summary]')).toContainText('card');
+    await expect(ankiModal.locator('#btn-anki-download-zip')).toBeEnabled();
+    await expect(ankiModal.locator('#btn-anki-download-tsv')).toBeEnabled();
+
+    // Switch export scopes cleanly
+    await ankiModal.locator('[data-anki-scope="due_learning"]').click();
+    await ankiModal.locator('[data-anki-scope="all"]').click();
+
+    if (!isMobile) {
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'open Rich Anki Export modal');
+    }
+
+    const exportOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      exportOverflow.scrollWidth,
+      `Horizontal overflow in Anki Export modal (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(exportOverflow.innerWidth);
+
+    await ankiModal.locator('#btn-close-anki-export').click();
+    await expect(ankiModal).not.toHaveClass(/is-open/);
+
+    // Return to Lines and verify Zero Video Jump holds on both mobile and desktop
+    await selectLearnerTab(page, 'transcript', isMobile);
+    assertZeroVideoJump(
+      baseline,
+      await measureVideoSurface(page),
+      'return to Lines after Sprint 4 tools'
+    );
+  });
+
+  test('Sprint 5: Mobile Library Alignment, Create Format Sync & Touch Polish', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const openLibrarySelector = isMobile ? '#btn-open-library-mobile' : '#btn-open-library';
+    await bootAppCleanly(page);
+
+    const baseline = await measureVideoSurface(page);
+
+    // 1. Open Library modal and assert flush full-width mobile geometry / symmetric centering
+    await page.locator(openLibrarySelector).click();
+    const libraryModal = page.locator('#library-modal');
+    await expect(libraryModal).toHaveClass(/is-open/);
+    await page.waitForTimeout(260);
+
+    const modalMetrics = await page.evaluate(() => {
+      const el = document.getElementById('library-modal');
+      if (!el) throw new Error('#library-modal not found');
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width, vw: window.innerWidth };
+    });
+
+    if (isMobile) {
+      expect(modalMetrics.left, 'Mobile Library sheet left flush').toBeLessThanOrEqual(2);
+      expect(modalMetrics.right, 'Mobile Library sheet right flush').toBeGreaterThanOrEqual(
+        modalMetrics.vw - 2
+      );
+    } else {
+      const rightMargin = modalMetrics.vw - modalMetrics.right;
+      expect(Math.abs(modalMetrics.left - rightMargin), 'Desktop Library centered').toBeLessThanOrEqual(2);
+    }
+
+    // Verify disabled empty Clear Offline Cache action
+    await expect(page.locator('#btn-clear-offline-cache')).toBeDisabled();
+
+    // Verify sleek Import word list banner & inline hero Save Offline control
+    await expect(page.locator('#btn-library-import-vocab')).toBeVisible();
+    await expect(page.locator('.lesson-hero-footer [data-offline-save="princess_iron_fan"]')).toBeVisible();
+
+    // 2. Switch to + Create and verify Video / Script <-> Audio Podcast strict format sync
+    await page.locator('[data-library-view="create"]').click();
+    await expect(page.locator('#custom-lesson-title')).toHaveAttribute(
+      'placeholder',
+      'e.g. Beijing Coffee Shop Scene'
+    );
+    await expect(page.locator('#custom-lesson-dropzone-text')).toContainText('.mp4/.webm');
+    await expect(page.locator('#btn-pick-audio-file')).toHaveText('Attach Video (.mp4 / .webm)');
+    await expect(page.locator('#custom-lesson-audio-input')).toHaveAttribute('accept', '.mp4,.webm,video/*');
+
+    await page.locator('[data-create-media-kind="audio"]').click();
+    await expect(page.locator('#custom-lesson-title')).toHaveAttribute(
+      'placeholder',
+      'e.g. Beijing Morning Podcast'
+    );
+    await expect(page.locator('#custom-lesson-dropzone-text')).toContainText('.mp3/.m4a/.wav/.ogg');
+    await expect(page.locator('#btn-pick-audio-file')).toHaveText('Attach Audio (.mp3 / .m4a / .wav)');
+    await expect(page.locator('#custom-lesson-audio-input')).toHaveAttribute(
+      'accept',
+      '.mp3,.m4a,.wav,.ogg,audio/*'
+    );
+
+    await page.locator('[data-create-media-kind="video"]').click();
+    await expect(page.locator('#btn-pick-audio-file')).toHaveText('Attach Video (.mp4 / .webm)');
+
+    await page.locator('#btn-close-library').click();
+    await expect(libraryModal).not.toHaveClass(/is-open/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'close Library after Sprint 5 check');
+
+    // 3. On mobile, verify Keyboard Shortcuts is hidden in Studio Settings & idle mini-player text is crisp
+    if (isMobile) {
+      await page.locator('#btn-open-sheet').click();
+      await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+      await page.locator('[data-settings-tab="media"]').click();
+      await expect(page.locator('#sheet-btn-shortcuts')).toBeHidden();
+      await page.locator('#btn-close-sheet').click();
+
+      await selectLearnerTab(page, 'word', true);
+      const miniLine = page.locator('#mini-player-line');
+      await expect(miniLine).toBeVisible();
+      await expect(miniLine).toHaveText('Ready · Tap Play');
+      const isClipped = await miniLine.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      expect(isClipped, 'Idle mini-player text must not truncate on 390px phone').toBe(false);
+    }
+  });
 });
+
+

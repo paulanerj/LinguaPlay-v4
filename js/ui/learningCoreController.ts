@@ -12,15 +12,8 @@ import { getSentenceTranslation, TranslationMode } from './translationService.ts
 import { detectToneSandhi, formatScriptText } from '../engine/linguisticAnalyzer.ts';
 import { formatDictEntry } from '../engine/dictionaryFormatter.ts';
 import { WORD_STATUS_LIST, WordStatus, wordStatusStore } from '../engine/wordStatusStore.ts';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { getActiveMediaAdapter, MediaPlaybackAdapter } from '../engine/mediaPlaybackAdapter.ts';
+import { escapeHtml, readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
 
 export type SubtitleMaskMode = 'all' | 'no-pinyin' | 'blur' | 'hidden';
 export type OverlayTranslationMode = 'show' | 'peek' | 'hide';
@@ -49,12 +42,14 @@ export class LearningCoreController {
   private activeSubtitle: Subtitle | null = null;
   private lastAppState: AppState | null = null;
   private actions: LearningCoreActions;
+  private adapter: MediaPlaybackAdapter | null = null;
 
   private tooltipTimeout: ReturnType<typeof setTimeout> | null = null;
   private touchTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(actions: LearningCoreActions) {
+  constructor(actions: LearningCoreActions, adapter?: MediaPlaybackAdapter | null) {
     this.actions = actions;
+    this.adapter = adapter ?? null;
     this.subDisplay = document.getElementById('subtitle-display');
     this.quickWordPanel = document.getElementById('quick-word-panel');
     this.mobileWordSheet = document.getElementById('mobile-word-sheet');
@@ -82,14 +77,41 @@ export class LearningCoreController {
     });
   }
 
+  setAdapter(adapter: MediaPlaybackAdapter | null) {
+    this.adapter = adapter;
+  }
+
+  getAdapter(): MediaPlaybackAdapter | null {
+    return this.adapter ?? getActiveMediaAdapter();
+  }
+
+  canCaptureFrame(): boolean {
+    return this.getAdapter()?.canCaptureFrame() ?? false;
+  }
+
+  getCurrentPlaybackTime(): number {
+    return this.getAdapter()?.getCurrentTime() ?? 0;
+  }
+
+  pausePlayback(): void {
+    this.getAdapter()?.pause();
+  }
+
+  playPlayback(): void {
+    const res = this.getAdapter()?.play();
+    if (res && typeof (res as Promise<void>).catch === 'function') {
+      void (res as Promise<void>).catch(() => {});
+    }
+  }
+
+  seekPlayback(seconds: number): void {
+    this.getAdapter()?.seekTo(seconds);
+  }
+
   private loadOverlayTranslationPref() {
-    try {
-      const saved = localStorage.getItem(OVERLAY_TRANS_KEY);
-      if (saved === 'show' || saved === 'peek' || saved === 'hide') {
-        this.overlayTranslationMode = saved;
-      }
-    } catch {
-      // ignore storage errors
+    const saved = readStorageString(OVERLAY_TRANS_KEY);
+    if (saved === 'show' || saved === 'peek' || saved === 'hide') {
+      this.overlayTranslationMode = saved;
     }
     this.syncOverlayTranslationButtons();
   }
@@ -104,11 +126,7 @@ export class LearningCoreController {
 
   setOverlayTranslationMode(mode: OverlayTranslationMode) {
     this.overlayTranslationMode = mode;
-    try {
-      localStorage.setItem(OVERLAY_TRANS_KEY, mode);
-    } catch {
-      // ignore storage errors
-    }
+    writeStorageString(OVERLAY_TRANS_KEY, mode);
     this.syncOverlayTranslationButtons();
     this.applyOverlayTranslationClass();
   }
@@ -584,7 +602,7 @@ export class LearningCoreController {
     if (miniLine) {
       miniLine.textContent = subtitle
         ? formatScriptText(subtitle.text, scriptMode)
-        : 'Ready — tap Play or choose a transcript line';
+        : 'Ready · Tap Play';
     }
 
     if (!this.sentenceTextEl) return;

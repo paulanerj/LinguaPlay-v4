@@ -95,29 +95,14 @@
    Transcript Panel & Rows
    ========================================================================== */
 
-.transcript-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-  background-color: var(--surface-panel);
-  flex-shrink: 0;
-}
-
-.transcript-summary {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 #transcript-panel {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  padding: 8px;
+  padding: 10px 8px 12px;
+  scroll-padding-top: 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -556,14 +541,6 @@
   border-color: var(--accent-primary);
   color: var(--accent-primary);
   font-weight: 600;
-}
-
-.transcript-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.75rem;
-  color: var(--text-muted);
 }
 
 /* Audio Shadowing Live Waveform Canvas */

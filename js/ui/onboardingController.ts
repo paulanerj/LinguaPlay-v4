@@ -10,6 +10,7 @@ import { formatScriptText, ScriptMode } from '../engine/linguisticAnalyzer.ts';
 import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { progressStore } from '../engine/progressStore.ts';
 import { mediaCardStore } from '../engine/mediaCardStore.ts';
+import { readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
 import { vocabImporterModal } from './vocabImporterModal.ts';
 
@@ -187,17 +188,11 @@ export class OnboardingController {
 
   private hasCompletedOnboarding(): boolean {
     if (typeof window === 'undefined' || !window.localStorage) return true;
-    return window.localStorage.getItem(ONBOARDING_KEY) === '1';
+    return readStorageString(ONBOARDING_KEY) === '1';
   }
 
   private markDone() {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(ONBOARDING_KEY, '1');
-      } catch {
-        // Ignore storage errors
-      }
-    }
+    writeStorageString(ONBOARDING_KEY, '1');
   }
 
   maybeAutoOpen() {

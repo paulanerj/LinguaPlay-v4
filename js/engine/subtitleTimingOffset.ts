@@ -5,6 +5,8 @@
  *                  and repeated nudges or resets never accumulate floating-point drift.
  */
 
+import { readStorageJson, writeStorageJson } from './sharedUtils.ts';
+
 export const MIN_OFFSET_MS = -120_000;
 export const MAX_OFFSET_MS = 120_000;
 export const MIN_DRIFT_SCALE = 0.8;
@@ -225,30 +227,17 @@ class SubtitleTimingStore {
   }
 
   private load() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      const raw = window.localStorage.getItem(SUBTITLE_SYNC_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (parsed && typeof parsed === 'object') {
-        for (const [lessonId, cfg] of Object.entries(parsed)) {
-          const clean = sanitizeConfig(cfg);
-          if (clean) this.configs[lessonId] = clean;
-        }
+    const parsed = readStorageJson<Record<string, unknown> | null>(SUBTITLE_SYNC_STORAGE_KEY, null);
+    if (parsed && typeof parsed === 'object') {
+      for (const [lessonId, cfg] of Object.entries(parsed)) {
+        const clean = sanitizeConfig(cfg);
+        if (clean) this.configs[lessonId] = clean;
       }
-    } catch {
-      // Ignore malformed storage
     }
   }
 
   private persist() {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(SUBTITLE_SYNC_STORAGE_KEY, JSON.stringify(this.configs));
-      } catch {
-        // Ignore quota errors
-      }
-    }
+    writeStorageJson(SUBTITLE_SYNC_STORAGE_KEY, this.configs);
     this.listeners.forEach((fn) => fn());
   }
 
@@ -281,6 +270,11 @@ class SubtitleTimingStore {
   reset(lessonId: string) {
     if (!lessonId || !this.configs[lessonId]) return;
     delete this.configs[lessonId];
+    this.persist();
+  }
+
+  clearAll() {
+    this.configs = {};
     this.persist();
   }
 

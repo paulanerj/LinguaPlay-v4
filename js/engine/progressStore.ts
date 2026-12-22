@@ -15,6 +15,7 @@ import { wordNotesStore } from './wordNotesStore.ts';
 import { bookmarkStore, SavedSentenceBookmark } from './bookmarkStore.ts';
 import { computeHskBands, HskBandMetrics, HskSystem } from './hskBands.ts';
 import { SubtitleTimingConfig, subtitleTimingStore } from './subtitleTimingOffset.ts';
+import { clamp, readStorageJson, writeStorageJson } from './sharedUtils.ts';
 
 const STORAGE_KEY = 'linguaplay_progress_v1';
 
@@ -107,32 +108,21 @@ class ProgressStore {
       lessonProgress: {}
     };
 
-    if (typeof window === 'undefined' || !window.localStorage) return fallback;
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return fallback;
-      const parsed = JSON.parse(raw) as Partial<ProgressSnapshot>;
-      return {
-        dailyGoalReviews: typeof parsed.dailyGoalReviews === 'number' ? parsed.dailyGoalReviews : 15,
-        dailyGoalMinutes: typeof parsed.dailyGoalMinutes === 'number' ? parsed.dailyGoalMinutes : 10,
-        activityByDate: parsed.activityByDate && typeof parsed.activityByDate === 'object' ? parsed.activityByDate : {},
-        completedLessonIds: Array.isArray(parsed.completedLessonIds) ? parsed.completedLessonIds : [],
-        lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null,
-        lessonProgress:
-          parsed.lessonProgress && typeof parsed.lessonProgress === 'object' ? parsed.lessonProgress : {}
-      };
-    } catch {
-      return fallback;
-    }
+    const parsed = readStorageJson<Partial<ProgressSnapshot> | null>(STORAGE_KEY, null);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    return {
+      dailyGoalReviews: typeof parsed.dailyGoalReviews === 'number' ? parsed.dailyGoalReviews : 15,
+      dailyGoalMinutes: typeof parsed.dailyGoalMinutes === 'number' ? parsed.dailyGoalMinutes : 10,
+      activityByDate: parsed.activityByDate && typeof parsed.activityByDate === 'object' ? parsed.activityByDate : {},
+      completedLessonIds: Array.isArray(parsed.completedLessonIds) ? parsed.completedLessonIds : [],
+      lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null,
+      lessonProgress:
+        parsed.lessonProgress && typeof parsed.lessonProgress === 'object' ? parsed.lessonProgress : {}
+    };
   }
 
   private save() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeStorageJson(STORAGE_KEY, this.state);
     this.listeners.forEach((fn) => fn());
   }
 
@@ -505,11 +495,55 @@ class ProgressStore {
       }
     }
 
-    if (typeof parsed.progress?.dailyGoalReviews === 'number') {
-      this.state.dailyGoalReviews = parsed.progress.dailyGoalReviews;
+    if (typeof parsed.progress?.dailyGoalReviews === 'number' && Number.isFinite(parsed.progress.dailyGoalReviews)) {
+      this.state.dailyGoalReviews = clamp(Math.round(parsed.progress.dailyGoalReviews), 1, 500);
     }
-    if (typeof parsed.progress?.dailyGoalMinutes === 'number') {
-      this.state.dailyGoalMinutes = parsed.progress.dailyGoalMinutes;
+    if (typeof parsed.progress?.dailyGoalMinutes === 'number' && Number.isFinite(parsed.progress.dailyGoalMinutes)) {
+      this.state.dailyGoalMinutes = clamp(Math.round(parsed.progress.dailyGoalMinutes), 1, 480);
+    }
+
+    if (Array.isArray(parsed.progress?.completedLessonIds)) {
+      const merged = new Set(this.state.completedLessonIds);
+      for (const id of parsed.progress.completedLessonIds) {
+        if (typeof id === 'string' && id.trim().length > 0) {
+          merged.add(id.trim());
+        }
+      }
+      this.state.completedLessonIds = Array.from(merged);
+    }
+
+    if (
+      typeof parsed.progress?.lastActiveDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(parsed.progress.lastActiveDate)
+    ) {
+      if (!this.state.lastActiveDate || parsed.progress.lastActiveDate > this.state.lastActiveDate) {
+        this.state.lastActiveDate = parsed.progress.lastActiveDate;
+      }
+    }
+
+    if (parsed.progress?.lessonProgress && typeof parsed.progress.lessonProgress === 'object') {
+      if (!this.state.lessonProgress) {
+        this.state.lessonProgress = {};
+      }
+      for (const [key, rawEntry] of Object.entries(parsed.progress.lessonProgress)) {
+        if (!rawEntry || typeof rawEntry !== 'object') continue;
+        const lessonId = typeof rawEntry.lessonId === 'string' && rawEntry.lessonId.trim() ? rawEntry.lessonId : key;
+        if (!lessonId) continue;
+        const durationSec = Math.max(0, Number(rawEntry.durationSec) || 0);
+        const lastTimeSec = Math.max(0, Number(rawEntry.lastTimeSec) || 0);
+        const percent = clamp(Math.round(Number(rawEntry.percent) || 0), 0, 100);
+        const updatedAt = Math.max(0, Number(rawEntry.updatedAt) || 0);
+        const existing = this.state.lessonProgress[lessonId];
+        if (!existing || updatedAt > existing.updatedAt || (updatedAt === existing.updatedAt && percent > existing.percent)) {
+          this.state.lessonProgress[lessonId] = {
+            lessonId,
+            lastTimeSec,
+            durationSec,
+            percent,
+            updatedAt
+          };
+        }
+      }
     }
 
     let importedCards = 0;
@@ -543,6 +577,18 @@ class ProgressStore {
 
     this.save();
     return { importedCards, importedDays };
+  }
+
+  resetAll() {
+    this.state = {
+      dailyGoalReviews: 15,
+      dailyGoalMinutes: 10,
+      activityByDate: {},
+      completedLessonIds: [],
+      lastActiveDate: null,
+      lessonProgress: {}
+    };
+    this.save();
   }
 }
 

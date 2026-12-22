@@ -5,6 +5,8 @@
  *                  at a glance and drill their weakest pairs adaptively.
  */
 
+import { readStorageJson, writeStorageJson } from './sharedUtils.ts';
+
 export interface TonePairStat {
   correct: number;
   attempts: number;
@@ -29,36 +31,25 @@ class ToneStatsStore {
   }
 
   private load() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        for (const [k, v] of Object.entries(parsed)) {
-          if (
-            v &&
-            typeof v === 'object' &&
-            typeof (v as TonePairStat).correct === 'number' &&
-            typeof (v as TonePairStat).attempts === 'number'
-          ) {
-            this.stats[k] = {
-              correct: Math.max(0, Math.floor((v as TonePairStat).correct)),
-              attempts: Math.max(0, Math.floor((v as TonePairStat).attempts))
-            };
-          }
-        }
+    const parsed = readStorageJson<Record<string, unknown> | null>(STORAGE_KEY, null);
+    if (!parsed || typeof parsed !== 'object') return;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (
+        v &&
+        typeof v === 'object' &&
+        typeof (v as TonePairStat).correct === 'number' &&
+        typeof (v as TonePairStat).attempts === 'number'
+      ) {
+        this.stats[k] = {
+          correct: Math.max(0, Math.floor((v as TonePairStat).correct)),
+          attempts: Math.max(0, Math.floor((v as TonePairStat).attempts))
+        };
       }
-    } catch {
-      // Ignore storage parse failures
     }
   }
 
   private save() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.stats));
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeStorageJson(STORAGE_KEY, this.stats);
   }
 
   public recordAttempt(pairKey: string, isCorrect: boolean) {

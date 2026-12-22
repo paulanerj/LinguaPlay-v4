@@ -19,16 +19,8 @@ import {
   subtitleTimingStore,
   TimingAnchor
 } from '../engine/subtitleTimingOffset.ts';
+import { escapeHtml } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function formatClockSec(sec: number): string {
   const s = Math.max(0, sec);

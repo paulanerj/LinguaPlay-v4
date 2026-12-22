@@ -25,16 +25,8 @@ import {
   PitchSample
 } from '../engine/pitchTracker.ts';
 import { progressStore } from '../engine/progressStore.ts';
+import { escapeHtml } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export type LabSubMode = 'builder' | 'cloze' | 'dictate' | 'shadow' | 'grammar';
 

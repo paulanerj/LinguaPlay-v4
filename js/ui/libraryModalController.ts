@@ -1,22 +1,26 @@
 /**
- * PURPOSE: Phase 19 — Visual Lesson & Film Library + Custom Lesson Studio Controller.
- * WHY THIS EXISTS: Transforms the library into an editorial visual catalog with 16:9 artwork
- *                  cards, a full-width Featured Film hero (Princess Iron Fan · 1941),
- *                  level filters, real Continue Watching resume bars, and Paste-to-Lesson Studio.
+ * PURPOSE: Phase 19 + 50 + 52 — Visual Lesson & Film Library, Audio/LRC Import Studio & Offline Packs.
+ * WHY THIS EXISTS: Editorial visual catalog with 16:9 artwork cards, Featured Film hero,
+ *                  Audio-Only Podcast / MP3 + LRC import studio, per-lesson Offline Pack toggles,
+ *                  and real Continue Watching resume bars.
  */
 
 import { CuratedLesson, LESSON_CATALOG } from '../data/lessonCatalog.ts';
 import { customLessonStore } from '../engine/customLessonStore.ts';
+import { isLrcText, parseLrcToCues } from '../engine/lrcParser.ts';
+import { offlinePackStore } from '../engine/offlinePackStore.ts';
 import { progressStore } from '../engine/progressStore.ts';
 import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { tokenTrie } from '../tokenTrie.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
+import { audioStageView } from './audioStageView.ts';
+import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
+import { escapeHtml, formatClockTime } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
 import { vocabImporterModal } from './vocabImporterModal.ts';
 
 function computeLessonKnownPercent(lesson: CuratedLesson): number | null {
   if (!lesson.inlineSrt || !wordStatusStore.hasAnyUserProgress()) return null;
-  // Extract Chinese text lines from SRT quickly
   const lines = lesson.inlineSrt
     .split(/\r?\n/)
     .filter((l) => /[\u4e00-\u9fff]/.test(l));
@@ -45,20 +49,63 @@ function computeLessonKnownPercent(lesson: CuratedLesson): number | null {
   }
 }
 
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function isAudioFile(file: File): boolean {
+  if (file.type && file.type.startsWith('audio/')) return true;
+  return /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(file.name);
 }
 
-function formatResumeTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
+function isVideoFile(file: File): boolean {
+  if (file.type && file.type.startsWith('video/')) return true;
+  return /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+}
+
+function isTranscriptFile(file: File): boolean {
+  return /\.(lrc|srt|vtt|txt)$/i.test(file.name);
+}
+
+interface CreateFormatCopy {
+  titlePlaceholder: string;
+  dropzoneAria: string;
+  dropzoneHtml: string;
+  fileInputAccept: string;
+  mediaInputAccept: string;
+  attachBtnLabel: string;
+  removeBtnLabel: string;
+  textareaLabelHtml: string;
+  textareaPlaceholder: string;
+}
+
+function getCreateFormatCopy(kind: 'video' | 'audio'): CreateFormatCopy {
+  if (kind === 'audio') {
+    return {
+      titlePlaceholder: 'e.g. Beijing Morning Podcast',
+      dropzoneAria:
+        'Upload or drop audio (.mp3, .m4a, .wav, .ogg) and transcript (.lrc, .srt, .vtt, .txt) files',
+      dropzoneHtml:
+        'Drop <span class="font-mono">.mp3/.m4a/.wav/.ogg</span> audio and <span class="font-mono">.lrc/.srt/.vtt/.txt</span> transcript here, or tap to browse',
+      fileInputAccept: '.lrc,.srt,.vtt,.txt,.mp3,.m4a,.wav,.ogg,audio/*',
+      mediaInputAccept: '.mp3,.m4a,.wav,.ogg,audio/*',
+      attachBtnLabel: 'Attach Audio (.mp3 / .m4a / .wav)',
+      removeBtnLabel: 'Remove Audio',
+      textareaLabelHtml:
+        'Or paste synced <span class="font-mono">.lrc</span>, Mandarin text, bilingual lines (<span class="font-mono">中文 | English</span>), or SRT/VTT',
+      textareaPlaceholder: '[00:01.00]你好！今天天气真好。 | Hello! The weather is great today.'
+    };
+  }
+  return {
+    titlePlaceholder: 'e.g. Beijing Coffee Shop Scene',
+    dropzoneAria:
+      'Upload or drop video (.mp4, .webm) and transcript (.srt, .vtt, .txt) files',
+    dropzoneHtml:
+      'Drop <span class="font-mono">.mp4/.webm</span> video and <span class="font-mono">.srt/.vtt/.txt</span> transcript here, or tap to browse',
+    fileInputAccept: '.srt,.vtt,.txt,.mp4,.webm,video/*',
+    mediaInputAccept: '.mp4,.webm,video/*',
+    attachBtnLabel: 'Attach Video (.mp4 / .webm)',
+    removeBtnLabel: 'Remove Video',
+    textareaLabelHtml:
+      'Or paste Mandarin script, bilingual lines (<span class="font-mono">中文 | English</span>), or SRT/VTT',
+    textareaPlaceholder: '你好！今天天气真好。 | Hello! The weather is great today.'
+  };
 }
 
 type LibraryView = 'curated' | 'custom' | 'create';
@@ -69,6 +116,11 @@ const SAMPLE_PASTE_SCRIPT = `你好！请问去地铁站怎么走？ | Hello! Ex
 大概需要走几分钟？ | Roughly how many minutes does it take to walk?
 不远，走路五分钟就到了。 | Not far, it takes just five minutes on foot.
 太感谢你了，祝你今天愉快！ | Thank you so much, have a wonderful day!`;
+
+const SAMPLE_LRC_SCRIPT = `[ti:Beijing Morning Podcast]
+[00:01.00]大家好，欢迎收听今天的中文播客！ | Hello everyone, welcome to today's Mandarin podcast!
+[00:05.50]今天我们聊聊在北京坐地铁的日常体验。 | Today we're talking about riding the Beijing subway daily.
+[00:11.00]虽然早高峰人很多，但是非常准时方便。 | Although rush hour is crowded, it's super punctual and convenient.`;
 
 function renderBenchmarkCoverSvg(): string {
   return `
@@ -101,11 +153,16 @@ export class LibraryModalController {
   private backdrop: HTMLElement | null;
   private modal: HTMLElement | null;
   private listEl: HTMLElement | null;
+  private footerHost: HTMLElement | null;
   private activeLessonId = 'princess_iron_fan';
   private activeView: LibraryView = 'curated';
   private curatedFilter: CuratedFilter = 'all';
   private isOpen = false;
   private createError = '';
+  private createMediaKind: 'video' | 'audio' = 'video';
+  private pendingAudioFile: File | null = null;
+  private pendingVideoFile: File | null = null;
+  private pendingAudioDurationSec: number | undefined = undefined;
   private onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void;
 
   constructor(onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void) {
@@ -113,6 +170,9 @@ export class LibraryModalController {
     this.backdrop = document.getElementById('library-backdrop');
     this.modal = document.getElementById('library-modal');
     this.listEl = document.getElementById('library-list');
+    this.footerHost = document.getElementById('library-offline-footer-host');
+
+    audioStageView.mount();
 
     document.getElementById('btn-open-library')?.addEventListener('click', () => this.open());
     document.getElementById('btn-close-library')?.addEventListener('click', () => this.close());
@@ -140,10 +200,61 @@ export class LibraryModalController {
         return;
       }
 
+      const mediaKindBtn = target.closest<HTMLElement>('[data-create-media-kind]');
+      if (mediaKindBtn?.dataset.createMediaKind) {
+        const nextKind = mediaKindBtn.dataset.createMediaKind === 'audio' ? 'audio' : 'video';
+        this.createMediaKind = nextKind;
+        soundEffects.play('tap', true);
+        this.syncCreateMediaToggleUi();
+        return;
+      }
+
+      if (target.closest('#btn-clear-pending-audio')) {
+        e.stopPropagation();
+        this.pendingAudioFile = null;
+        this.pendingVideoFile = null;
+        this.pendingAudioDurationSec = undefined;
+        this.syncAudioStatusUi();
+        return;
+      }
+
+      // Phase 52: Offline Pack per-lesson actions (stopPropagation so card isn't launched)
+      const saveOfflineBtn = target.closest<HTMLElement>('[data-offline-save]');
+      if (saveOfflineBtn?.dataset.offlineSave) {
+        e.stopPropagation();
+        const lesson = this.findLessonById(saveOfflineBtn.dataset.offlineSave);
+        if (lesson) {
+          soundEffects.play('tap', true);
+          void offlinePackStore.saveLessonOffline(lesson);
+        }
+        return;
+      }
+
+      const removeOfflineBtn = target.closest<HTMLElement>('[data-offline-remove]');
+      if (removeOfflineBtn?.dataset.offlineRemove) {
+        e.stopPropagation();
+        soundEffects.play('tap', true);
+        void offlinePackStore.removeLessonOffline(removeOfflineBtn.dataset.offlineRemove);
+        return;
+      }
+
+      const clearOfflineBtn = target.closest<HTMLButtonElement>('#btn-clear-offline-cache');
+      if (clearOfflineBtn) {
+        e.stopPropagation();
+        if (clearOfflineBtn.disabled || offlinePackStore.getOfflineStorageSummary().savedCount === 0) {
+          return;
+        }
+        soundEffects.play('tap', true);
+        void offlinePackStore.clearAllOfflinePacks();
+        return;
+      }
+
       const deleteBtn = target.closest<HTMLElement>('[data-delete-custom-id]');
       if (deleteBtn?.dataset.deleteCustomId) {
         e.stopPropagation();
-        customLessonStore.deleteLesson(deleteBtn.dataset.deleteCustomId);
+        const deleteId = deleteBtn.dataset.deleteCustomId;
+        customLessonStore.deleteLesson(deleteId);
+        void offlinePackStore.removeLessonOffline(deleteId);
         this.renderView();
         return;
       }
@@ -151,18 +262,29 @@ export class LibraryModalController {
       if (target.closest('#btn-insert-sample-script')) {
         const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
         const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
-        if (titleEl && !titleEl.value.trim()) titleEl.value = 'Asking for Subway Directions';
-        if (textEl) textEl.value = SAMPLE_PASTE_SCRIPT;
+        if (this.createMediaKind === 'audio') {
+          if (titleEl && !titleEl.value.trim()) titleEl.value = 'Beijing Morning Podcast';
+          if (textEl) textEl.value = SAMPLE_LRC_SCRIPT;
+        } else {
+          if (titleEl && !titleEl.value.trim()) titleEl.value = 'Asking for Subway Directions';
+          if (textEl) textEl.value = SAMPLE_PASTE_SCRIPT;
+        }
         return;
       }
 
       if (target.closest('#btn-create-custom-lesson')) {
-        this.handleCreateLesson();
+        void this.handleCreateLesson();
         return;
       }
 
       if (target.closest('#btn-library-import-vocab')) {
         vocabImporterModal.open('hsk');
+        return;
+      }
+
+      if (target.closest('#btn-pick-audio-file')) {
+        const audioInput = document.getElementById('custom-lesson-audio-input') as HTMLInputElement | null;
+        audioInput?.click();
         return;
       }
 
@@ -174,29 +296,50 @@ export class LibraryModalController {
 
       const card = target.closest<HTMLElement>('[data-lesson-id]');
       if (card?.dataset.lessonId) {
-        const allLessons: CuratedLesson[] = [...LESSON_CATALOG, ...customLessonStore.getAll()];
-        const lesson = allLessons.find((l) => l.id === card.dataset.lessonId);
+        const lesson = this.findLessonById(card.dataset.lessonId);
         if (lesson) {
-          const watchProg = progressStore.getLessonProgress(lesson.id);
-          const resumeSec =
-            watchProg && watchProg.lastTimeSec > 4 && watchProg.percent < 96
-              ? watchProg.lastTimeSec
-              : undefined;
-          this.activeLessonId = lesson.id;
-          this.renderView();
-          this.close();
-          this.onSelectLesson(lesson, resumeSec);
+          void this.launchLesson(lesson);
         }
       }
     });
 
-    // Phase 31: SRT/VTT/TXT File Picker & Drag-and-Drop in Create Lesson Studio
+    this.modal?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'BUTTON' || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+        return;
+      }
+      const card = target.closest<HTMLElement>('[data-lesson-id]');
+      if (card?.dataset.lessonId) {
+        e.preventDefault();
+        const lesson = this.findLessonById(card.dataset.lessonId);
+        if (lesson) void this.launchLesson(lesson);
+      }
+    });
+
+    // File pickers for transcript (.lrc/.srt/.vtt/.txt) and audio (.mp3/.m4a/.wav/.ogg)
     this.modal?.addEventListener('change', (e) => {
-      const input = (e.target as HTMLElement).closest<HTMLInputElement>('#custom-lesson-file-input');
-      const file = input?.files?.[0];
-      if (file) {
-        this.ingestSubtitleFile(file);
-        input.value = '';
+      const target = e.target as HTMLElement;
+      const fileInput = target.closest<HTMLInputElement>('#custom-lesson-file-input');
+      if (fileInput?.files?.length) {
+        Array.from(fileInput.files).forEach((f) => this.ingestDroppedFile(f));
+        fileInput.value = '';
+        return;
+      }
+
+      const audioInput = target.closest<HTMLInputElement>('#custom-lesson-audio-input');
+      const mediaFile = audioInput?.files?.[0];
+      if (mediaFile) {
+        if (isAudioFile(mediaFile)) {
+          this.ingestAudioFile(mediaFile);
+        } else if (isVideoFile(mediaFile)) {
+          this.ingestVideoFile(mediaFile);
+        } else if (this.createMediaKind === 'audio') {
+          this.ingestAudioFile(mediaFile);
+        } else {
+          this.ingestVideoFile(mediaFile);
+        }
+        audioInput.value = '';
       }
     });
 
@@ -220,19 +363,167 @@ export class LibraryModalController {
       if (!zone) return;
       e.preventDefault();
       zone.classList.remove('is-dragover');
-      const file = e.dataTransfer?.files?.[0];
-      if (file) {
-        this.ingestSubtitleFile(file);
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) {
+        Array.from(files).forEach((f) => this.ingestDroppedFile(f));
       }
     });
 
     wordStatusStore.subscribe(() => {
-      if (this.isOpen) {
-        this.renderView();
-      }
+      if (this.isOpen) this.renderView();
+    });
+
+    offlinePackStore.subscribe(() => {
+      if (this.isOpen) this.renderView();
     });
 
     this.renderView();
+  }
+
+  private findLessonById(id: string): CuratedLesson | undefined {
+    const allLessons: CuratedLesson[] = [...LESSON_CATALOG, ...customLessonStore.getAll()];
+    return allLessons.find((l) => l.id === id);
+  }
+
+  private async launchLesson(lesson: CuratedLesson) {
+    const watchProg = progressStore.getLessonProgress(lesson.id);
+    const resumeSec =
+      watchProg && watchProg.lastTimeSec > 4 && watchProg.percent < 96
+        ? watchProg.lastTimeSec
+        : undefined;
+
+    this.activeLessonId = lesson.id;
+    this.renderView();
+    this.close();
+
+    // Hydrate cached SRT / cached media from Offline Pack Cache API before passing to RC-1 core
+    const hydrated = await offlinePackStore.resolveLessonForPlayback(lesson);
+    audioStageView.setActiveLesson(hydrated);
+    this.onSelectLesson(hydrated, resumeSec);
+  }
+
+  private ingestDroppedFile(file: File) {
+    if (isAudioFile(file)) {
+      this.ingestAudioFile(file);
+    } else if (isVideoFile(file)) {
+      this.ingestVideoFile(file);
+    } else if (isTranscriptFile(file) || !file.type || file.type.startsWith('text/')) {
+      this.ingestSubtitleFile(file);
+    }
+  }
+
+  private ingestVideoFile(file: File) {
+    this.pendingVideoFile = file;
+    this.pendingAudioFile = null;
+    this.pendingAudioDurationSec = undefined;
+    this.createMediaKind = 'video';
+
+    const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
+    if (titleEl && !titleEl.value.trim()) {
+      titleEl.value = file.name.replace(/\.(mp4|webm|mov|m4v)$/i, '').replace(/[_-]+/g, ' ').trim();
+    }
+
+    this.syncCreateMediaToggleUi();
+    this.syncAudioStatusUi();
+    soundEffects.play('success', true);
+  }
+
+  private ingestAudioFile(file: File) {
+    this.pendingAudioFile = file;
+    this.pendingVideoFile = null;
+    this.pendingAudioDurationSec = undefined;
+    this.createMediaKind = 'audio';
+
+    const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
+    if (titleEl && !titleEl.value.trim()) {
+      titleEl.value = file.name.replace(/\.(mp3|m4a|wav|ogg|aac|flac)$/i, '').replace(/[_-]+/g, ' ').trim();
+    }
+
+    // Probe audio duration non-blockingly
+    try {
+      const probeUrl = URL.createObjectURL(file);
+      const probeAudio = document.createElement('audio');
+      probeAudio.preload = 'metadata';
+      probeAudio.src = probeUrl;
+      probeAudio.onloadedmetadata = () => {
+        if (Number.isFinite(probeAudio.duration) && probeAudio.duration > 0) {
+          this.pendingAudioDurationSec = Math.round(probeAudio.duration);
+        }
+        URL.revokeObjectURL(probeUrl);
+        this.syncAudioStatusUi();
+      };
+      probeAudio.onerror = () => {
+        URL.revokeObjectURL(probeUrl);
+      };
+    } catch {
+      // Ignore probe errors in headless/test environments
+    }
+
+    this.syncCreateMediaToggleUi();
+    this.syncAudioStatusUi();
+    soundEffects.play('success', true);
+  }
+
+  private syncCreateMediaToggleUi() {
+    const copy = getCreateFormatCopy(this.createMediaKind);
+    this.modal?.querySelectorAll<HTMLButtonElement>('[data-create-media-kind]').forEach((btn) => {
+      const active = btn.dataset.createMediaKind === this.createMediaKind;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
+    if (titleEl) titleEl.placeholder = copy.titlePlaceholder;
+
+    const dropzone = document.getElementById('custom-lesson-dropzone');
+    if (dropzone) dropzone.setAttribute('aria-label', copy.dropzoneAria);
+
+    const dropzoneText = document.getElementById('custom-lesson-dropzone-text');
+    if (dropzoneText) dropzoneText.innerHTML = copy.dropzoneHtml;
+
+    const fileInput = document.getElementById('custom-lesson-file-input') as HTMLInputElement | null;
+    if (fileInput) fileInput.accept = copy.fileInputAccept;
+
+    const mediaInput = document.getElementById('custom-lesson-audio-input') as HTMLInputElement | null;
+    if (mediaInput) mediaInput.accept = copy.mediaInputAccept;
+
+    const attachBtn = document.getElementById('btn-pick-audio-file');
+    if (attachBtn) attachBtn.textContent = copy.attachBtnLabel;
+
+    const clearBtn = document.getElementById('btn-clear-pending-audio');
+    if (clearBtn) clearBtn.textContent = copy.removeBtnLabel;
+
+    const textLabel = document.getElementById('custom-lesson-text-label');
+    if (textLabel) textLabel.innerHTML = copy.textareaLabelHtml;
+
+    const textArea = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
+    if (textArea) textArea.placeholder = copy.textareaPlaceholder;
+
+    this.syncAudioStatusUi();
+  }
+
+  private syncAudioStatusUi() {
+    const statusEl = document.getElementById('custom-lesson-audio-status');
+    const clearBtn = document.getElementById('btn-clear-pending-audio');
+    if (!statusEl) return;
+
+    if (this.pendingAudioFile) {
+      const durLabel =
+        this.pendingAudioDurationSec && this.pendingAudioDurationSec > 0
+          ? ` · ${formatClockTime(this.pendingAudioDurationSec)}`
+          : '';
+      statusEl.textContent = `Audio ready: "${this.pendingAudioFile.name}"${durLabel}`;
+      statusEl.classList.remove('hidden');
+      clearBtn?.classList.remove('hidden');
+    } else if (this.pendingVideoFile) {
+      statusEl.textContent = `Video ready: "${this.pendingVideoFile.name}"`;
+      statusEl.classList.remove('hidden');
+      clearBtn?.classList.remove('hidden');
+    } else {
+      statusEl.textContent = '';
+      statusEl.classList.add('hidden');
+      clearBtn?.classList.add('hidden');
+    }
   }
 
   private ingestSubtitleFile(file: File) {
@@ -243,15 +534,26 @@ export class LibraryModalController {
       const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
       const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
       const statusEl = document.getElementById('custom-lesson-file-status');
+
+      let suggestedTitle = file.name.replace(/\.(lrc|srt|vtt|txt)$/i, '').replace(/[_-]+/g, ' ').trim();
+      let cueSummary = '';
+      if (isLrcText(content)) {
+        const parsed = parseLrcToCues(content);
+        if (parsed.metadata.title) suggestedTitle = parsed.metadata.title;
+        cueSummary = `${parsed.cues.length} synced LRC lines ready`;
+      } else {
+        const zhLineCount = content.split(/\r?\n/).filter((l) => /[\u4e00-\u9fff]/.test(l)).length;
+        cueSummary = `${zhLineCount} Chinese lines ready`;
+      }
+
       if (titleEl && !titleEl.value.trim()) {
-        titleEl.value = file.name.replace(/\.(srt|vtt|txt)$/i, '').replace(/[_-]+/g, ' ').trim();
+        titleEl.value = suggestedTitle;
       }
       if (textEl) {
         textEl.value = content;
       }
-      const zhLineCount = content.split(/\r?\n/).filter((l) => /[\u4e00-\u9fff]/.test(l)).length;
       if (statusEl) {
-        statusEl.textContent = `Loaded "${file.name}" · ${zhLineCount} Chinese lines ready`;
+        statusEl.textContent = `Loaded "${file.name}" · ${cueSummary}`;
         statusEl.classList.remove('hidden');
       }
       soundEffects.play('success', true);
@@ -259,25 +561,52 @@ export class LibraryModalController {
     reader.readAsText(file);
   }
 
-  private handleCreateLesson() {
+  private async handleCreateLesson() {
     const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
     const levelEl = document.getElementById('custom-lesson-level') as HTMLSelectElement | null;
     const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
 
     const rawInput = textEl?.value || '';
+    const isAudio = this.createMediaKind === 'audio' || this.pendingAudioFile !== null;
+    const attachedFile = isAudio ? this.pendingAudioFile : this.pendingVideoFile;
+    let mediaUrl: string | undefined;
+
+    if (attachedFile && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      mediaUrl = URL.createObjectURL(attachedFile);
+    }
+
     try {
       const created = customLessonStore.createLesson({
         title: titleEl?.value || '',
         level: levelEl?.value || 'HSK 2–3',
-        category: 'Custom Script',
-        rawInput
+        category: isAudio ? 'Audio Podcast' : 'Custom Script',
+        rawInput,
+        mediaKind: isAudio ? 'audio' : 'video',
+        audioFileName: isAudio ? this.pendingAudioFile?.name : undefined,
+        durationSec: isAudio ? this.pendingAudioDurationSec : undefined,
+        mediaUrl
       });
+
+      if (attachedFile) {
+        await offlinePackStore.cacheLocalMediaBlob(
+          created.id,
+          attachedFile,
+          created.title,
+          created.inlineSrt
+        );
+      }
+
+      this.pendingAudioFile = null;
+      this.pendingVideoFile = null;
+      this.pendingAudioDurationSec = undefined;
+      this.createMediaKind = 'video';
       this.createError = '';
       this.activeLessonId = created.id;
       this.activeView = 'custom';
       this.renderView();
       soundEffects.play('success', true);
       this.close();
+      audioStageView.setActiveLesson(created);
       this.onSelectLesson(created);
     } catch (err) {
       soundEffects.play('error', true);
@@ -292,6 +621,8 @@ export class LibraryModalController {
 
   setActiveLesson(lessonId: string) {
     this.activeLessonId = lessonId;
+    const lesson = this.findLessonById(lessonId) || null;
+    audioStageView.setActiveLesson(lesson);
     if (this.isOpen) {
       this.renderView();
     }
@@ -319,7 +650,14 @@ export class LibraryModalController {
     if (this.curatedFilter === 'all') return true;
     if (this.curatedFilter === 'film') return Boolean(lesson.featured || lesson.category === 'Classic Film');
     if (this.curatedFilter === 'hsk12') return lesson.level.includes('1') || lesson.level === 'HSK 2';
-    if (this.curatedFilter === 'hsk34') return lesson.level.includes('3') || lesson.level.includes('4') || lesson.level.includes('5');
+    if (this.curatedFilter === 'hsk34') {
+      return (
+        lesson.level.includes('3') ||
+        lesson.level.includes('4') ||
+        lesson.level.includes('5') ||
+        lesson.level.includes('6')
+      );
+    }
     return true;
   }
 
@@ -327,6 +665,7 @@ export class LibraryModalController {
     const watch = progressStore.getLessonProgress(lesson.id);
     const hasProgress = watch !== null && watch.percent > 0;
     const isActive = lesson.id === this.activeLessonId;
+    const offlineEntry = offlinePackStore.getOfflinePackStatus(lesson.id);
 
     const progressStrip = hasProgress
       ? `<div class="lesson-art-progress" aria-label="${watch!.percent}% watched"><div class="lesson-art-progress-fill" style="width:${watch!.percent}%"></div></div>`
@@ -356,17 +695,18 @@ export class LibraryModalController {
     ].filter(Boolean);
 
     const statusLine = isActive
-      ? `<span class="lesson-status-text is-playing">Now Playing${hasProgress && watch!.lastTimeSec > 4 ? ` · ${formatResumeTime(watch!.lastTimeSec)}` : ''}</span>`
+      ? `<span class="lesson-status-text is-playing">Now Playing${hasProgress && watch!.lastTimeSec > 4 ? ` · ${formatClockTime(watch!.lastTimeSec)}` : ''}</span>`
       : hasProgress && watch!.lastTimeSec > 4 && watch!.percent < 96
-        ? `<span class="lesson-status-text is-resume">Resume at ${formatResumeTime(watch!.lastTimeSec)}</span>`
+        ? `<span class="lesson-status-text is-resume">Resume at ${formatClockTime(watch!.lastTimeSec)}</span>`
         : '';
 
     if (isFeatured) {
       return `
-        <button
-          type="button"
+        <div
           class="lesson-hero-card ${isActive ? 'is-active' : ''}"
           data-lesson-id="${escapeHtml(lesson.id)}"
+          role="button"
+          tabindex="0"
         >
           <div class="lesson-hero-media">
             ${coverContent}
@@ -387,22 +727,24 @@ export class LibraryModalController {
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <polygon points="6 4 20 12 6 20 6 4" />
                   </svg>
-                  <span>${hasProgress && watch!.lastTimeSec > 4 && watch!.percent < 96 ? `Continue ${formatResumeTime(watch!.lastTimeSec)}` : isActive ? 'Continue Studying' : 'Watch & Study'}</span>
+                  <span>${hasProgress && watch!.lastTimeSec > 4 && watch!.percent < 96 ? `Continue ${formatClockTime(watch!.lastTimeSec)}` : isActive ? 'Continue Studying' : 'Watch & Study'}</span>
                 </span>
-                ${hasProgress ? `<span class="text-xs font-mono tabular-nums text-white/80">${watch!.percent}% watched</span>` : ''}
+                ${renderOfflinePackToggle(lesson.id, offlineEntry, true)}
+                ${hasProgress ? `<span class="text-xs font-mono tabular-nums text-white/80 ml-auto">${watch!.percent}%</span>` : ''}
               </div>
             </div>
             ${progressStrip}
           </div>
-        </button>
+        </div>
       `;
     }
 
     return `
-      <button
-        type="button"
+      <div
         class="lesson-art-card ${isActive ? 'is-active' : ''}"
         data-lesson-id="${escapeHtml(lesson.id)}"
+        role="button"
+        tabindex="0"
       >
         <div class="lesson-art-media">
           ${coverContent}
@@ -416,8 +758,9 @@ export class LibraryModalController {
             <span>${metaBits.join(' · ')}</span>
           </div>
           ${statusLine}
+          ${renderOfflinePackToggle(lesson.id, offlineEntry, true)}
         </div>
-      </button>
+      </div>
     `;
   }
 
@@ -443,11 +786,32 @@ export class LibraryModalController {
       });
     }
 
+    if (this.footerHost) {
+      const summary = offlinePackStore.getOfflineStorageSummary();
+      this.footerHost.innerHTML =
+        this.activeView === 'create' ? '' : renderOfflineStorageFooter(summary);
+    }
+
     if (!this.listEl) return;
 
     if (this.activeView === 'create') {
+      const copy = getCreateFormatCopy(this.createMediaKind);
+      const hasPendingMedia = Boolean(this.pendingAudioFile || this.pendingVideoFile);
+      const pendingLabel = this.pendingAudioFile
+        ? `Audio ready: "${escapeHtml(this.pendingAudioFile.name)}"`
+        : this.pendingVideoFile
+          ? `Video ready: "${escapeHtml(this.pendingVideoFile.name)}"`
+          : '';
       this.listEl.className = 'flex flex-col gap-3';
       this.listEl.innerHTML = `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs font-medium text-[var(--text-muted)]">Lesson Format</span>
+          <div class="segmented-control grid grid-cols-2" role="group" aria-label="Lesson media format">
+            <button type="button" class="segmented-btn py-1.5 px-3 text-xs ${this.createMediaKind === 'video' ? 'is-active' : ''}" data-create-media-kind="video" aria-pressed="${this.createMediaKind === 'video'}">Video / Script</button>
+            <button type="button" class="segmented-btn py-1.5 px-3 text-xs ${this.createMediaKind === 'audio' ? 'is-active' : ''}" data-create-media-kind="audio" aria-pressed="${this.createMediaKind === 'audio'}">Audio Podcast</button>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div class="sm:col-span-2 flex flex-col gap-1">
             <label for="custom-lesson-title" class="text-xs font-medium text-[var(--text-muted)]">Lesson Title</label>
@@ -455,7 +819,7 @@ export class LibraryModalController {
               id="custom-lesson-title"
               type="text"
               class="transcript-search-input px-3"
-              placeholder="e.g. Ordering Street Food"
+              placeholder="${escapeHtml(copy.titlePlaceholder)}"
             />
           </div>
           <div class="flex flex-col gap-1">
@@ -465,6 +829,7 @@ export class LibraryModalController {
               <option value="HSK 2">HSK 2</option>
               <option value="HSK 2–3" selected>HSK 2–3</option>
               <option value="HSK 3–4">HSK 3–4</option>
+              <option value="HSK 5–6">HSK 5–6</option>
               <option value="Native">Native</option>
             </select>
           </div>
@@ -475,19 +840,31 @@ export class LibraryModalController {
           class="lesson-dropzone"
           role="button"
           tabindex="0"
-          aria-label="Upload or drop an SRT, VTT, or text subtitle file"
+          aria-label="${escapeHtml(copy.dropzoneAria)}"
         >
-          <input id="custom-lesson-file-input" type="file" accept=".srt,.vtt,.txt" class="hidden" />
-          <div class="text-xs font-medium text-[var(--text-primary)]">
-            Drop an <span class="font-mono">.srt</span>, <span class="font-mono">.vtt</span>, or <span class="font-mono">.txt</span> file here, or tap to browse
+          <input id="custom-lesson-file-input" type="file" accept="${escapeHtml(copy.fileInputAccept)}" multiple class="hidden" />
+          <input id="custom-lesson-audio-input" type="file" accept="${escapeHtml(copy.mediaInputAccept)}" class="hidden" />
+          <div id="custom-lesson-dropzone-text" class="text-xs font-medium text-[var(--text-primary)]">
+            ${copy.dropzoneHtml}
+          </div>
+          <div class="flex items-center justify-center gap-2 mt-2">
+            <button id="btn-pick-audio-file" type="button" class="studio-btn text-xs py-1 px-2.5 min-h-[32px]">
+              ${escapeHtml(copy.attachBtnLabel)}
+            </button>
+            <button id="btn-clear-pending-audio" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2 min-h-[32px] ${hasPendingMedia ? '' : 'hidden'}">
+              ${escapeHtml(copy.removeBtnLabel)}
+            </button>
+          </div>
+          <div id="custom-lesson-audio-status" class="${hasPendingMedia ? '' : 'hidden'} text-xs text-[var(--accent-primary)] font-medium mt-1.5">
+            ${pendingLabel}
           </div>
           <div id="custom-lesson-file-status" class="hidden text-xs text-[var(--status-success)] font-medium mt-1"></div>
         </div>
 
         <div class="flex flex-col gap-1.5">
           <div class="flex items-center justify-between gap-2">
-            <label for="custom-lesson-text" class="text-xs font-medium text-[var(--text-muted)]">
-              Or paste Mandarin text, bilingual lines (<span class="font-mono">中文 | English</span>), or SRT/VTT
+            <label id="custom-lesson-text-label" for="custom-lesson-text" class="text-xs font-medium text-[var(--text-muted)]">
+              ${copy.textareaLabelHtml}
             </label>
             <button id="btn-insert-sample-script" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2 min-h-[30px]">
               Insert Sample
@@ -497,7 +874,7 @@ export class LibraryModalController {
             id="custom-lesson-text"
             rows="6"
             class="custom-lesson-textarea"
-            placeholder="你好！今天天气真好。 | Hello! The weather is great today."
+            placeholder="${escapeHtml(copy.textareaPlaceholder)}"
           ></textarea>
         </div>
 
@@ -520,8 +897,8 @@ export class LibraryModalController {
         this.listEl.className = 'flex flex-col items-center justify-center text-center py-8 px-4 gap-3';
         this.listEl.innerHTML = `
           <p class="text-sm font-medium text-[var(--text-primary)] m-0">No custom lessons yet</p>
-          <p class="text-xs text-[var(--text-muted)] m-0 max-w-[36ch] leading-relaxed">
-            Paste any Mandarin dialogue, podcast transcript, or bilingual SRT/VTT to build your own interactive study scene.
+          <p class="text-xs text-[var(--text-muted)] m-0 max-w-[38ch] leading-relaxed">
+            Import a Mandarin MP3 podcast + LRC transcript, or paste any dialogue or bilingual SRT/VTT to study offline.
           </p>
           <button type="button" class="studio-btn studio-btn-primary text-xs min-h-[40px]" data-library-view="create">
             + Create First Lesson
@@ -534,15 +911,21 @@ export class LibraryModalController {
       this.listEl.innerHTML = customLessons
         .map((lesson) => {
           const isActive = lesson.id === this.activeLessonId;
+          const isAudio = lesson.mediaKind === 'audio';
+          const offlineEntry = offlinePackStore.getOfflinePackStatus(lesson.id);
           return `
             <div class="library-lesson-card ${isActive ? 'is-active' : ''}" data-lesson-id="${escapeHtml(lesson.id)}" role="button" tabindex="0">
-              <div class="flex items-baseline justify-between gap-2 w-full">
+              <div class="flex items-center justify-between gap-2 w-full">
                 <span class="font-[var(--font-display)] text-sm font-semibold text-[var(--text-primary)] text-left truncate">${escapeHtml(lesson.title)}</span>
-                <span class="text-xs font-mono text-[var(--accent-primary)] shrink-0">${escapeHtml(lesson.level)}</span>
+                <span class="flex items-center gap-1.5 shrink-0">
+                  ${isAudio ? '<span class="audio-lesson-badge" data-audio-badge="true">Audio</span>' : ''}
+                  <span class="text-xs font-mono text-[var(--accent-primary)]">${escapeHtml(lesson.level)}</span>
+                </span>
               </div>
               <div class="flex items-center justify-between gap-2 w-full mt-2">
                 <div class="metadata-line mt-0 text-xs">
                   <span class="tabular-nums">${lesson.lineCount} lines</span>
+                  ${lesson.audioFileName ? `<span aria-hidden="true">·</span><span class="truncate max-w-[130px]">${escapeHtml(lesson.audioFileName)}</span>` : ''}
                   ${isActive ? '<span aria-hidden="true">·</span><span class="text-[var(--accent-primary)] font-medium">Now Playing</span>' : ''}
                 </div>
                 <button
@@ -554,6 +937,7 @@ export class LibraryModalController {
                   Delete
                 </button>
               </div>
+              ${renderOfflinePackToggle(lesson.id, offlineEntry, true)}
             </div>
           `;
         })

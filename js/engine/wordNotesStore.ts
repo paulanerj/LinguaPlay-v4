@@ -5,6 +5,8 @@
  *                  as an FSRS flashcard, and exports/imports cleanly with backups.
  */
 
+import { readStorageJson, writeStorageJson } from './sharedUtils.ts';
+
 const STORAGE_KEY = 'linguaplay_word_notes_v1';
 
 class WordNotesStore {
@@ -16,31 +18,19 @@ class WordNotesStore {
   }
 
   private load(): Record<string, string> {
-    if (typeof window === 'undefined' || !window.localStorage) return {};
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (!parsed || typeof parsed !== 'object') return {};
-      const clean: Record<string, string> = {};
-      for (const [key, val] of Object.entries(parsed)) {
-        if (typeof val === 'string' && val.trim().length > 0) {
-          clean[key] = val;
-        }
+    const parsed = readStorageJson<Record<string, unknown> | null>(STORAGE_KEY, null);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, string> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (typeof val === 'string' && val.trim().length > 0) {
+        clean[key] = val;
       }
-      return clean;
-    } catch {
-      return {};
     }
+    return clean;
   }
 
   private save() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.notes));
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeStorageJson(STORAGE_KEY, this.notes);
     this.listeners.forEach((fn) => fn());
   }
 
@@ -87,6 +77,11 @@ class WordNotesStore {
     if (changed) {
       this.save();
     }
+  }
+
+  clearAll() {
+    this.notes = {};
+    this.save();
   }
 }
 

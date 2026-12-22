@@ -7,18 +7,10 @@
 
 import { WordStatus, wordStatusStore } from '../engine/wordStatusStore.ts';
 import { computeVocabImportDiff, parseVocabImportText } from '../engine/vocabImporter.ts';
+import { escapeHtml } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
 
 type ImporterTab = 'hsk' | 'paste';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 class VocabImporterModalController {
   private backdrop: HTMLElement | null = null;

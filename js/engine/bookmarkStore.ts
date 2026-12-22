@@ -5,6 +5,8 @@
  *                  across sessions and back them up in JSON exports.
  */
 
+import { readStorageJson, writeStorageJson } from './sharedUtils.ts';
+
 const STORAGE_KEY = 'linguaplay_sentence_bookmarks_v1';
 
 export interface SavedSentenceBookmark {
@@ -33,37 +35,25 @@ class BookmarkStore {
   }
 
   private load() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const arr = JSON.parse(raw) as SavedSentenceBookmark[];
-      if (!Array.isArray(arr)) return;
-      for (const item of arr) {
-        if (!item || typeof item.text !== 'string' || typeof item.subtitleId !== 'number') continue;
-        const lessonId = item.lessonId || 'default';
-        const key = this.makeKey(lessonId, item.subtitleId);
-        this.items.set(key, {
-          ...item,
-          key,
-          lessonId,
-          lessonTitle: item.lessonTitle || 'Lesson',
-          translation: item.translation || '',
-          createdAt: Number(item.createdAt) || Date.now()
-        });
-      }
-    } catch {
-      // Ignore malformed storage
+    const arr = readStorageJson<SavedSentenceBookmark[]>(STORAGE_KEY, []);
+    if (!Array.isArray(arr)) return;
+    for (const item of arr) {
+      if (!item || typeof item.text !== 'string' || typeof item.subtitleId !== 'number') continue;
+      const lessonId = item.lessonId || 'default';
+      const key = this.makeKey(lessonId, item.subtitleId);
+      this.items.set(key, {
+        ...item,
+        key,
+        lessonId,
+        lessonTitle: item.lessonTitle || 'Lesson',
+        translation: item.translation || '',
+        createdAt: Number(item.createdAt) || Date.now()
+      });
     }
   }
 
   private save() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.getAll()));
-    } catch {
-      // Ignore quota errors
-    }
+    writeStorageJson(STORAGE_KEY, this.getAll());
     this.listeners.forEach((fn) => fn());
   }
 
@@ -155,6 +145,11 @@ class BookmarkStore {
     }
     if (added > 0) this.save();
     return added;
+  }
+
+  clearAll() {
+    this.items.clear();
+    this.save();
   }
 }
 

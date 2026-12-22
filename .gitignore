@@ -8,3 +8,5 @@ coverage/
 .env*
 !.env.example
 public/data/cn_lexicon_large.json
+test-results/
+playwright-report/

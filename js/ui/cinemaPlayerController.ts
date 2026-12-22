@@ -7,6 +7,12 @@
  */
 
 import { Subtitle } from '../state.ts';
+import {
+  HtmlMediaPlaybackAdapter,
+  MediaPlaybackAdapter,
+  setActiveMediaAdapter
+} from '../engine/mediaPlaybackAdapter.ts';
+import { clamp, formatClockTime } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
 
 export interface CinemaPlayerActions {
@@ -14,20 +20,9 @@ export interface CinemaPlayerActions {
   onSeek: (seconds: number) => void;
 }
 
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const total = Math.floor(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
 export class CinemaPlayerController {
   private video: HTMLVideoElement | null;
+  private adapter: MediaPlaybackAdapter | null;
   private surface: HTMLElement | null;
   private hud: HTMLElement | null;
   private centerBtn: HTMLButtonElement | null;
@@ -69,8 +64,14 @@ export class CinemaPlayerController {
   private lastCanvasTapZone: 'left' | 'center' | 'right' = 'center';
   private singleTapTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(video: HTMLVideoElement | null, actions: CinemaPlayerActions) {
+  constructor(
+    video: HTMLVideoElement | null,
+    actions: CinemaPlayerActions,
+    adapter?: MediaPlaybackAdapter | null
+  ) {
     this.video = video;
+    this.adapter = adapter ?? (video ? new HtmlMediaPlaybackAdapter(video, 'video') : null);
+    setActiveMediaAdapter(this.adapter);
     this.actions = actions;
 
     this.surface = document.getElementById('video-surface');
@@ -130,9 +131,21 @@ export class CinemaPlayerController {
     this.renderCueTicks();
   }
 
+  getAdapter(): MediaPlaybackAdapter | null {
+    return this.adapter;
+  }
+
+  setAdapter(adapter: MediaPlaybackAdapter | null) {
+    this.adapter = adapter;
+    setActiveMediaAdapter(adapter);
+    this.syncPlaybackUI();
+    this.syncVolumeUI();
+    this.syncTimelineUI();
+  }
+
   private getEffectiveDuration(): number {
-    const vidDur = this.video?.duration;
-    if (vidDur && Number.isFinite(vidDur) && vidDur > 0) return vidDur;
+    const mediaDur = this.adapter?.getDuration() ?? 0;
+    if (mediaDur > 0) return mediaDur;
     if (this.subtitles.length > 0) {
       return Math.max(1, this.subtitles[this.subtitles.length - 1].end);
     }
@@ -153,7 +166,7 @@ export class CinemaPlayerController {
     const parts: string[] = [];
 
     for (let i = 0; i < this.subtitles.length; i += step) {
-      const pct = Math.max(0, Math.min(100, (this.subtitles[i].start / duration) * 100));
+      const pct = clamp((this.subtitles[i].start / duration) * 100, 0, 100);
       parts.push(`<span class="cinema-cue-tick" style="left:${pct.toFixed(2)}%"></span>`);
     }
 
@@ -212,12 +225,15 @@ export class CinemaPlayerController {
 
   private bindControls() {
     const togglePlay = (showRipple = false) => {
-      if (!this.video) return;
-      if (this.video.paused) {
-        void this.video.play().catch(() => {});
+      if (!this.adapter) return;
+      if (this.adapter.isPaused()) {
+        const res = this.adapter.play();
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          void (res as Promise<void>).catch(() => {});
+        }
         if (showRipple) this.flashTapRipple('play');
       } else {
-        this.video.pause();
+        this.adapter.pause();
         if (showRipple) this.flashTapRipple('pause');
       }
     };
@@ -256,12 +272,11 @@ export class CinemaPlayerController {
           this.singleTapTimer = null;
         }
         this.lastCanvasTapAt = 0;
-        if (this.video) {
+        if (this.adapter) {
           const dur = this.getEffectiveDuration();
           const delta = zone === 'left' ? -5 : 5;
-          const next = dur > 0
-            ? Math.max(0, Math.min(dur, this.video.currentTime + delta))
-            : Math.max(0, this.video.currentTime + delta);
+          const cur = this.adapter.getCurrentTime();
+          const next = dur > 0 ? clamp(cur + delta, 0, dur) : Math.max(0, cur + delta);
           this.actions.onSeek(next);
           this.syncTimelineUI();
           soundEffects.play('step', true);
@@ -278,7 +293,7 @@ export class CinemaPlayerController {
         if (this.singleTapTimer) clearTimeout(this.singleTapTimer);
         this.singleTapTimer = setTimeout(() => {
           this.singleTapTimer = null;
-          if (window.matchMedia('(pointer: coarse)').matches && this.video && !this.video.paused && !this.hudVisible) {
+          if (window.matchMedia('(pointer: coarse)').matches && this.adapter && !this.adapter.isPaused() && !this.hudVisible) {
             this.setHudVisible(true);
             this.scheduleAutoHide();
             return;
@@ -288,7 +303,7 @@ export class CinemaPlayerController {
         return;
       }
 
-      if (window.matchMedia('(pointer: coarse)').matches && this.video && !this.video.paused && !this.hudVisible) {
+      if (window.matchMedia('(pointer: coarse)').matches && this.adapter && !this.adapter.isPaused() && !this.hudVisible) {
         this.setHudVisible(true);
         this.scheduleAutoHide();
         return;
@@ -306,15 +321,15 @@ export class CinemaPlayerController {
     });
 
     this.surface?.addEventListener('mouseleave', () => {
-      if (this.video && !this.video.paused && !this.isScrubbing) {
+      if (this.adapter && !this.adapter.isPaused() && !this.isScrubbing) {
         this.setHudVisible(false);
       }
     });
 
     this.skipBackBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!this.video) return;
-      const next = Math.max(0, this.video.currentTime - 5);
+      if (!this.adapter) return;
+      const next = Math.max(0, this.adapter.getCurrentTime() - 5);
       this.actions.onSeek(next);
       this.syncTimelineUI();
       this.scheduleAutoHide();
@@ -322,9 +337,10 @@ export class CinemaPlayerController {
 
     this.skipFwdBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!this.video) return;
+      if (!this.adapter) return;
       const dur = this.getEffectiveDuration();
-      const next = dur > 0 ? Math.min(dur, this.video.currentTime + 5) : this.video.currentTime + 5;
+      const cur = this.adapter.getCurrentTime();
+      const next = dur > 0 ? Math.min(dur, cur + 5) : cur + 5;
       this.actions.onSeek(next);
       this.syncTimelineUI();
       this.scheduleAutoHide();
@@ -353,21 +369,21 @@ export class CinemaPlayerController {
 
     this.muteBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!this.video) return;
-      this.video.muted = !this.video.muted;
-      if (!this.video.muted && this.video.volume === 0) {
-        this.video.volume = 0.8;
+      if (!this.adapter) return;
+      const nextMuted = !this.adapter.isMuted();
+      this.adapter.setMuted(nextMuted);
+      if (!nextMuted && this.adapter.getVolume() === 0) {
+        this.adapter.setVolume(0.8);
       }
       this.syncVolumeUI();
     });
 
     this.volumeSlider?.addEventListener('input', (e) => {
       e.stopPropagation();
-      if (!this.video || !this.volumeSlider) return;
+      if (!this.adapter || !this.volumeSlider) return;
       const val = parseFloat(this.volumeSlider.value);
       if (!Number.isNaN(val)) {
-        this.video.volume = Math.max(0, Math.min(1, val));
-        this.video.muted = val === 0;
+        this.adapter.setVolume(val);
       }
       this.syncVolumeUI();
     });
@@ -402,9 +418,9 @@ export class CinemaPlayerController {
       }
       const sec = ratio * duration;
       const cue = this.findCueNearTime(sec);
-      const timeLabel = formatTime(sec);
+      const timeLabel = formatClockTime(sec);
       this.timelineTooltip.textContent = cue ? `${timeLabel} · ${cue.text.slice(0, 18)}` : timeLabel;
-      this.timelineTooltip.style.left = `${Math.max(10, Math.min(90, ratio * 100)).toFixed(2)}%`;
+      this.timelineTooltip.style.left = `${clamp(ratio * 100, 10, 90).toFixed(2)}%`;
       this.timelineTooltip.classList.remove('hidden');
     };
 
@@ -465,13 +481,13 @@ export class CinemaPlayerController {
     });
 
     this.timeline.addEventListener('keydown', (e) => {
-      if (!this.video) return;
+      if (!this.adapter) return;
       const dur = this.getEffectiveDuration();
       if (dur <= 0) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         const delta = e.key === 'ArrowRight' ? 5 : -5;
-        this.actions.onSeek(Math.max(0, Math.min(dur, this.video.currentTime + delta)));
+        this.actions.onSeek(clamp(this.adapter.getCurrentTime() + delta, 0, dur));
         this.syncTimelineUI();
       }
     });
@@ -515,8 +531,8 @@ export class CinemaPlayerController {
   }
 
   cycleABLoop() {
-    if (!this.video) return;
-    const nowSec = this.video.currentTime || 0;
+    if (!this.adapter) return;
+    const nowSec = this.adapter.getCurrentTime();
 
     if (this.loopA === null) {
       this.loopA = nowSec;
@@ -533,8 +549,11 @@ export class CinemaPlayerController {
       this.loopB = b;
       soundEffects.play('success', true);
       this.actions.onSeek(a);
-      if (this.video.paused) {
-        void this.video.play().catch(() => {});
+      if (this.adapter.isPaused()) {
+        const res = this.adapter.play();
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          void (res as Promise<void>).catch(() => {});
+        }
       }
     } else {
       this.clearABLoop(true);
@@ -564,8 +583,8 @@ export class CinemaPlayerController {
     if (!this.timelineAbEl) return;
     const dur = this.getEffectiveDuration();
     if (this.loopA !== null && this.loopB !== null && dur > 0) {
-      const leftPct = Math.max(0, Math.min(100, (this.loopA / dur) * 100));
-      const rightPct = Math.max(leftPct + 0.5, Math.min(100, (this.loopB / dur) * 100));
+      const leftPct = clamp((this.loopA / dur) * 100, 0, 100);
+      const rightPct = clamp((this.loopB / dur) * 100, leftPct + 0.5, 100);
       this.timelineAbEl.style.left = `${leftPct.toFixed(2)}%`;
       this.timelineAbEl.style.width = `${(rightPct - leftPct).toFixed(2)}%`;
       this.timelineAbEl.classList.remove('hidden');
@@ -575,8 +594,8 @@ export class CinemaPlayerController {
   }
 
   private handleActiveLoopOrGapSkip() {
-    if (!this.video || this.video.paused) return;
-    const t = this.video.currentTime || 0;
+    if (!this.adapter || this.adapter.isPaused()) return;
+    const t = this.adapter.getCurrentTime();
 
     // 1. A–B Segment Loop takes highest priority
     if (this.loopA !== null && this.loopB !== null) {
@@ -661,16 +680,16 @@ export class CinemaPlayerController {
 
   private scheduleAutoHide() {
     this.clearHideTimer();
-    if (!this.video || this.video.paused || this.isScrubbing) return;
+    if (!this.adapter || this.adapter.isPaused() || this.isScrubbing) return;
     this.hideTimer = setTimeout(() => {
-      if (this.video && !this.video.paused && !this.isScrubbing) {
+      if (this.adapter && !this.adapter.isPaused() && !this.isScrubbing) {
         this.setHudVisible(false);
       }
     }, 2600);
   }
 
   private syncPlaybackUI() {
-    const paused = !this.video || this.video.paused;
+    const paused = !this.adapter || this.adapter.isPaused();
     this.surface?.classList.toggle('is-paused', paused);
     this.playBtn?.setAttribute('aria-label', paused ? 'Play video' : 'Pause video');
     document.getElementById('icon-cinema-play')?.classList.toggle('hidden', !paused);
@@ -683,7 +702,7 @@ export class CinemaPlayerController {
   private lastBufferedRatio = -1;
 
   private applyProgressVisual(ratio: number, current: number, duration: number) {
-    const clamped = Math.max(0, Math.min(1, ratio));
+    const clamped = clamp(ratio, 0, 1);
     if (Math.abs(clamped - this.lastPlayedRatio) >= 0.0005) {
       this.lastPlayedRatio = clamped;
       if (this.timelinePlayed) {
@@ -694,7 +713,7 @@ export class CinemaPlayerController {
       }
     }
 
-    const formatted = `${formatTime(current)} / ${formatTime(duration)}`;
+    const formatted = `${formatClockTime(current)} / ${formatClockTime(duration)}`;
     if (this.timeReadout && formatted !== this.lastFormattedTime) {
       this.lastFormattedTime = formatted;
       this.timeReadout.textContent = formatted;
@@ -708,9 +727,9 @@ export class CinemaPlayerController {
   }
 
   private syncTimelineUI() {
-    if (!this.video) return;
+    if (!this.adapter) return;
     const duration = this.getEffectiveDuration();
-    const current = this.video.currentTime || 0;
+    const current = this.adapter.getCurrentTime();
     const ratio = duration > 0 ? Math.min(1, current / duration) : 0;
     this.applyProgressVisual(ratio, current, duration);
   }
@@ -726,7 +745,7 @@ export class CinemaPlayerController {
       return;
     }
     const end = this.video.buffered.end(this.video.buffered.length - 1);
-    const ratio = Math.max(0, Math.min(1, end / duration));
+    const ratio = clamp(end / duration, 0, 1);
     if (Math.abs(ratio - this.lastBufferedRatio) >= 0.002) {
       this.lastBufferedRatio = ratio;
       this.timelineBuffered.style.transform = `scaleX(${ratio.toFixed(4)})`;
@@ -734,13 +753,13 @@ export class CinemaPlayerController {
   }
 
   private syncVolumeUI() {
-    if (!this.video) return;
-    const muted = this.video.muted || this.video.volume === 0;
+    if (!this.adapter) return;
+    const muted = this.adapter.isMuted();
     document.getElementById('icon-cinema-vol-on')?.classList.toggle('hidden', muted);
     document.getElementById('icon-cinema-vol-off')?.classList.toggle('hidden', !muted);
     this.muteBtn?.setAttribute('aria-label', muted ? 'Unmute audio' : 'Mute audio');
     if (this.volumeSlider) {
-      this.volumeSlider.value = muted ? '0' : String(this.video.volume);
+      this.volumeSlider.value = muted ? '0' : String(this.adapter.getVolume());
     }
   }
 }

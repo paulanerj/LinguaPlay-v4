@@ -5,15 +5,7 @@
  */
 
 import type { HskBandMetrics, HskSystem } from '../engine/hskBands.ts';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../engine/sharedUtils.ts';
 
 const HSK_COLOR_VARS: Record<number, string> = {
   1: 'var(--token-hsk1)',

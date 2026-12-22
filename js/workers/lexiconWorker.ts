@@ -12,6 +12,7 @@ import { readCachedLexicon, writeCachedLexicon } from '../engine/lexiconCache.ts
 
 type WorkerRequest =
   | { type: 'INIT'; url: string; curatedWords: Array<[string, PackedDictEntry]> }
+  | { type: 'INIT_BUFFER'; buffer: ArrayBuffer; curatedWords: Array<[string, PackedDictEntry]> }
   | { type: 'PREPARE_SUBTITLES'; requestId: number; subtitles: Array<{ id: number; text: string }> }
   | { type: 'LOOKUP'; requestId: number; token: string }
   | { type: 'SEARCH'; requestId: number; query: string; limit: number };
@@ -33,6 +34,85 @@ function mergeCurated() {
   curatedMap.forEach((val, key) => {
     workerDict.set(key, val);
   });
+}
+
+async function fetchLexiconJsonWithRetry(url: string, attempts = 3): Promise<Record<string, unknown>> {
+  let lastError: unknown = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      if (!response.ok) {
+        throw new Error(`Lexicon fetch failed: ${response.status} ${response.statusText}`);
+      }
+      return (await response.json()) as Record<string, unknown>;
+    } catch (err) {
+      lastError = err;
+      if (i < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 300 * (i + 1)));
+      }
+    }
+  }
+
+  // Offline / proxy fallback: try Service Worker Cache Storage if available
+  if (typeof caches !== 'undefined') {
+    try {
+      const cached = await caches.match(url);
+      if (cached && cached.ok) {
+        return (await cached.json()) as Record<string, unknown>;
+      }
+    } catch {
+      // Ignore cache API errors
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError || 'Lexicon fetch failed'));
+}
+
+async function compileAndPostReady(
+  rawData: Record<string, unknown> | null,
+  startedAt: number
+) {
+  if (typeof rawData === 'object' && rawData !== null && !Array.isArray(rawData)) {
+    for (const word in rawData) {
+      if (!Object.prototype.hasOwnProperty.call(rawData, word) || curatedMap.has(word)) continue;
+      const info = rawData[word];
+      if (Array.isArray(info) && info.length >= 2 && typeof info[0] === 'string' && typeof info[1] === 'string') {
+        const pos = typeof info[2] === 'string' && info[2] !== 'unknown' ? info[2] : undefined;
+        workerDict.set(word, { pinyin: info[0], meaning: info[1], pos });
+      } else if (typeof info === 'object' && info !== null) {
+        const obj = info as PackedDictEntry;
+        if (obj.pinyin && obj.meaning) {
+          workerDict.set(word, obj);
+        }
+      }
+    }
+  }
+
+  // Release giant parsed JSON object before constructing Trie to cut iOS Safari peak RAM in half
+  rawData = null;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  hydrateTrieFromDict();
+  initialized = true;
+  const durationMs = Math.round(performance.now() - startedAt);
+
+  self.postMessage({
+    type: 'READY',
+    source: 'network',
+    entryCount: workerDict.size,
+    nodeCount: workerTrie.getNodeCount(),
+    durationMs
+  });
+
+  // Defer binary IndexedDB persistence slightly so iOS WebKit finishes re-segmentation cleanly first
+  setTimeout(() => {
+    try {
+      const binary = encodeLexiconBinary(workerDict);
+      void writeCachedLexicon(binary, workerDict.size);
+    } catch {
+      // Non-fatal: cache write skipped under storage quota pressure
+    }
+  }, 600);
 }
 
 async function handleInit(url: string, curatedWords: Array<[string, PackedDictEntry]>) {
@@ -67,53 +147,29 @@ async function handleInit(url: string, curatedWords: Array<[string, PackedDictEn
     }
 
     // 2. Cold fetch & compile off-thread, then persist binary cache to IndexedDB
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Lexicon fetch failed: ${response.status} ${response.statusText}`);
-    }
-    let rawData: Record<string, unknown> | null = (await response.json()) as Record<string, unknown>;
-
-    if (typeof rawData === 'object' && rawData !== null && !Array.isArray(rawData)) {
-      for (const word in rawData) {
-        if (!Object.prototype.hasOwnProperty.call(rawData, word) || curatedMap.has(word)) continue;
-        const info = rawData[word];
-        if (Array.isArray(info) && info.length >= 2 && typeof info[0] === 'string' && typeof info[1] === 'string') {
-          const pos = typeof info[2] === 'string' && info[2] !== 'unknown' ? info[2] : undefined;
-          workerDict.set(word, { pinyin: info[0], meaning: info[1], pos });
-        } else if (typeof info === 'object' && info !== null) {
-          const obj = info as PackedDictEntry;
-          if (obj.pinyin && obj.meaning) {
-            workerDict.set(word, obj);
-          }
-        }
-      }
-    }
-
-    // Release giant parsed JSON object before constructing Trie to cut iOS Safari peak RAM in half
-    rawData = null;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    hydrateTrieFromDict();
-    initialized = true;
-    const durationMs = Math.round(performance.now() - startedAt);
-
+    const rawData = await fetchLexiconJsonWithRetry(url, 3);
+    await compileAndPostReady(rawData, startedAt);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     self.postMessage({
-      type: 'READY',
-      source: 'network',
-      entryCount: workerDict.size,
-      nodeCount: workerTrie.getNodeCount(),
-      durationMs
+      type: 'ERROR',
+      message
     });
+  }
+}
 
-    // Defer binary IndexedDB persistence slightly so iOS WebKit finishes re-segmentation cleanly first
-    setTimeout(() => {
-      try {
-        const binary = encodeLexiconBinary(workerDict);
-        void writeCachedLexicon(binary, workerDict.size);
-      } catch {
-        // Non-fatal: cache write skipped under storage quota pressure
-      }
-    }, 600);
+async function handleInitBuffer(buffer: ArrayBuffer, curatedWords: Array<[string, PackedDictEntry]>) {
+  const startedAt = performance.now();
+
+  curatedMap.clear();
+  curatedWords.forEach(([w, e]) => curatedMap.set(w, e));
+  workerDict.clear();
+  mergeCurated();
+
+  try {
+    const text = new TextDecoder('utf-8').decode(buffer);
+    const rawData = JSON.parse(text) as Record<string, unknown>;
+    await compileAndPostReady(rawData, startedAt);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     self.postMessage({
@@ -260,6 +316,9 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   switch (msg.type) {
     case 'INIT':
       void handleInit(msg.url, msg.curatedWords);
+      break;
+    case 'INIT_BUFFER':
+      void handleInitBuffer(msg.buffer, msg.curatedWords);
       break;
     case 'PREPARE_SUBTITLES':
       handlePrepareSubtitles(msg.requestId, msg.subtitles);

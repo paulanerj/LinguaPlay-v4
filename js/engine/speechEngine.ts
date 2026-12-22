@@ -5,6 +5,8 @@
  *                  Word Tap toggle persisted across sessions.
  */
 
+import { readStorageJson, writeStorageJson } from './sharedUtils.ts';
+
 export interface SpeechPreferences {
   voiceURI: string;
   rate: number;
@@ -37,34 +39,23 @@ class SpeechEngine {
   }
 
   private loadPrefs() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Partial<SpeechPreferences>;
-      this.prefs = {
-        voiceURI: typeof parsed.voiceURI === 'string' ? parsed.voiceURI : '',
-        rate:
-          typeof parsed.rate === 'number' && parsed.rate >= 0.5 && parsed.rate <= 1.5
-            ? parsed.rate
-            : DEFAULT_PREFS.rate,
-        autoSpeakOnTap:
-          typeof parsed.autoSpeakOnTap === 'boolean'
-            ? parsed.autoSpeakOnTap
-            : DEFAULT_PREFS.autoSpeakOnTap
-      };
-    } catch {
-      this.prefs = { ...DEFAULT_PREFS };
-    }
+    const parsed = readStorageJson<Partial<SpeechPreferences> | null>(STORAGE_KEY, null);
+    if (!parsed || typeof parsed !== 'object') return;
+    this.prefs = {
+      voiceURI: typeof parsed.voiceURI === 'string' ? parsed.voiceURI : '',
+      rate:
+        typeof parsed.rate === 'number' && parsed.rate >= 0.5 && parsed.rate <= 1.5
+          ? parsed.rate
+          : DEFAULT_PREFS.rate,
+      autoSpeakOnTap:
+        typeof parsed.autoSpeakOnTap === 'boolean'
+          ? parsed.autoSpeakOnTap
+          : DEFAULT_PREFS.autoSpeakOnTap
+    };
   }
 
   private savePrefs() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.prefs));
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeStorageJson(STORAGE_KEY, this.prefs);
     this.notify();
   }
 

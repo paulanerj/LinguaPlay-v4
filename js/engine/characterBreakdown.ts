@@ -1298,6 +1298,16 @@ export function analyzeCharacter(char: string): CharacterAnalysis {
 }
 
 /**
+ * Returns a read-only snapshot of all curated character decompositions and stroke paths.
+ */
+export function getAllAnalyzedCharacters(): CharacterAnalysis[] {
+  return Object.entries(CHARACTER_DB).map(([char, data]) => ({
+    char,
+    ...data
+  }));
+}
+
+/**
  * Finds clickable words sharing a target character (or radical family), prioritizing
  * vocabulary that actually appears in the active lesson's subtitles first.
  */

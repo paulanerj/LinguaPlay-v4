@@ -34,16 +34,9 @@ import { WritingLabUpdate, WritingLabWidget } from './writingLabWidget.ts';
 import { WORD_STATUS_LIST, WordStatus, wordStatusStore } from '../engine/wordStatusStore.ts';
 import { wordNotesStore } from '../engine/wordNotesStore.ts';
 import { mediaCardStore } from '../engine/mediaCardStore.ts';
+import { HanziLookupPadView } from './hanziLookupPadView.ts';
+import { escapeHtml } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export interface WordStudyActions {
   onSpeakText: (text: string) => void;
@@ -118,6 +111,26 @@ export class WordStudyController {
     document.getElementById('btn-close-explorer')?.addEventListener('click', () => {
       this.explorerEl?.classList.add('hidden');
     });
+
+    // Phase 49: Isolated Handwriting Canvas & Radical Lookup Pad
+    new HanziLookupPadView(
+      document.getElementById('hanzi-lookup-pad-host'),
+      document.getElementById('btn-toggle-hanzi-pad'),
+      {
+        onLookupCharacter: (ch) => {
+          void dictionaryEngine.ensureEntry(ch).then(() => {
+            this.actions.onSelectToken(ch);
+            this.clearGlobalDictSearch();
+          });
+        },
+        onAppendToSearch: (ch) => {
+          if (!this.dictSearchInput) return;
+          this.dictSearchInput.value = `${this.dictSearchInput.value}${ch}`;
+          this.dictSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+          this.dictSearchInput.focus();
+        }
+      }
+    );
 
     this.bindGlobalDictionarySearch();
     this.bindDelegatedEvents();

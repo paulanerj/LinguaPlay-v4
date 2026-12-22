@@ -338,7 +338,8 @@
   /* Hide native scrollbar on transcript panel where tactile scrub rail sits, and refine pane scrollbars */
   #transcript-panel {
     scrollbar-width: none;
-    padding: 6px 26px 136px 8px;
+    padding: 10px 26px 136px 8px;
+    scroll-padding-top: 10px;
   }
 
   #transcript-panel::-webkit-scrollbar {
@@ -353,9 +354,10 @@
     display: none;
   }
 
-  /* Hide desktop keyboard shortcut suffixes on phones */
-  .desktop-shortcut-hint {
-    display: none;
+  /* Hide desktop keyboard shortcut suffixes and shortcut sheet rows on phones */
+  .desktop-shortcut-hint,
+  .desktop-keyboard-only {
+    display: none !important;
   }
 
   /* Compact Settings offset controls so label stays single-line */
@@ -422,11 +424,6 @@
 
   .transcript-row .pinyin-line {
     font-size: 0.75rem;
-    margin-top: 2px;
-  }
-
-  .transcript-english-line {
-    font-size: 0.76rem;
     margin-top: 2px;
   }
 
@@ -510,6 +507,12 @@
   #ios-install-backdrop,
   #onboarding-backdrop {
     background-color: var(--surface-backdrop-mobile, rgba(2, 6, 23, 0.8));
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .desktop-keyboard-only {
+    display: none !important;
   }
 }
 

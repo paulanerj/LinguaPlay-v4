@@ -222,3 +222,40 @@ export function prefetchHanziStrokes(chars: string[]): void {
     }
   });
 }
+
+/**
+ * Reads all locally cached Hanzi stroke medians (in-memory + IndexedDB) with zero network calls.
+ * Used by Phase 49 Handwriting Lookup to enrich recognition with any offline-cached characters.
+ */
+export async function loadAllCachedHanziStrokes(): Promise<HanziStrokeData[]> {
+  const byChar = new Map<string, HanziStrokeData>();
+  memoryCache.forEach((val, key) => {
+    if (val.medians && val.medians.length > 0) {
+      byChar.set(key, val);
+    }
+  });
+
+  const db = await openStrokeDb();
+  if (!db) return Array.from(byChar.values());
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as HanziStrokeData[]) : [];
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          if (row?.char && Array.isArray(row.medians) && row.medians.length > 0 && !byChar.has(row.char)) {
+            byChar.set(row.char, { ...row, source: 'cache' });
+          }
+        }
+        resolve(Array.from(byChar.values()));
+      };
+      req.onerror = () => resolve(Array.from(byChar.values()));
+    } catch {
+      resolve(Array.from(byChar.values()));
+    }
+  });
+}

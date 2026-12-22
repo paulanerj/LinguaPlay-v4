@@ -29,16 +29,9 @@ import { extractChineseCharacters } from '../engine/characterBreakdown.ts';
 import { prefetchHanziStrokes } from '../engine/hanziStrokeLoader.ts';
 import { WritingLabUpdate, WritingLabWidget } from './writingLabWidget.ts';
 import { getSentenceTranslation } from './translationService.ts';
+import { ankiExportView } from './ankiExportView.ts';
+import { escapeHtml } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
-
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export interface SavedAndDevActions {
   onSelectToken: (token: string) => void;
@@ -511,8 +504,8 @@ export class SavedAndDevController {
     // Phase 27: Keyboard FSRS Review Shortcuts (Space = Flip, 1-4 = Again/Hard/Good/Easy)
     document.addEventListener('keydown', (e) => {
       if (this.subView !== 'review') return;
-      const panel = document.getElementById('tab-panel-saved');
-      if (!panel || panel.classList.contains('hidden')) return;
+      const panel = document.getElementById('pane-saved');
+      if (!panel || !panel.classList.contains('is-active')) return;
       const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
 
@@ -681,22 +674,16 @@ export class SavedAndDevController {
   }
 
   private exportAnki() {
-    const cards = mediaCardStore.getAllCards();
-    if (cards.length === 0) return;
-
-    const tsv = mediaCardStore.exportAnkiTSV();
-    const blob = new Blob([tsv], { type: 'text/tab-separated-values;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `linguaplay-anki-deck-${new Date().toISOString().slice(0, 10)}.tsv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-
-    this.lastExportNote = `Exported ${cards.length} Anki cards (.tsv)`;
-    this.rerenderSaved();
+    if (mediaCardStore.getAllCards().length === 0) return;
+    const currentLessonTitle =
+      document.getElementById('cinema-stage-title')?.textContent?.trim() || '';
+    ankiExportView.open({
+      currentLessonTitle,
+      onExported: (note) => {
+        this.lastExportNote = note;
+        this.rerenderSaved();
+      }
+    });
   }
 
   private formatDueLabel(card: MediaFlashcard): string {
@@ -759,7 +746,7 @@ export class SavedAndDevController {
                    ${
                      allCards.length > 0
                        ? `<button id="btn-export-anki" type="button" class="studio-btn text-xs py-1 px-2.5 min-h-[32px]">
-                            Anki TSV
+                            Export
                           </button>`
                        : ''
                    }

@@ -3,27 +3,18 @@
  * WHY THIS EXISTS: Manages semantic theme switching via html.dark with localStorage persistence.
  */
 
+import { readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
+
 export type StudioTheme = 'dark' | 'light';
 
 const STORAGE_KEY = 'linguaplay_theme_v2';
 
 export class ThemeController {
   private theme: StudioTheme = 'dark';
-  private btnToggle: HTMLElement | null;
-  private iconSun: HTMLElement | null;
-  private iconMoon: HTMLElement | null;
 
   constructor() {
-    this.btnToggle = document.getElementById('btn-theme-toggle');
-    this.iconSun = document.getElementById('icon-sun');
-    this.iconMoon = document.getElementById('icon-moon');
-
     const saved = this.loadSavedTheme();
     this.applyTheme(saved);
-
-    this.btnToggle?.addEventListener('click', () => {
-      this.setTheme(this.theme === 'dark' ? 'light' : 'dark');
-    });
 
     document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -36,24 +27,16 @@ export class ThemeController {
   }
 
   private loadSavedTheme(): StudioTheme {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored === 'light' || stored === 'dark') {
-        return stored;
-      }
-    } catch {
-      // Ignore storage access errors in restricted iframes
+    const stored = readStorageString(STORAGE_KEY);
+    if (stored === 'light' || stored === 'dark') {
+      return stored;
     }
     return 'dark';
   }
 
   setTheme(next: StudioTheme) {
     this.applyTheme(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Ignore storage errors
-    }
+    writeStorageString(STORAGE_KEY, next);
   }
 
   getTheme(): StudioTheme {
@@ -76,15 +59,5 @@ export class ThemeController {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
-
-    if (this.iconSun && this.iconMoon) {
-      this.iconSun.classList.toggle('hidden', !isDark);
-      this.iconMoon.classList.toggle('hidden', isDark);
-    }
-
-    if (this.btnToggle) {
-      this.btnToggle.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
-      this.btnToggle.setAttribute('title', isDark ? 'Switch to light theme' : 'Switch to dark theme');
-    }
   }
 }

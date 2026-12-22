@@ -127,6 +127,11 @@ class MediaCardStore {
     this.save();
   }
 
+  clearAll() {
+    this.cards.clear();
+    this.save();
+  }
+
   getCard(token: string): MediaFlashcard | undefined {
     return this.cards.get(token);
   }

@@ -83,8 +83,8 @@
       </header>
 
       <!-- Hidden File Inputs -->
-      <input type="file" id="input-video" accept="video/*" class="hidden" />
-      <input type="file" id="input-srt" accept=".srt,.vtt" class="hidden" />
+      <input type="file" id="input-video" accept="video/*,audio/*,.mp4,.webm,.mp3,.m4a,.wav,.ogg" class="hidden" />
+      <input type="file" id="input-srt" accept=".srt,.vtt,.lrc" class="hidden" />
       <input type="file" id="input-backup-json" accept=".json,application/json" class="hidden" />
 
       <!-- Main Responsive Two-Zone Studio -->
@@ -102,7 +102,7 @@
                 <rect x="14" y="4" width="4" height="16" rx="1" />
               </svg>
             </button>
-            <span id="mini-player-line" class="mini-player-line">Ready — tap Play or choose a transcript line</span>
+            <span id="mini-player-line" class="mini-player-line">Ready · Tap Play</span>
             <button id="btn-mini-replay" type="button" class="studio-icon-btn w-[38px] h-[38px] shrink-0" aria-label="Replay current line" title="Replay line">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -438,27 +438,45 @@
             <!-- Pane 2: Word Study (Global 120K Dictionary Search + Tone Contour + Focus Panel + Phrase Explorer + Shadowing Lab) -->
             <div id="pane-word" class="tab-pane studio-scroll" role="tabpanel" aria-labelledby="tab-word">
               <div id="word-dict-search-wrap" class="dict-search-wrap mb-3">
-                <div class="transcript-search-wrap">
-                  <svg class="transcript-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.3-4.3" />
-                  </svg>
-                  <input
-                    id="input-word-dict-search"
-                    type="search"
-                    class="transcript-search-input"
-                    placeholder="Search 120K dictionary: Hanzi, pinyin, English..."
-                    aria-label="Search 120,000-entry Chinese dictionary"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                  <button id="btn-word-dict-search-clear" type="button" class="transcript-search-clear hidden" aria-label="Clear dictionary search">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+                <div class="dict-search-bar-row">
+                  <div class="transcript-search-wrap flex-1 min-w-0">
+                    <svg class="transcript-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <input
+                      id="input-word-dict-search"
+                      type="search"
+                      class="transcript-search-input"
+                      placeholder="Search 120K dictionary: Hanzi, pinyin, English..."
+                      aria-label="Search 120,000-entry Chinese dictionary"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                    <button id="btn-word-dict-search-clear" type="button" class="transcript-search-clear hidden" aria-label="Clear dictionary search">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                  <button
+                    id="btn-toggle-hanzi-pad"
+                    type="button"
+                    class="studio-icon-btn hanzi-pad-trigger-btn shrink-0"
+                    aria-label="Draw or Radical lookup"
+                    aria-expanded="false"
+                    aria-controls="hanzi-lookup-pad-host"
+                    title="Draw / Radical lookup"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 19l7-7 3 3-7 7-3-3z" />
+                      <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+                      <path d="M2 2l7.586 7.586" />
                     </svg>
                   </button>
                 </div>
                 <div id="word-dict-search-results" class="dict-search-results hidden" role="listbox" aria-label="Dictionary search results"></div>
+                <div id="hanzi-lookup-pad-host" class="hidden"></div>
               </div>
               <div id="focus-panel"></div>
               <div id="phrase-explorer" class="hidden mt-4 pt-4 border-t border-[var(--border-subtle)]">
@@ -608,7 +626,7 @@
             Lesson Library &amp; Studio
           </h2>
           <p class="text-xs text-[var(--text-muted)] mt-0.5 mb-0">
-            Study graded HSK 1–4 scenes or paste your own Mandarin script or bilingual SRT.
+            Study graded HSK 1–6 scenes or import your own Audio &amp; Video with SRT / VTT / LRC.
           </p>
         </div>
         <button id="btn-close-library" type="button" class="studio-icon-btn" aria-label="Close library">
@@ -622,18 +640,27 @@
         <button type="button" class="segmented-btn py-2" data-library-view="custom" aria-pressed="false">My Lessons (0)</button>
         <button type="button" class="segmented-btn py-2" data-library-view="create" aria-pressed="false">+ Create</button>
       </div>
-      <div id="library-curated-filters" class="flex items-center justify-between gap-2 mb-3.5 flex-wrap" role="group" aria-label="Filter curated lessons">
+      <div id="library-curated-filters" class="flex flex-col gap-2 mb-3.5" role="group" aria-label="Filter curated lessons">
         <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           <button type="button" class="filter-tab-btn is-active" data-library-filter="all" aria-pressed="true">All Scenes</button>
           <button type="button" class="filter-tab-btn" data-library-filter="film" aria-pressed="false">Classic Film</button>
           <button type="button" class="filter-tab-btn" data-library-filter="hsk12" aria-pressed="false">HSK 1–2</button>
-          <button type="button" class="filter-tab-btn" data-library-filter="hsk34" aria-pressed="false">HSK 3–5</button>
+          <button type="button" class="filter-tab-btn" data-library-filter="hsk34" aria-pressed="false">HSK 3–6</button>
         </div>
-        <button id="btn-library-import-vocab" type="button" class="studio-btn studio-btn-ghost text-xs py-1 px-2.5 min-h-[34px] shrink-0">
-          Already know Mandarin? Import list
+        <button id="btn-library-import-vocab" type="button" class="library-import-banner">
+          <span class="library-import-banner-lead">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--accent-primary)] shrink-0" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" x2="12" y1="3" y2="15" />
+            </svg>
+            <span class="truncate">Already know Mandarin? Import word list</span>
+          </span>
+          <span class="library-import-banner-chevron" aria-hidden="true">›</span>
         </button>
       </div>
       <div id="library-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+      <div id="library-offline-footer-host"></div>
     </div>
 
     <!-- Phase 18: Categorized Studio Settings Drawer (Mobile Bottom Sheet / Desktop Floating Panel) -->
@@ -843,16 +870,16 @@
               </svg>
               <span>Lesson &amp; Film Library</span>
             </span>
-            <span class="text-xs text-[var(--accent-primary)]">HSK 1–5</span>
+            <span class="text-xs text-[var(--accent-primary)]">HSK 1–6</span>
           </button>
           <button id="sheet-btn-video" type="button" class="sheet-action-btn">
             <span class="flex items-center gap-2.5">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="18" height="14" x="3" y="5" rx="2" /><polygon points="10 9 15 12 10 15 10 9" />
               </svg>
-              <span>Load Local Video</span>
+              <span>Load Local Media</span>
             </span>
-            <span class="text-xs text-[var(--text-muted)]">MP4 / WebM</span>
+            <span class="text-xs text-[var(--text-muted)]">Audio &amp; Video</span>
           </button>
           <button id="sheet-btn-srt" type="button" class="sheet-action-btn">
             <span class="flex items-center gap-2.5">
@@ -864,7 +891,7 @@
               </svg>
               <span>Load Local Subtitles</span>
             </span>
-            <span class="text-xs text-[var(--text-muted)]">SRT / VTT</span>
+            <span class="text-xs text-[var(--text-muted)]">SRT / VTT / LRC</span>
           </button>
           <button id="sheet-btn-onboarding" type="button" class="sheet-action-btn">
             <span class="flex items-center gap-2.5">
@@ -887,7 +914,7 @@
             </span>
             <span class="text-xs text-[var(--text-muted)]">Markdown</span>
           </button>
-          <button id="sheet-btn-shortcuts" type="button" class="sheet-action-btn">
+          <button id="sheet-btn-shortcuts" type="button" class="sheet-action-btn desktop-keyboard-only">
             <span class="flex items-center gap-2.5">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect width="20" height="14" x="2" y="5" rx="2" />
@@ -1018,6 +1045,10 @@
     <div id="vocab-import-backdrop" aria-hidden="true"></div>
     <div id="vocab-import-modal" role="dialog" aria-modal="true" aria-labelledby="vocab-import-title" aria-hidden="true"></div>
     <div id="vocab-import-toast" class="vocab-import-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Phase 46: Rich Anki Media Package Export Modal -->
+    <div id="anki-export-backdrop" aria-hidden="true"></div>
+    <div id="anki-export-modal" role="dialog" aria-modal="true" aria-labelledby="anki-export-title" aria-hidden="true"></div>
 
     <!-- Token Quick Preview Tooltip -->
     <div id="quick-preview-tooltip" class="hidden" role="tooltip"></div>

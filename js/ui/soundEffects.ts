@@ -5,6 +5,8 @@
  *                  anti-double-trigger debouncing, and a persisted Settings toggle.
  */
 
+import { readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
+
 export type SoundEffectType =
   | 'tap'
   | 'wordTap'
@@ -36,13 +38,8 @@ class SoundEffectsEngine {
   }
 
   private readSavedPreference(): boolean {
-    try {
-      if (typeof localStorage === 'undefined') return true;
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw === null ? true : raw === 'true';
-    } catch {
-      return true;
-    }
+    const raw = readStorageString(STORAGE_KEY);
+    return raw === null ? true : raw === 'true';
   }
 
   isEnabled(): boolean {
@@ -51,13 +48,7 @@ class SoundEffectsEngine {
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, String(enabled));
-      }
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeStorageString(STORAGE_KEY, String(enabled));
     if (enabled) {
       this.play('toggleOn', true);
     }

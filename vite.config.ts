@@ -1,12 +1,72 @@
 import tailwindcss from '@tailwindcss/vite';
+import fs from 'fs';
 import path from 'path';
-import {defineConfig, loadEnv} from 'vite';
+import zlib from 'zlib';
+import {defineConfig, loadEnv, Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+function compressPublicDataPlugin(): Plugin {
+  const gzCache = new Map<string, { mtimeMs: number; gz: Buffer }>();
+
+  const attachMiddleware = (middlewares: {
+    use: (fn: (req: any, res: any, next: () => void) => void) => void;
+  }) => {
+    middlewares.use((req, res, next) => {
+      const reqUrl = typeof req.url === 'string' ? req.url.split('?')[0] : '';
+      if (!reqUrl.startsWith('/data/') || !/\.(json|srt)$/i.test(reqUrl)) {
+        next();
+        return;
+      }
+      const acceptEncoding = String(req.headers['accept-encoding'] || '');
+      if (!acceptEncoding.includes('gzip')) {
+        next();
+        return;
+      }
+      const filePath = path.resolve(__dirname, 'public', reqUrl.slice(1));
+      if (!filePath.startsWith(path.resolve(__dirname, 'public', 'data'))) {
+        next();
+        return;
+      }
+      try {
+        const stat = fs.statSync(filePath);
+        let cached = gzCache.get(filePath);
+        if (!cached || cached.mtimeMs !== stat.mtimeMs) {
+          const raw = fs.readFileSync(filePath);
+          cached = { mtimeMs: stat.mtimeMs, gz: zlib.gzipSync(raw, { level: 6 }) };
+          gzCache.set(filePath, cached);
+        }
+        res.statusCode = 200;
+        res.setHeader(
+          'Content-Type',
+          reqUrl.endsWith('.json') ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8'
+        );
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('Content-Length', String(cached.gz.length));
+        res.end(cached.gz);
+      } catch {
+        next();
+      }
+    });
+  };
+
+  return {
+    name: 'linguaplay-compress-public-data',
+    configureServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+  };
+}
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [
+      compressPublicDataPlugin(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',

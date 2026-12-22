@@ -7,6 +7,7 @@
 
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { getHskWordsByLevel } from './hskBands.ts';
+import { readStorageJson, writeStorageJson } from './sharedUtils.ts';
 
 export type WordStatus = 0 | 1 | 2 | 3 | 4;
 
@@ -107,34 +108,19 @@ class WordStatusStore {
   }
 
   private load() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (parsed && typeof parsed === 'object') {
-        for (const [token, val] of Object.entries(parsed)) {
-          if (val === 0 || val === 1 || val === 2 || val === 3 || val === 4) {
-            if (val !== 0) {
-              this.statuses[token] = val;
-            }
-          }
+    const parsed = readStorageJson<Record<string, unknown> | null>(STORAGE_KEY, null);
+    if (parsed && typeof parsed === 'object') {
+      for (const [token, val] of Object.entries(parsed)) {
+        if (val === 1 || val === 2 || val === 3 || val === 4) {
+          this.statuses[token] = val;
         }
       }
-    } catch {
-      // Ignore malformed storage
     }
   }
 
   private persist() {
     this.version += 1;
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.statuses));
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
+    writeStorageJson(STORAGE_KEY, this.statuses);
     this.listeners.forEach((fn) => fn());
   }
 

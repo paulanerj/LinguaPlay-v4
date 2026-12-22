@@ -53,20 +53,63 @@ class LexiconWorkerClient {
     return this.readyInfo;
   }
 
+  private async fetchLexiconBufferOnMainThread(url: string, attempts = 2): Promise<ArrayBuffer> {
+    let lastError: unknown = null;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        const res = await fetch(url, { credentials: 'same-origin' });
+        if (!res.ok) {
+          throw new Error(`Lexicon HTTP ${res.status}`);
+        }
+        return await res.arrayBuffer();
+      } catch (err) {
+        lastError = err;
+        if (i < attempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 400 * (i + 1)));
+        }
+      }
+    }
+    if (typeof caches !== 'undefined') {
+      try {
+        const cached = await caches.match(url);
+        if (cached && cached.ok) {
+          return await cached.arrayBuffer();
+        }
+      } catch {
+        // Ignore Cache API errors
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError || 'Lexicon load failed'));
+  }
+
   init(url: string, curatedWords: Array<[string, PackedDictEntry]>): Promise<WorkerReadyInfo> {
     if (this.readyPromise) return this.readyPromise;
     if (!this.isSupported()) {
       return Promise.reject(new Error('Web Workers not supported in this runtime'));
     }
 
+    const resolvedUrl = (() => {
+      try {
+        return new URL(url, window.location.href).href;
+      } catch {
+        return url;
+      }
+    })();
+
+    let attemptedMainThreadTransfer = false;
+
     this.readyPromise = new Promise<WorkerReadyInfo>((resolve, reject) => {
       this.resolveReady = resolve;
-      this.rejectReady = reject;
+      this.rejectReady = (err) => {
+        this.readyPromise = null;
+        reject(err);
+      };
     });
 
     try {
       this.worker = new Worker(new URL('../workers/lexiconWorker.ts', import.meta.url), {
-        type: 'module'
+        type: 'module',
+        credentials: 'same-origin'
       });
 
       this.worker.onmessage = (event: MessageEvent<WorkerInboundMessage>) => {
@@ -86,6 +129,23 @@ class LexiconWorkerClient {
         }
 
         if (msg.type === 'ERROR') {
+          // Safari/WebKit module workers behind auth proxies can fail worker-context fetch();
+          // recover seamlessly by fetching with page credentials and transferring the buffer zero-copy.
+          if (!attemptedMainThreadTransfer && this.worker) {
+            attemptedMainThreadTransfer = true;
+            void this.fetchLexiconBufferOnMainThread(resolvedUrl)
+              .then((buffer) => {
+                this.worker?.postMessage(
+                  { type: 'INIT_BUFFER', buffer, curatedWords },
+                  [buffer]
+                );
+              })
+              .catch((fetchErr) => {
+                const detail = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+                this.rejectReady?.(new Error(msg.message || detail || 'Worker lexicon initialization failed'));
+              });
+            return;
+          }
           this.rejectReady?.(new Error(msg.message || 'Worker lexicon initialization failed'));
           return;
         }
@@ -107,7 +167,7 @@ class LexiconWorkerClient {
         this.rejectReady?.(new Error(err.message || 'Lexicon worker crashed'));
       };
 
-      this.worker.postMessage({ type: 'INIT', url, curatedWords });
+      this.worker.postMessage({ type: 'INIT', url: resolvedUrl, curatedWords });
     } catch (err) {
       this.rejectReady?.(err instanceof Error ? err : new Error(String(err)));
     }

@@ -11,6 +11,8 @@ import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { classifyToken } from '../frequencyHeatmap.ts';
 import { getSubtitleTokens } from '../subtitleRenderer.ts';
 import { analyzeComprehension } from './comprehensibleInput.ts';
+import { convertLrcToSrt, isLrcText } from './lrcParser.ts';
+import { formatSrtTimestamp, readStorageJson, writeStorageJson } from './sharedUtils.ts';
 
 const STORAGE_KEY = 'linguaplay_custom_lessons_v1';
 const DEFAULT_VIDEO = 'https://www.w3schools.com/html/mov_bbb.mp4';
@@ -18,6 +20,9 @@ const DEFAULT_VIDEO = 'https://www.w3schools.com/html/mov_bbb.mp4';
 export interface CustomLessonRecord extends CuratedLesson {
   isCustom: true;
   createdAt: string;
+  mediaKind?: 'video' | 'audio';
+  audioFileName?: string;
+  durationSec?: number;
 }
 
 export interface SceneVocabItem {
@@ -36,15 +41,6 @@ export interface SceneVocabBriefing {
   items: SceneVocabItem[];
 }
 
-function formatSrtTime(totalSeconds: number): string {
-  const ms = Math.round((totalSeconds % 1) * 1000);
-  const whole = Math.floor(totalSeconds);
-  const h = Math.floor(whole / 3600);
-  const m = Math.floor((whole % 3600) / 60);
-  const s = whole % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
-}
-
 /**
  * Converts either raw Mandarin text/dialogue OR pasted SRT/VTT into valid SRT.
  * Supports optional bilingual pipe syntax on plain text lines:
@@ -60,6 +56,14 @@ export function buildSrtFromPastedInput(rawInput: string): { srt: string; lineCo
   if (/-->/.test(trimmed)) {
     const cueMatches = trimmed.match(/-->/g);
     return { srt: trimmed, lineCount: cueMatches ? cueMatches.length : 1 };
+  }
+
+  // Synced LRC podcast / lyrics transcript?
+  if (isLrcText(trimmed)) {
+    const { srt, lineCount } = convertLrcToSrt(trimmed);
+    if (srt && lineCount > 0) {
+      return { srt, lineCount };
+    }
   }
 
   // Plain Chinese text or line-by-line dialogue
@@ -108,7 +112,7 @@ export function buildSrtFromPastedInput(rawInput: string): { srt: string; lineCo
     cursor = end + 0.45;
 
     const body = utt.en ? `${utt.zh}\n${utt.en}` : utt.zh;
-    blocks.push(`${index + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${body}`);
+    blocks.push(`${index + 1}\n${formatSrtTimestamp(start)} --> ${formatSrtTimestamp(end)}\n${body}`);
   });
 
   return {
@@ -125,24 +129,12 @@ class CustomLessonStore {
   }
 
   private load(): CustomLessonRecord[] {
-    if (typeof window === 'undefined' || !window.localStorage) return [];
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
+    const parsed = readStorageJson<unknown>(STORAGE_KEY, []);
+    return Array.isArray(parsed) ? (parsed as CustomLessonRecord[]) : [];
   }
 
   private persist() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.lessons));
-    } catch {
-      // Ignore quota errors
-    }
+    writeStorageJson(STORAGE_KEY, this.lessons);
   }
 
   getAll(): CustomLessonRecord[] {
@@ -154,22 +146,39 @@ class CustomLessonStore {
     level: string;
     category: string;
     rawInput: string;
+    mediaKind?: 'video' | 'audio';
+    audioFileName?: string;
+    durationSec?: number;
+    mediaUrl?: string;
   }): CustomLessonRecord {
     const { srt, lineCount } = buildSrtFromPastedInput(params.rawInput);
     if (!srt || lineCount === 0) {
-      throw new Error('Paste at least one Chinese sentence or SRT subtitle cue.');
+      throw new Error('Paste at least one Chinese sentence, LRC, or SRT subtitle cue.');
     }
 
+    const mediaKind = params.mediaKind === 'audio' ? 'audio' : 'video';
     const cleanTitle = params.title.trim() || `Custom Lesson ${this.lessons.length + 1}`;
+    const durationLabel =
+      params.durationSec && Number.isFinite(params.durationSec) && params.durationSec > 0
+        ? `${Math.max(1, Math.round(params.durationSec / 60))} min`
+        : undefined;
+
     const record: CustomLessonRecord = {
       id: `custom_${Date.now()}`,
       title: cleanTitle,
-      subtitle: 'Custom imported Mandarin study script',
+      subtitle:
+        mediaKind === 'audio'
+          ? `Audio immersion${params.audioFileName ? ` · ${params.audioFileName}` : ''}`
+          : 'Custom imported Mandarin study script',
       level: params.level || 'Custom',
-      category: params.category || 'My Script',
-      videoUrl: DEFAULT_VIDEO,
+      category: params.category || (mediaKind === 'audio' ? 'Audio Podcast' : 'My Script'),
+      videoUrl: params.mediaUrl || DEFAULT_VIDEO,
       inlineSrt: srt,
       lineCount,
+      durationLabel,
+      durationSec: params.durationSec,
+      mediaKind,
+      audioFileName: params.audioFileName,
       isCustom: true,
       createdAt: new Date().toISOString()
     };
@@ -184,6 +193,11 @@ class CustomLessonStore {
     this.persist();
   }
 
+  clearAll() {
+    this.lessons = [];
+    this.persist();
+  }
+
   importLessons(incoming: CustomLessonRecord[]): number {
     let added = 0;
     const existingIds = new Set(this.lessons.map((l) => l.id));
@@ -191,10 +205,25 @@ class CustomLessonStore {
       if (!item || typeof item.id !== 'string' || typeof item.inlineSrt !== 'string') continue;
       if (existingIds.has(item.id)) continue;
       existingIds.add(item.id);
+      const mediaKind: 'video' | 'audio' = item.mediaKind === 'audio' ? 'audio' : 'video';
+      const rawUrl = typeof item.videoUrl === 'string' ? item.videoUrl : '';
+      const isTransientBlob = rawUrl.startsWith('blob:');
+      const safeUrl = isTransientBlob
+        ? mediaKind === 'audio'
+          ? ''
+          : DEFAULT_VIDEO
+        : rawUrl || (mediaKind === 'audio' ? '' : DEFAULT_VIDEO);
+
       this.lessons.push({
         ...item,
         isCustom: true,
-        videoUrl: item.videoUrl || DEFAULT_VIDEO
+        mediaKind,
+        videoUrl: safeUrl,
+        audioFileName: typeof item.audioFileName === 'string' ? item.audioFileName : undefined,
+        durationSec:
+          typeof item.durationSec === 'number' && Number.isFinite(item.durationSec) && item.durationSec > 0
+            ? item.durationSec
+            : undefined
       });
       added += 1;
     }
