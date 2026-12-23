@@ -15,6 +15,7 @@ import { wordNotesStore } from './wordNotesStore.ts';
 import { bookmarkStore, SavedSentenceBookmark } from './bookmarkStore.ts';
 import { computeHskBands, HskBandMetrics, HskSystem } from './hskBands.ts';
 import { SubtitleTimingConfig, subtitleTimingStore } from './subtitleTimingOffset.ts';
+import { getAutoloadDemoPreference, setAutoloadDemoPreference } from './demoStartupPrefs.ts';
 import { clamp, readStorageJson, writeStorageJson } from './sharedUtils.ts';
 
 const STORAGE_KEY = 'linguaplay_progress_v1';
@@ -60,6 +61,9 @@ export interface BackupPayload {
   wordNotes?: Record<string, string>;
   bookmarks?: SavedSentenceBookmark[];
   subtitleSync?: Record<string, SubtitleTimingConfig>;
+  preferences?: {
+    autoloadDemo?: boolean;
+  };
 }
 
 function getLocalDateKey(date = new Date()): string {
@@ -455,7 +459,10 @@ class ProgressStore {
       toneStats: toneStatsStore.exportMap(),
       wordNotes: wordNotesStore.exportMap(),
       bookmarks: bookmarkStore.getAll(),
-      subtitleSync: subtitleTimingStore.exportMap()
+      subtitleSync: subtitleTimingStore.exportMap(),
+      preferences: {
+        autoloadDemo: getAutoloadDemoPreference()
+      }
     };
     return JSON.stringify(payload, null, 2);
   }
@@ -575,8 +582,22 @@ class ProgressStore {
       subtitleTimingStore.importMap(parsed.subtitleSync);
     }
 
+    if (typeof parsed.preferences?.autoloadDemo === 'boolean') {
+      setAutoloadDemoPreference(parsed.preferences.autoloadDemo);
+    }
+
     this.save();
     return { importedCards, importedDays };
+  }
+
+  applyMergedSnapshot(merged: ProgressSnapshot): boolean {
+    if (!merged || typeof merged !== 'object') return false;
+    if (JSON.stringify(this.state) === JSON.stringify(merged)) {
+      return false;
+    }
+    this.state = merged;
+    this.save();
+    return true;
   }
 
   resetAll() {

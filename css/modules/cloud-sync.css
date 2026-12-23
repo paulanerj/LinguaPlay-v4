@@ -1,0 +1,91 @@
+/* ==========================================================================
+   Phase 44: Cloud Sync Card (Google Auth + Cross-Device Firestore Sync)
+   Uses semantic tokens exclusively; strictly isolated inside #pane-progress
+   so #video-surface geometry never shifts (Zero Video Jump).
+   ========================================================================== */
+
+.cloud-sync-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cloud-sync-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cloud-sync-user-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.cloud-sync-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+}
+
+.cloud-sync-avatar-fallback {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cloud-sync-signin-btn {
+  width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.cloud-sync-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cloud-sync-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.cloud-sync-alert {
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-canvas);
+  color: var(--status-danger);
+}
+
+.cloud-sync-alert a {
+  color: var(--accent-primary);
+  text-decoration: underline;
+  font-weight: 600;
+}

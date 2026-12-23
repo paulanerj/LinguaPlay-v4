@@ -115,9 +115,7 @@
           </div>
 
           <div id="video-surface" class="hud-visible is-paused">
-            <video playsinline webkit-playsinline="true" preload="metadata">
-              <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4" />
-            </video>
+            <video playsinline webkit-playsinline="true" preload="auto"></video>
 
             <!-- Phase 17: Custom Cinematic Video HUD -->
             <div id="cinema-hud" data-visible="true">
@@ -365,6 +363,12 @@
                     <div id="transcript-comp-fill" class="transcript-comp-fill"></div>
                   </div>
                   <span id="transcript-comp-readout" class="sr-only"></span>
+                </div>
+
+                <!-- v0.6.1: Subtle 1-Tap Full .srt Shortcut for Starter-Scene Classic Films -->
+                <div id="transcript-starter-banner" class="transcript-starter-banner hidden" role="status">
+                  <span id="transcript-starter-text" class="transcript-starter-text">Opening Scene · Drop full .srt anytime</span>
+                  <button id="btn-load-full-srt" type="button" class="transcript-starter-btn">Load Full .srt</button>
                 </div>
 
                 <!-- Compact View Popover Drawer (Focus, Reader, Auto-Follow, Scrub Rail) -->
@@ -925,6 +929,30 @@
             </span>
             <span class="text-xs font-mono text-[var(--accent-primary)]">Press ?</span>
           </button>
+        </div>
+
+        <!-- v0.6.1: Startup Demo Toggle & Cloud Sync Shortcut -->
+        <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-3">
+          <div class="settings-row">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-[var(--text-primary)]">Demo Film on Startup</div>
+              <div class="text-xs text-[var(--text-muted)]">Auto-load Princess Iron Fan (1941) when opening LinguaPlay</div>
+            </div>
+            <label class="studio-switch-label">
+              <input type="checkbox" id="toggle-autoload-demo" class="studio-switch-input" checked aria-label="Auto-load demo film on startup" />
+              <span class="studio-switch-track" aria-hidden="true"><span class="studio-switch-thumb"></span></span>
+            </label>
+          </div>
+
+          <div id="settings-cloud-sync-row" class="settings-cloud-row pt-3 border-t border-[var(--border-subtle)]">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-[var(--text-primary)]">Cloud Sync</div>
+              <div id="settings-cloud-sync-subtext" class="text-xs text-[var(--text-muted)] truncate">Sync progress &amp; cards across devices</div>
+            </div>
+            <button id="btn-settings-cloud-sync" type="button" class="settings-cloud-btn">
+              Sign in with Google
+            </button>
+          </div>
         </div>
 
         <!-- Install Offline PWA (Auto-hidden when already standalone) -->

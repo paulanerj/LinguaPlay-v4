@@ -5,11 +5,21 @@
  */
 
 import princessIronFanCover from '../../src/assets/images/lesson_princess_iron_fan_1797709931477.jpg';
+import streetAngelCover from '../../src/assets/images/lesson_street_angel_1798046234441.jpg';
+import springSmallTownCover from '../../src/assets/images/lesson_spring_small_town_1798046147431.jpg';
+import crossroadsCover from '../../src/assets/images/lesson_crossroads_1798046153459.jpg';
+import songAtMidnightCover from '../../src/assets/images/lesson_song_at_midnight_1798046149127.jpg';
 import housewarmingCover from '../../src/assets/images/lesson_housewarming_1797709931778.jpg';
 import sichuanDinnerCover from '../../src/assets/images/lesson_sichuan_dinner_1797709933845.jpg';
 import morningCommuteCover from '../../src/assets/images/lesson_morning_commute_1797709933562.jpg';
 import weekendTripCover from '../../src/assets/images/lesson_weekend_trip_1797709933247.jpg';
 import startupStandupCover from '../../src/assets/images/lesson_startup_standup_1797709936246.jpg';
+import {
+  CLASSIC_FILMS_MANIFEST,
+  PUBLIC_DOMAIN_CHINESE_MOVIE_URL
+} from './classicFilmsManifest.ts';
+
+export { PUBLIC_DOMAIN_CHINESE_MOVIE_URL };
 
 export interface CuratedLesson {
   id: string;
@@ -18,6 +28,7 @@ export interface CuratedLesson {
   level: string;
   category: string;
   videoUrl: string;
+  fallbackVideoUrl?: string;
   srtUrl?: string;
   inlineSrt?: string;
   isBenchmark?: boolean;
@@ -31,9 +42,20 @@ export interface CuratedLesson {
   durationSec?: number;
   youtubeVideoId?: string;
   youtubeStartSec?: number;
+  isStarterSubtitles?: boolean;
+  subtitleCoverageLabel?: string;
+  vocabSampleText?: string;
 }
 
-const DEFAULT_VIDEO = 'https://www.w3schools.com/html/mov_bbb.mp4';
+const DEFAULT_VIDEO = PUBLIC_DOMAIN_CHINESE_MOVIE_URL;
+
+const CLASSIC_FILM_COVERS: Record<string, string> = {
+  princess_iron_fan: princessIronFanCover,
+  street_angel: streetAngelCover,
+  spring_in_a_small_town: springSmallTownCover,
+  shizijietou: crossroadsCover,
+  song_at_midnight: songAtMidnightCover
+};
 
 const MORNING_COMMUTE_SRT = `1
 00:00:01,000 --> 00:00:04,500
@@ -217,19 +239,23 @@ export function generateBenchmarkSRT(lineCount = 3000): string {
 }
 
 export const LESSON_CATALOG: CuratedLesson[] = [
-  {
-    id: 'princess_iron_fan',
-    title: 'Princess Iron Fan (铁扇公主 · 1941)',
-    subtitle: 'Full public-domain Mandarin animated feature (Journey to the West) with synced bilingual subtitles',
-    level: 'HSK 3–5',
-    category: 'Classic Film',
-    videoUrl: 'https://archive.org/download/princess_iron_fan/princess_iron_fan_512kb.mp4',
-    srtUrl: '/data/princess_iron_fan_bilingual.srt',
-    lineCount: 341,
-    durationLabel: '73 min',
-    coverImage: princessIronFanCover,
-    featured: true
-  },
+  ...CLASSIC_FILMS_MANIFEST.map((film) => ({
+    id: film.id,
+    title: film.title,
+    subtitle: film.subtitle,
+    level: film.level,
+    category: film.category,
+    videoUrl: film.videoUrl,
+    fallbackVideoUrl: film.fallbackVideoUrl,
+    srtUrl: film.srtUrl,
+    lineCount: film.lineCount,
+    durationLabel: film.durationLabel,
+    coverImage: CLASSIC_FILM_COVERS[film.id],
+    featured: Boolean(film.featured),
+    isStarterSubtitles: film.isStarterSubtitles,
+    subtitleCoverageLabel: film.subtitleCoverageLabel,
+    vocabSampleText: film.vocabSampleText
+  })),
   {
     id: 'housewarming',
     title: 'Housewarming Visit',

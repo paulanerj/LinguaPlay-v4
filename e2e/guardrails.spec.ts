@@ -760,7 +760,123 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await expect(page.locator('#youtube-stage-overlay')).toBeHidden();
     assertZeroVideoJump(baseline, await measureVideoSurface(page), 'return to curated video lesson');
   });
+
+  test('Phase 44: Cloud Sync Card in Progress Tab (Offline-First, Zero Overflow & Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    await bootAppCleanly(page);
+
+    const baseline = await measureVideoSurface(page);
+
+    // Switch to Progress tab and verify Cloud Sync card renders cleanly in signed-out offline-first mode
+    await selectLearnerTab(page, 'progress', isMobile);
+    if (!isMobile) {
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'switch to Progress tab for Cloud Sync');
+    }
+
+    const cloudCard = page.locator('#cloud-sync-card');
+    await expect(cloudCard).toBeVisible();
+    await expect(page.locator('#btn-cloud-signin')).toBeVisible();
+    await expect(page.locator('#btn-cloud-signin')).toContainText('Sign in with Google');
+
+    // Verify zero horizontal overflow at both 390x844 and 1440x900
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Cloud Sync card must not cause horizontal overflow (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // Verify offline-first local study (daily review goal change) works cleanly without signing in
+    const beforeGoalRect = await measureVideoSurface(page);
+    const goal30Btn = page.locator('[data-goal-reviews="30"]');
+    await goal30Btn.click();
+    await expect(goal30Btn).toHaveAttribute('aria-pressed', 'true');
+    assertZeroVideoJump(beforeGoalRect, await measureVideoSurface(page), 'update local goal while signed out');
+  });
+
+  test('v0.6.1: 5-Film Classic Cinema Showcase, Starter SRT Shortcut & Demo Startup Toggle OFF Welcome Stage (Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    await bootAppCleanly(page);
+
+    const baseline = await measureVideoSurface(page);
+
+    // 1. Open Lesson Library -> Classic Film filter lists all 5 verified Archive.org films
+    const openLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    await page.locator('[data-library-filter="film"]').click();
+
+    const expectedClassicIds = [
+      'princess_iron_fan',
+      'street_angel',
+      'spring_in_a_small_town',
+      'shizijietou',
+      'song_at_midnight'
+    ];
+    for (const filmId of expectedClassicIds) {
+      await expect(page.locator(`#library-list [data-lesson-id="${filmId}"]`)).toBeVisible();
+      await expect(page.locator(`#library-list [data-offline-save="${filmId}"]`)).toBeVisible();
+    }
+
+    // 2. Launch a starter-scene Classic Film and verify 1-tap Load Full .srt banner appears with Zero Video Jump
+    await page.locator('#library-list [data-lesson-id="street_angel"]').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#transcript-starter-banner')).toBeVisible();
+    await expect(page.locator('#btn-load-full-srt')).toBeVisible();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'launch Street Angel starter-scene film');
+
+    // 3. Open Studio Settings -> Media & App, verify Cloud Sync shortcut & toggle Demo Film on Startup OFF
+    await page.locator('#btn-open-sheet').click();
+    await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+    await page.locator('[data-settings-tab="media"]').click();
+
+    await expect(page.locator('#settings-cloud-sync-row')).toBeVisible();
+    await expect(page.locator('#btn-settings-cloud-sync')).toBeVisible();
+
+    const demoToggle = page.locator('#toggle-autoload-demo');
+    await expect(demoToggle).toBeChecked();
+    await page.locator('label.studio-switch-label:has(#toggle-autoload-demo)').click();
+    await expect(demoToggle).not.toBeChecked();
+
+    await page.locator('#btn-close-sheet').click();
+    await expect(page.locator('#mobile-sheet')).not.toHaveClass(/is-open/);
+
+    // 4. Welcome Stage Overlay renders inside #video-surface with <= 1px shift and zero overflow
+    await expect(page.locator('#video-surface')).toHaveClass(/is-welcome-stage/);
+    await expect(page.locator('#welcome-stage-overlay')).toBeVisible();
+    await expect(page.locator('#btn-welcome-library')).toBeVisible();
+    await expect(page.locator('#btn-welcome-import')).toBeVisible();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Demo Film on Startup toggle OFF -> Welcome Stage');
+
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Welcome Stage must not cause horizontal overflow (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // 5. Reload page to confirm OFF preference persists cleanly on startup
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#transcript-panel .transcript-row', { timeout: 15_000 });
+    await expect(page.locator('#welcome-stage-overlay')).toBeVisible();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Welcome Stage on reload with startup OFF');
+
+    // 6. Welcome Stage Import button opens Create / Import tab cleanly
+    await page.locator('#btn-welcome-import').click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('#custom-lesson-dropzone')).toBeVisible();
+  });
 });
+
 
 
 

@@ -6,12 +6,21 @@ import {defineConfig, loadEnv, Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 function compressPublicDataPlugin(): Plugin {
-  const gzCache = new Map<string, { mtimeMs: number; gz: Buffer }>();
+  const gzCache = new Map<string, { mtimeMs: number; size: number; etag: string; gz: Buffer }>();
 
   const attachMiddleware = (middlewares: {
     use: (fn: (req: any, res: any, next: () => void) => void) => void;
   }) => {
     middlewares.use((req, res, next) => {
+      const method = String(req.method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        next();
+        return;
+      }
+      if (req.headers.range) {
+        next();
+        return;
+      }
       const reqUrl = typeof req.url === 'string' ? req.url.split('?')[0] : '';
       if (!reqUrl.startsWith('/data/') || !/\.(json|srt)$/i.test(reqUrl)) {
         next();
@@ -30,11 +39,24 @@ function compressPublicDataPlugin(): Plugin {
       try {
         const stat = fs.statSync(filePath);
         let cached = gzCache.get(filePath);
-        if (!cached || cached.mtimeMs !== stat.mtimeMs) {
+        if (!cached || cached.mtimeMs !== stat.mtimeMs || cached.size !== stat.size) {
           const raw = fs.readFileSync(filePath);
-          cached = { mtimeMs: stat.mtimeMs, gz: zlib.gzipSync(raw, { level: 6 }) };
+          const gz = zlib.gzipSync(raw, { level: 6 });
+          const etag = `W/"${stat.size}-${Math.trunc(stat.mtimeMs)}-gz"`;
+          cached = { mtimeMs: stat.mtimeMs, size: stat.size, etag, gz };
           gzCache.set(filePath, cached);
         }
+
+        const ifNoneMatch = String(req.headers['if-none-match'] || '');
+        if (ifNoneMatch && ifNoneMatch === cached.etag) {
+          res.statusCode = 304;
+          res.setHeader('ETag', cached.etag);
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+          res.end();
+          return;
+        }
+
         res.statusCode = 200;
         res.setHeader(
           'Content-Type',
@@ -42,9 +64,14 @@ function compressPublicDataPlugin(): Plugin {
         );
         res.setHeader('Content-Encoding', 'gzip');
         res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('ETag', cached.etag);
         res.setHeader('Cache-Control', 'public, max-age=3600');
         res.setHeader('Content-Length', String(cached.gz.length));
-        res.end(cached.gz);
+        if (method === 'HEAD') {
+          res.end();
+        } else {
+          res.end(cached.gz);
+        }
       } catch {
         next();
       }

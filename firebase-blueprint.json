@@ -1,0 +1,563 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner root document anchoring all private cross-device sync subcollections. Contains PII (email) and is strictly owner-only.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Learner display name from Google profile.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional HTTPS profile avatar URL or empty string.",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on initial profile creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on each sign-in or profile refresh."
+        }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "createdAt", "updatedAt"]
+    },
+    "SyncProgressSection": {
+      "title": "SyncProgressSection",
+      "description": "Daily activity history, streaks, goals, completed lessons, and per-lesson resume positions stored as native Firestore Maps and Lists.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "section": {
+          "type": "string",
+          "enum": ["progress"]
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "dailyGoalReviews": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "dailyGoalMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 480
+        },
+        "activityByDate": {
+          "type": "object",
+          "description": "Map keyed by YYYY-MM-DD local date with daily review, word, minute, and immersion counters (max 400 days)."
+        },
+        "completedLessonIds": {
+          "type": "array",
+          "description": "Deduplicated list of opened/completed lesson IDs (max 300).",
+          "items": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "description": "Most recent YYYY-MM-DD active study date or empty string.",
+          "maxLength": 16,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "lessonProgress": {
+          "type": "object",
+          "description": "Map keyed by lessonId holding lastTimeSec, durationSec, percent, and updatedAt (max 300 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "section",
+        "schemaVersion",
+        "dailyGoalReviews",
+        "dailyGoalMinutes",
+        "activityByDate",
+        "completedLessonIds",
+        "lastActiveDate",
+        "lessonProgress",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncWordStatusesSection": {
+      "title": "SyncWordStatusesSection",
+      "description": "5-stage Mandarin vocabulary knowledge map (1=Learning, 2=Familiar, 3=Known, 4=Ignored) stored as a native Firestore Map.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "section": {
+          "type": "string",
+          "enum": ["wordStatuses"]
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "statuses": {
+          "type": "object",
+          "description": "Map of Chinese token -> integer stage 1..4 (max 15,000 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "section", "schemaVersion", "statuses", "createdAt", "updatedAt"]
+    },
+    "SyncWordNotesSection": {
+      "title": "SyncWordNotesSection",
+      "description": "Personal word mnemonics and study notes stored as a native Firestore Map.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "section": {
+          "type": "string",
+          "enum": ["wordNotes"]
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "notes": {
+          "type": "object",
+          "description": "Map of Chinese token -> personal note string (max 2,000 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "section", "schemaVersion", "notes", "createdAt", "updatedAt"]
+    },
+    "SyncToneStatsSection": {
+      "title": "SyncToneStatsSection",
+      "description": "16-pair Mandarin tone-ear training accuracy matrix stored as a native Firestore Map.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "section": {
+          "type": "string",
+          "enum": ["toneStats"]
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "stats": {
+          "type": "object",
+          "description": "Map of tone pair (e.g. '2-3') -> { correct, attempts } (max 32 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "section", "schemaVersion", "stats", "createdAt", "updatedAt"]
+    },
+    "SyncSubtitleSyncSection": {
+      "title": "SyncSubtitleSyncSection",
+      "description": "Per-lesson subtitle timing offset and two-point linear drift alignment settings stored as a native Firestore Map.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "section": {
+          "type": "string",
+          "enum": ["subtitleSync"]
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "configs": {
+          "type": "object",
+          "description": "Map of lessonId -> SubtitleTimingConfig (max 200 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "section", "schemaVersion", "configs", "createdAt", "updatedAt"]
+    },
+    "MediaCardDoc": {
+      "title": "MediaCardDoc",
+      "description": "Synced FSRS context flashcard document. Base64 thumbnailDataUrl is intentionally excluded and kept strictly local.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "pinyin": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "meaning": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "sentence": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "translation": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "clipStart": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "clipEnd": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "lessonTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "cardCreatedAt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fsrs": {
+          "type": "object",
+          "description": "FSRS scheduling state: { state, stability, difficulty, reps, lapses, lastReviewAt, dueAt }."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "token",
+        "pinyin",
+        "meaning",
+        "sentence",
+        "translation",
+        "clipStart",
+        "clipEnd",
+        "lessonTitle",
+        "note",
+        "cardCreatedAt",
+        "fsrs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookmarkDoc": {
+      "title": "BookmarkDoc",
+      "description": "Synced lesson-aware sentence bookmark with clip timestamps and personal note.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "bookmarkKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "lessonTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subtitleId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "translation": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "itemCreatedAt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "bookmarkKey",
+        "lessonId",
+        "lessonTitle",
+        "subtitleId",
+        "start",
+        "end",
+        "text",
+        "translation",
+        "note",
+        "itemCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomLessonDoc": {
+      "title": "CustomLessonDoc",
+      "description": "Synced custom imported Mandarin lesson (video URL, audio transcript metadata, or YouTube videoId + paired SRT). Transient blob: URLs are stripped prior to sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "level": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "inlineSrt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "lineCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "durationLabel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "durationSec": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "mediaKind": {
+          "type": "string",
+          "enum": ["video", "audio", "youtube"]
+        },
+        "audioFileName": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "youtubeVideoId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^(|[A-Za-z0-9_-]{11})$"
+        },
+        "youtubeStartSec": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "lessonCreatedAt": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "lessonId",
+        "title",
+        "subtitle",
+        "level",
+        "category",
+        "videoUrl",
+        "coverImage",
+        "inlineSrt",
+        "lineCount",
+        "durationLabel",
+        "durationSec",
+        "mediaKind",
+        "audioFileName",
+        "youtubeVideoId",
+        "youtubeStartSec",
+        "lessonCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner-only learner profile root document (contains PII email; list disabled)."
+    },
+    "/users/{userId}/syncState/{sectionId}": {
+      "schema": "SyncProgressSection",
+      "description": "Allowlisted singleton sync documents (progress, wordStatuses, wordNotes, toneStats, subtitleSync) fetched directly by ID (list disabled)."
+    },
+    "/users/{userId}/mediaCards/{cardId}": {
+      "schema": "MediaCardDoc",
+      "description": "Learner's private FSRS media flashcards (thumbnails excluded; bounded list queries require ownerId filter)."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": "BookmarkDoc",
+      "description": "Learner's private bookmarked subtitle lines (bounded list queries require ownerId filter)."
+    },
+    "/users/{userId}/customLessons/{lessonId}": {
+      "schema": "CustomLessonDoc",
+      "description": "Learner's private custom imported lessons including YouTube paired-SRT lessons (bounded list queries require ownerId filter)."
+    }
+  }
+}

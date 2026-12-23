@@ -14,6 +14,7 @@ import {
   subscribeActiveMediaAdapter
 } from '../engine/mediaPlaybackAdapter.ts';
 import { clamp, formatClockTime } from '../engine/sharedUtils.ts';
+import { resolveClassicFilmFallbackUrl } from '../data/classicFilmsManifest.ts';
 import { soundEffects } from './soundEffects.ts';
 
 export interface CinemaPlayerActions {
@@ -55,6 +56,7 @@ export class CinemaPlayerController {
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private rippleTimer: ReturnType<typeof setTimeout> | null = null;
   private lastDuration = 0;
+  private triedMirrorFallback = false;
 
   // Phase 26: A-B Segment Loop, Double-Tap Seek & Silence-Gap Skipper
   private loopA: number | null = null;
@@ -106,10 +108,13 @@ export class CinemaPlayerController {
     this.syncPlaybackUI();
     this.syncVolumeUI();
     this.syncABLoopUI();
+    this.syncTimelineUI();
+    this.syncBufferedUI();
     this.setHudVisible(true);
   }
 
   setLessonInfo(title: string, meta: string, posterUrl?: string) {
+    this.triedMirrorFallback = false;
     if (this.topTitleEl) this.topTitleEl.textContent = title;
     if (this.topMetaEl) this.topMetaEl.textContent = meta;
     if (this.video) {
@@ -119,6 +124,8 @@ export class CinemaPlayerController {
         this.video.removeAttribute('poster');
       }
     }
+    this.syncTimelineUI();
+    this.syncBufferedUI();
   }
 
   setSpeedLabel(speed: number) {
@@ -133,7 +140,9 @@ export class CinemaPlayerController {
   setSubtitles(subtitles: Subtitle[]) {
     this.subtitles = subtitles;
     this.clearABLoop(false);
+    this.lastDuration = this.getEffectiveDuration();
     this.renderCueTicks();
+    this.syncTimelineUI();
   }
 
   getAdapter(): MediaPlaybackAdapter | null {
@@ -242,19 +251,30 @@ export class CinemaPlayerController {
       this.setHudVisible(true);
     });
 
-    this.video.addEventListener('loadedmetadata', () => {
-      this.lastDuration = this.getEffectiveDuration();
-      this.renderCueTicks();
-      this.syncTimelineUI();
-    });
-
-    this.video.addEventListener('durationchange', () => {
+    const syncMediaReady = () => {
       const nextDur = this.getEffectiveDuration();
       if (Math.abs(nextDur - this.lastDuration) > 0.5) {
         this.lastDuration = nextDur;
         this.renderCueTicks();
       }
       this.syncTimelineUI();
+      this.syncBufferedUI();
+    };
+
+    this.video.addEventListener('loadedmetadata', syncMediaReady);
+    this.video.addEventListener('loadeddata', syncMediaReady);
+    this.video.addEventListener('canplay', syncMediaReady);
+    this.video.addEventListener('durationchange', syncMediaReady);
+
+    this.video.addEventListener('error', () => {
+      if (!this.video || this.triedMirrorFallback) return;
+      const currentUrl = this.video.currentSrc || this.video.src || '';
+      const fallbackUrl = resolveClassicFilmFallbackUrl(currentUrl);
+      if (fallbackUrl && fallbackUrl !== currentUrl) {
+        this.triedMirrorFallback = true;
+        this.video.src = fallbackUrl;
+        this.video.load();
+      }
     });
 
     this.video.addEventListener('timeupdate', () => {

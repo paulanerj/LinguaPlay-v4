@@ -25,9 +25,17 @@ for (const t1 of CORE_TONE_NUMBERS) {
 
 class ToneStatsStore {
   private stats: Record<string, TonePairStat> = {};
+  private listeners: Array<() => void> = [];
 
   constructor() {
     this.load();
+  }
+
+  public subscribe(fn: () => void): () => void {
+    this.listeners.push(fn);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== fn);
+    };
   }
 
   private load() {
@@ -50,6 +58,7 @@ class ToneStatsStore {
 
   private save() {
     writeStorageJson(STORAGE_KEY, this.stats);
+    this.listeners.forEach((fn) => fn());
   }
 
   public recordAttempt(pairKey: string, isCorrect: boolean) {

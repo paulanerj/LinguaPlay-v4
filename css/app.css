@@ -16,4 +16,6 @@
 @import "./modules/overlays-library.css";
 @import "./modules/cinema-player.css";
 @import "./modules/youtube-stage.css";
+@import "./modules/cloud-sync.css";
+@import "./modules/demo-startup.css";
 @import "./modules/responsive.css";

@@ -6,7 +6,7 @@
  */
 
 import { Subtitle } from '../state.ts';
-import { CuratedLesson } from '../data/lessonCatalog.ts';
+import type { CuratedLesson } from '../data/lessonCatalog.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { classifyToken } from '../frequencyHeatmap.ts';
 import { getSubtitleTokens } from '../subtitleRenderer.ts';
@@ -16,7 +16,7 @@ import { formatSrtTimestamp, readStorageJson, writeStorageJson } from './sharedU
 import { buildYouTubeThumbnailUrl, isValidYouTubeVideoId } from './youtubeUrlParser.ts';
 
 const STORAGE_KEY = 'linguaplay_custom_lessons_v1';
-const DEFAULT_VIDEO = 'https://www.w3schools.com/html/mov_bbb.mp4';
+const DEFAULT_VIDEO = 'https://archive.org/download/princess_iron_fan/princess_iron_fan_512kb.mp4';
 
 export interface CustomLessonRecord extends CuratedLesson {
   isCustom: true;
@@ -126,9 +126,17 @@ export function buildSrtFromPastedInput(rawInput: string): { srt: string; lineCo
 
 class CustomLessonStore {
   private lessons: CustomLessonRecord[] = [];
+  private listeners: Array<() => void> = [];
 
   constructor() {
     this.lessons = this.load();
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.push(fn);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== fn);
+    };
   }
 
   private load(): CustomLessonRecord[] {
@@ -138,6 +146,7 @@ class CustomLessonStore {
 
   private persist() {
     writeStorageJson(STORAGE_KEY, this.lessons);
+    this.listeners.forEach((fn) => fn());
   }
 
   getAll(): CustomLessonRecord[] {
@@ -294,6 +303,25 @@ class CustomLessonStore {
     }
     if (added > 0) this.persist();
     return added;
+  }
+
+  applyMergedLessons(merged: CustomLessonRecord[]): boolean {
+    if (!Array.isArray(merged)) return false;
+    const prevSerialized = JSON.stringify(this.lessons);
+    const localById = new Map(this.lessons.map((l) => [l.id, l]));
+    const next = merged.map((lesson) => {
+      const local = localById.get(lesson.id);
+      if (local && typeof local.videoUrl === 'string' && local.videoUrl.startsWith('blob:')) {
+        return { ...lesson, videoUrl: local.videoUrl };
+      }
+      return lesson;
+    });
+    if (JSON.stringify(next) === prevSerialized) {
+      return false;
+    }
+    this.lessons = next;
+    this.persist();
+    return true;
   }
 }
 

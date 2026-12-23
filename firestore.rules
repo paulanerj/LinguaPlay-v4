@@ -1,0 +1,414 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // PILLAR 1: GLOBAL DEFAULT-DENY CATCH-ALL
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // SHARED AUTHENTICATION, IDENTITY & TEMPORAL HELPERS
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && isEmailVerified();
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidCreateTimestamps() {
+      return incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+    }
+
+    function isValidUpdateTimestamps() {
+      return incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNonBlobUrl(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (val.size() == 0 || val.matches('^https?://.*'));
+    }
+
+    // =========================================================================
+    // USER PROFILE VALIDATORS (/users/{userId})
+    // =========================================================================
+    function isValidUserProfileFields(userId) {
+      return incoming().uid == userId
+        && isValidId(incoming().uid)
+        && isValidString(incoming().email, 3, 254)
+        && incoming().email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && request.auth.token.email is string
+        && incoming().email == request.auth.token.email
+        && isValidString(incoming().displayName, 0, 120)
+        && isValidNonBlobUrl(incoming().photoURL, 512);
+    }
+
+    function isValidUserProfileCreate(userId) {
+      return incoming().keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidUserProfileFields(userId)
+        && isValidCreateTimestamps();
+    }
+
+    function isValidUserProfileUpdate(userId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && isValidUserProfileFields(userId)
+        && isValidUpdateTimestamps();
+    }
+
+    // =========================================================================
+    // SYNC STATE SECTION VALIDATORS (/users/{userId}/syncState/{sectionId})
+    // =========================================================================
+    function isValidSyncSectionId(sectionId) {
+      return sectionId in ['progress', 'wordStatuses', 'wordNotes', 'toneStats', 'subtitleSync'];
+    }
+
+    function isValidSyncHeader(userId, sectionId) {
+      return incoming().ownerId == userId
+        && isValidId(incoming().ownerId)
+        && incoming().section == sectionId
+        && incoming().schemaVersion is int
+        && incoming().schemaVersion == 1;
+    }
+
+    function isValidProgressSectionFields(userId) {
+      return isValidSyncHeader(userId, 'progress')
+        && incoming().keys().hasAll([
+          'ownerId', 'section', 'schemaVersion',
+          'dailyGoalReviews', 'dailyGoalMinutes',
+          'activityByDate', 'completedLessonIds', 'lastActiveDate', 'lessonProgress',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'section', 'schemaVersion',
+          'dailyGoalReviews', 'dailyGoalMinutes',
+          'activityByDate', 'completedLessonIds', 'lastActiveDate', 'lessonProgress',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().dailyGoalReviews is int
+        && incoming().dailyGoalReviews >= 1 && incoming().dailyGoalReviews <= 500
+        && incoming().dailyGoalMinutes is int
+        && incoming().dailyGoalMinutes >= 1 && incoming().dailyGoalMinutes <= 480
+        && incoming().activityByDate is map
+        && incoming().activityByDate.size() <= 400
+        && incoming().completedLessonIds is list
+        && incoming().completedLessonIds.size() <= 300
+        && (incoming().completedLessonIds.size() == 0 || incoming().completedLessonIds[0] is string)
+        && isValidString(incoming().lastActiveDate, 0, 16)
+        && incoming().lastActiveDate.matches('^(|\\d{4}-\\d{2}-\\d{2})$')
+        && incoming().lessonProgress is map
+        && incoming().lessonProgress.size() <= 300;
+    }
+
+    function isValidWordStatusesSectionFields(userId) {
+      return isValidSyncHeader(userId, 'wordStatuses')
+        && incoming().keys().hasAll(['ownerId', 'section', 'schemaVersion', 'statuses', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'section', 'schemaVersion', 'statuses', 'createdAt', 'updatedAt'])
+        && incoming().statuses is map
+        && incoming().statuses.size() <= 15000;
+    }
+
+    function isValidWordNotesSectionFields(userId) {
+      return isValidSyncHeader(userId, 'wordNotes')
+        && incoming().keys().hasAll(['ownerId', 'section', 'schemaVersion', 'notes', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'section', 'schemaVersion', 'notes', 'createdAt', 'updatedAt'])
+        && incoming().notes is map
+        && incoming().notes.size() <= 2000;
+    }
+
+    function isValidToneStatsSectionFields(userId) {
+      return isValidSyncHeader(userId, 'toneStats')
+        && incoming().keys().hasAll(['ownerId', 'section', 'schemaVersion', 'stats', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'section', 'schemaVersion', 'stats', 'createdAt', 'updatedAt'])
+        && incoming().stats is map
+        && incoming().stats.size() <= 32;
+    }
+
+    function isValidSubtitleSyncSectionFields(userId) {
+      return isValidSyncHeader(userId, 'subtitleSync')
+        && incoming().keys().hasAll(['ownerId', 'section', 'schemaVersion', 'configs', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'section', 'schemaVersion', 'configs', 'createdAt', 'updatedAt'])
+        && incoming().configs is map
+        && incoming().configs.size() <= 200;
+    }
+
+    function isValidSyncSectionFields(userId, sectionId) {
+      return (sectionId == 'progress' && isValidProgressSectionFields(userId))
+        || (sectionId == 'wordStatuses' && isValidWordStatusesSectionFields(userId))
+        || (sectionId == 'wordNotes' && isValidWordNotesSectionFields(userId))
+        || (sectionId == 'toneStats' && isValidToneStatsSectionFields(userId))
+        || (sectionId == 'subtitleSync' && isValidSubtitleSyncSectionFields(userId));
+    }
+
+    function isValidSyncSectionCreate(userId, sectionId) {
+      return isValidSyncSectionFields(userId, sectionId)
+        && isValidCreateTimestamps();
+    }
+
+    function isValidSyncSectionUpdate(userId, sectionId) {
+      return incoming().ownerId == existing().ownerId
+        && incoming().section == existing().section
+        && incoming().schemaVersion == existing().schemaVersion
+        && (
+          (sectionId == 'progress'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'dailyGoalReviews', 'dailyGoalMinutes', 'activityByDate',
+              'completedLessonIds', 'lastActiveDate', 'lessonProgress', 'updatedAt'
+            ]))
+          || (sectionId == 'wordStatuses'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['statuses', 'updatedAt']))
+          || (sectionId == 'wordNotes'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']))
+          || (sectionId == 'toneStats'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stats', 'updatedAt']))
+          || (sectionId == 'subtitleSync'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['configs', 'updatedAt']))
+        )
+        && isValidSyncSectionFields(userId, sectionId)
+        && isValidUpdateTimestamps();
+    }
+
+    // =========================================================================
+    // MEDIA FLASHCARD VALIDATORS (/users/{userId}/mediaCards/{cardId})
+    // =========================================================================
+    function isValidFsrsMap(fsrs) {
+      return fsrs is map
+        && fsrs.keys().hasAll(['state', 'stability', 'difficulty', 'reps', 'lapses', 'lastReviewAt', 'dueAt'])
+        && fsrs.keys().hasOnly(['state', 'stability', 'difficulty', 'reps', 'lapses', 'lastReviewAt', 'dueAt'])
+        && fsrs.state in ['new', 'learning', 'review', 'relearning']
+        && fsrs.stability is number && fsrs.stability >= 0 && fsrs.stability <= 36500
+        && fsrs.difficulty is number && fsrs.difficulty >= 0 && fsrs.difficulty <= 15
+        && fsrs.reps is int && fsrs.reps >= 0 && fsrs.reps <= 100000
+        && fsrs.lapses is int && fsrs.lapses >= 0 && fsrs.lapses <= 100000
+        && (fsrs.lastReviewAt == null || (fsrs.lastReviewAt is number && fsrs.lastReviewAt >= 0))
+        && fsrs.dueAt is number && fsrs.dueAt >= 0;
+    }
+
+    function isValidMediaCardFields(userId) {
+      return incoming().keys().hasAll([
+          'ownerId', 'token', 'pinyin', 'meaning', 'sentence', 'translation',
+          'clipStart', 'clipEnd', 'lessonTitle', 'note', 'cardCreatedAt',
+          'fsrs', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'token', 'pinyin', 'meaning', 'sentence', 'translation',
+          'clipStart', 'clipEnd', 'lessonTitle', 'note', 'cardCreatedAt',
+          'fsrs', 'createdAt', 'updatedAt'
+        ])
+        && incoming().ownerId == userId
+        && isValidId(incoming().ownerId)
+        && isValidString(incoming().token, 1, 64)
+        && isValidString(incoming().pinyin, 0, 200)
+        && isValidString(incoming().meaning, 0, 600)
+        && isValidString(incoming().sentence, 0, 600)
+        && isValidString(incoming().translation, 0, 600)
+        && incoming().clipStart is number && incoming().clipStart >= 0 && incoming().clipStart <= 86400
+        && incoming().clipEnd is number && incoming().clipEnd >= 0 && incoming().clipEnd <= 86400
+        && isValidString(incoming().lessonTitle, 0, 160)
+        && isValidString(incoming().note, 0, 600)
+        && incoming().cardCreatedAt is number && incoming().cardCreatedAt >= 0
+        && isValidFsrsMap(incoming().fsrs);
+    }
+
+    function isValidMediaCardCreate(userId) {
+      return isValidMediaCardFields(userId) && isValidCreateTimestamps();
+    }
+
+    function isValidMediaCardUpdate(userId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'pinyin', 'meaning', 'sentence', 'translation',
+          'clipStart', 'clipEnd', 'lessonTitle', 'note',
+          'cardCreatedAt', 'fsrs', 'updatedAt'
+        ])
+        && incoming().ownerId == existing().ownerId
+        && incoming().token == existing().token
+        && isValidMediaCardFields(userId)
+        && isValidUpdateTimestamps();
+    }
+
+    // =========================================================================
+    // BOOKMARK VALIDATORS (/users/{userId}/bookmarks/{bookmarkId})
+    // =========================================================================
+    function isValidBookmarkFields(userId) {
+      return incoming().keys().hasAll([
+          'ownerId', 'bookmarkKey', 'lessonId', 'lessonTitle', 'subtitleId',
+          'start', 'end', 'text', 'translation', 'note', 'itemCreatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'bookmarkKey', 'lessonId', 'lessonTitle', 'subtitleId',
+          'start', 'end', 'text', 'translation', 'note', 'itemCreatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().ownerId == userId
+        && isValidId(incoming().ownerId)
+        && isValidString(incoming().bookmarkKey, 1, 180)
+        && isValidString(incoming().lessonId, 1, 128)
+        && isValidString(incoming().lessonTitle, 0, 160)
+        && incoming().subtitleId is int && incoming().subtitleId >= 0 && incoming().subtitleId <= 1000000
+        && incoming().start is number && incoming().start >= 0 && incoming().start <= 86400
+        && incoming().end is number && incoming().end >= 0 && incoming().end <= 86400
+        && isValidString(incoming().text, 1, 600)
+        && isValidString(incoming().translation, 0, 600)
+        && isValidString(incoming().note, 0, 600)
+        && incoming().itemCreatedAt is number && incoming().itemCreatedAt >= 0;
+    }
+
+    function isValidBookmarkCreate(userId) {
+      return isValidBookmarkFields(userId) && isValidCreateTimestamps();
+    }
+
+    function isValidBookmarkUpdate(userId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'lessonTitle', 'start', 'end', 'text', 'translation', 'note',
+          'itemCreatedAt', 'updatedAt'
+        ])
+        && incoming().ownerId == existing().ownerId
+        && incoming().bookmarkKey == existing().bookmarkKey
+        && incoming().lessonId == existing().lessonId
+        && incoming().subtitleId == existing().subtitleId
+        && isValidBookmarkFields(userId)
+        && isValidUpdateTimestamps();
+    }
+
+    // =========================================================================
+    // CUSTOM LESSON VALIDATORS (/users/{userId}/customLessons/{lessonId})
+    // =========================================================================
+    function isValidCustomLessonFields(userId, lessonId) {
+      return incoming().keys().hasAll([
+          'ownerId', 'lessonId', 'title', 'subtitle', 'level', 'category',
+          'videoUrl', 'coverImage', 'inlineSrt', 'lineCount', 'durationLabel',
+          'durationSec', 'mediaKind', 'audioFileName', 'youtubeVideoId',
+          'youtubeStartSec', 'lessonCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'lessonId', 'title', 'subtitle', 'level', 'category',
+          'videoUrl', 'coverImage', 'inlineSrt', 'lineCount', 'durationLabel',
+          'durationSec', 'mediaKind', 'audioFileName', 'youtubeVideoId',
+          'youtubeStartSec', 'lessonCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && incoming().ownerId == userId
+        && isValidId(incoming().ownerId)
+        && incoming().lessonId == lessonId
+        && isValidId(incoming().lessonId)
+        && isValidString(incoming().title, 1, 160)
+        && isValidString(incoming().subtitle, 0, 240)
+        && isValidString(incoming().level, 0, 48)
+        && isValidString(incoming().category, 0, 64)
+        && isValidNonBlobUrl(incoming().videoUrl, 1024)
+        && isValidNonBlobUrl(incoming().coverImage, 1024)
+        && isValidString(incoming().inlineSrt, 1, 120000)
+        && incoming().lineCount is int && incoming().lineCount >= 1 && incoming().lineCount <= 5000
+        && isValidString(incoming().durationLabel, 0, 32)
+        && incoming().durationSec is number && incoming().durationSec >= 0 && incoming().durationSec <= 86400
+        && incoming().mediaKind in ['video', 'audio', 'youtube']
+        && isValidString(incoming().audioFileName, 0, 180)
+        && isValidString(incoming().youtubeVideoId, 0, 16)
+        && incoming().youtubeVideoId.matches('^(|[A-Za-z0-9_-]{11})$')
+        && incoming().youtubeStartSec is int && incoming().youtubeStartSec >= 0 && incoming().youtubeStartSec <= 86400
+        && isValidString(incoming().lessonCreatedAt, 0, 48);
+    }
+
+    function isValidCustomLessonCreate(userId, lessonId) {
+      return isValidCustomLessonFields(userId, lessonId) && isValidCreateTimestamps();
+    }
+
+    function isValidCustomLessonUpdate(userId, lessonId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'level', 'category',
+          'videoUrl', 'coverImage', 'inlineSrt', 'lineCount', 'durationLabel',
+          'durationSec', 'mediaKind', 'audioFileName', 'youtubeVideoId',
+          'youtubeStartSec', 'lessonCreatedAt', 'updatedAt'
+        ])
+        && incoming().ownerId == existing().ownerId
+        && incoming().lessonId == existing().lessonId
+        && isValidCustomLessonFields(userId, lessonId)
+        && isValidUpdateTimestamps();
+    }
+
+    // =========================================================================
+    // COLLECTION MATCH BLOCKS (ORDERED: AUTH -> STATIC -> RELATIONAL)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidUserProfileCreate(userId);
+      allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidUserProfileUpdate(userId);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      match /syncState/{sectionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidSyncSectionId(sectionId) && userExists(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidSyncSectionId(sectionId) && isValidSyncSectionCreate(userId, sectionId) && userExists(userId);
+        allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidSyncSectionId(sectionId) && isValidSyncSectionUpdate(userId, sectionId) && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidSyncSectionId(sectionId) && userExists(userId);
+      }
+
+      match /mediaCards/{cardId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(cardId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid && userExists(userId);
+        allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(cardId) && isValidMediaCardCreate(userId) && userExists(userId);
+        allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(cardId) && isValidMediaCardUpdate(userId) && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(cardId) && userExists(userId);
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(bookmarkId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid && userExists(userId);
+        allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookmarkId) && isValidBookmarkCreate(userId) && userExists(userId);
+        allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookmarkId) && isValidBookmarkUpdate(userId) && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookmarkId) && userExists(userId);
+      }
+
+      match /customLessons/{lessonId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(lessonId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid && userExists(userId);
+        allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(lessonId) && isValidCustomLessonCreate(userId, lessonId) && userExists(userId);
+        allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(lessonId) && isValidCustomLessonUpdate(userId, lessonId) && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(lessonId) && userExists(userId);
+      }
+    }
+  }
+}

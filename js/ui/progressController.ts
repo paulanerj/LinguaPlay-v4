@@ -20,6 +20,8 @@ import { vocabImporterModal } from './vocabImporterModal.ts';
 import { HskSystem } from '../engine/hskBands.ts';
 import { escapeHtml } from '../engine/sharedUtils.ts';
 import { renderHskBandsCard } from './hskBandsView.ts';
+import { cloudSyncEngine } from '../engine/cloudSyncEngine.ts';
+import { renderCloudSyncCard } from './cloudSyncView.ts';
 
 export interface ProgressControllerActions {
   onOpenReviewTab: () => void;
@@ -52,6 +54,12 @@ export class ProgressController {
     this.bindEvents();
     progressStore.subscribe(() => this.render());
     wordStatusStore.subscribe(() => this.render());
+    cloudSyncEngine.init();
+    cloudSyncEngine.subscribe(() => this.render());
+    cloudSyncEngine.onRemoteHydrated(() => {
+      this.actions.onBackupImported();
+      this.render();
+    });
   }
 
   private bindEvents() {
@@ -140,6 +148,21 @@ export class ProgressController {
           const prog = progressStore.getLessonProgress(lesson.id);
           this.actions.onResumeLesson?.(lesson, prog?.lastTimeSec);
         }
+        return;
+      }
+
+      if (target.closest('#btn-cloud-signin')) {
+        void cloudSyncEngine.signIn();
+        return;
+      }
+
+      if (target.closest('#btn-cloud-sync-now')) {
+        void cloudSyncEngine.syncNow();
+        return;
+      }
+
+      if (target.closest('#btn-cloud-signout')) {
+        void cloudSyncEngine.signOutUser();
         return;
       }
 
@@ -646,6 +669,9 @@ export class ProgressController {
             .join('')}
         </div>
       </div>
+
+      <!-- Phase 44: Cross-Device Cloud Sync (Google Sign-In + Firestore) -->
+      ${renderCloudSyncCard(cloudSyncEngine.getState())}
 
       <!-- Portable Offline Backup (JSON Export / Import) -->
       <div class="study-card-subtle">

@@ -1,9 +1,9 @@
 # LinguaPlay — Locked-Down State Capture & Project Manager Handoff
 
-**Snapshot Date:** 2026-12-22  
-**Baseline Status:** **v0.5.0 LOCKED & VERIFIED GREEN — PHASES 45–54 SHIPPED** (`tsc --noEmit` = 0 errors, `vite build` = green, Jest unit suite = 59/59 passing, Playwright E2E = 14/14 passing at `390×844` & `1440×900`)  
+**Snapshot Date:** 2026-12-23  
+**Baseline Status:** **v0.6.1 LOCKED & VERIFIED GREEN — ALL PHASES 1–54 + 5-FILM CLASSIC CINEMA SHOWCASE & STARTUP TOGGLE SHIPPED** (`tsc --noEmit` = 0 errors, `vite build` = green, ESLint Firestore rules = 0 errors, Jest unit suite = 71/71 passing, Playwright E2E = 18/18 passing at `390×844` & `1440×900`)  
 **Role Split:** Project Manager (Strategy, Discovery, Spec & Prioritization) ↔ Lead Engineer (Implementation, Constitutional Integrity & Build Ownership)  
-**Stack:** TypeScript (~5.8), Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Zero-framework Vanilla DOM Architecture, Web Workers, IndexedDB + Cache API + `localStorage`, PWA (`vite-plugin-pwa`), CC-CEDICT (`cedict-json` ~120K entries, gzip-served)
+**Stack:** TypeScript (~5.8), Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Zero-framework Vanilla DOM Architecture, Firebase Auth (Google Popup) + Firestore (explicit `firestoreDatabaseId`), Web Workers, IndexedDB + Cache API + `localStorage`, PWA (`vite-plugin-pwa`), CC-CEDICT (`cedict-json` ~120K entries, gzip-served)
 
 ---
 
@@ -24,17 +24,21 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
    - Strictly two isolated zones: **Zone 1 (Learning Core)** and **Zone 2 (Study Workspace)**.
    - Desktop (`>= 900px`): two-column split with independent scroll. Mobile (`< 768px`): compact `48px` top bar, fixed `16:9` video surface, slide-up Media & Options Bottom Sheet, `56px` bottom thumb tab bar (`>= 44px` hit targets).
    - Clean UI discipline: no telemetry/debug indicators in learner views, tabular numerals (`tabular-nums`), WCAG AA contrast across Daylight & Dark Cinema themes, single-line controls, and zero startup network overhead for optional external embeds.
-4. **Cloud / Backend Gate:**
-   - Currently **100% client-side / offline-first**. Firebase Auth + Firestore (Phase 44) has **NOT** been provisioned yet and remains the sole remaining gated roadmap phase pending explicit user approval.
+4. **Offline-First Cloud Architecture (Phase 44 Shipped):**
+   - Firebase Auth (`signInWithPopup` Google Sign-In) + Firestore (`firestoreDatabaseId`: `ai-studio-linguaplay-3945068f-f54d-4d29-9ad5-0b7967531c85`) provisioned and rules deployed via Eight Pillars security pipeline (`firebase-blueprint.json`, `security_spec.md`, ESLint-verified `firestore.rules`).
+   - 100% offline-first: signed-out learners have zero Firestore sync traffic and full local functionality; signed-in verified learners get conflict-free debounced cross-device sync across all 8 learner stores.
 
 ---
 
-## 2. Shipped Surface Map (Phases 1–54 + Sprints 1–7 Locked — v0.5.0)
+## 2. Shipped Surface Map (Phases 1–54 + v0.6.1 Release Polish Locked)
 
 ### Zone 1 — Learning Core (Always-On Immersion Surface)
-- **Cinema Video Player & MediaPlaybackAdapter Seam (`js/ui/cinemaPlayerController.ts`, `js/engine/mediaPlaybackAdapter.ts`):**
-  - Custom scrim HUD, cue-ticked seek timeline, `-5s` / `+5s` skips, A–B segment looping, automatic silent-gap skipper (`> 2.5s`), playback speed cycling, volume/mute, fullscreen, and keyboard shortcuts.
+- **Cinema Video Player & MediaPlaybackAdapter Seam (`js/ui/cinemaPlayerController.ts`, `js/engine/mediaPlaybackAdapter.ts`, `js/data/classicFilmsManifest.ts`):**
+  - Custom scrim HUD, cue-ticked seek timeline, `-5s` / `+5s` skips, A–B segment looping, automatic silent-gap skipper (`> 2.5s`), playback speed cycling, volume/mute, fullscreen, keyboard shortcuts, and automatic Archive.org `512KB MP4` → `640×480 H.264` mirror fallback across all 5 Classic Chinese Films.
   - Dynamically binds to `HtmlMediaPlaybackAdapter` (`'video'` / `'audio'`) or `YouTubePlaybackAdapter` (`'youtube'`) via `subscribeActiveMediaAdapter`, honoring capability flags (`canCaptureFrame()`, `canCacheOffline()`).
+- **Toggleable Demo Film on Startup & Welcome Stage Overlay (`js/engine/demoStartupPrefs.ts`, `js/ui/demoStartupView.ts`, `css/modules/demo-startup.css` — v0.6.1):**
+  - Controlled via **Studio Settings → Media & App → Demo Film on Startup** (`linguaplay_autoload_demo_v1`, default `true`, round-tripped in Portable JSON Backups).
+  - When toggled OFF, pauses initial demo playback and presents a calm minimal dark cinema Welcome Stage Overlay inside fixed 16:9 `#video-surface` (`<= 1px` Zero Video Jump) offering **Resume Last Lesson** (when watch history exists), **Open Lesson Library**, and **Import Video / Audio / YouTube**.
 - **YouTube Embed + Paired SRT/VTT Immersion Stage (`js/engine/youtubeUrlParser.ts`, `js/engine/youtubePlaybackAdapter.ts`, `js/ui/youtubeStageView.ts`, `css/modules/youtube-stage.css` — Phase 54):**
   - Pure zero-DOM URL parser validating `youtube.com/watch?v=`, `youtu.be/`, `/shorts/`, `/embed/`, `m.youtube.com`, raw 11-char IDs, and `?t=`/`&start=` timestamps into privacy-enhanced `https://www.youtube-nocookie.com/embed/...` embeds.
   - Lazy-loads `https://www.youtube.com/iframe_api` ONLY when a YouTube lesson opens (zero startup overhead).
@@ -60,18 +64,26 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
    - **5 Sub-Modes:** `Builder` (with English meaning target + hard-mode toggle), `Cloze`, `Dictate`, `Shadow`, and `Grammar` (55+ Mandarin patterns + Full Lesson Grammar Index).
 4. **Review (`js/ui/savedAndDevController.ts`, `js/ui/ankiExportView.ts`, `js/engine/ankiBundleExporter.ts` — Phase 46):**
    - **5 Sub-Views:** `Deck` (media flashcards, `+ Mine Scene`, **Rich Anki `.zip` Media Package Export** with captured `.jpg` frames for video lessons and clean zero-broken-`<img>` cards for audio/YouTube lessons, HSK tags, personal notes, and tone sandhi + quiet `.tsv` option, plus `Clips`), `FSRS` (3 modes, swipe + working `Space` / `1–4` keyboard shortcuts), `Write` (blind-recall quiz), `Tones` (4×4 Tone-Pair Matrix), `Audio` (Hands-Free Commute Review).
-5. **Progress (`js/ui/progressController.ts`, `js/ui/hskBandsView.ts`, `js/engine/hskBands.ts` — Phases 45, 47 & 48):**
+5. **Progress & Cloud Sync (`js/ui/progressController.ts`, `js/ui/cloudSyncView.ts`, `js/engine/cloudSyncEngine.ts`, `js/engine/cloudSyncMerger.ts`, `js/engine/firebaseClient.ts` — Phases 44, 45, 47 & 48):**
+   - **Cloud Sync Card (Phase 44):** Calm Google Sign-In (`signInWithPopup`), profile display, manual **Sync Now**, Sign Out, and quota/offline error handling inside `#pane-progress` with Zero Video Jump (`<= 1px`). Conflict-free real-time sync across all 8 stores (`progress`, `wordStatuses`, `wordNotes`, `toneStats`, `subtitleSync`, `mediaCards` without base64 blobs, `bookmarks`, and `customLessons` without `blob:` URLs), debounced saves (`1800ms`), digest no-op skip, and `isApplyingRemote` loop guard.
    - **Today's 5-Minute Session** guided 3-step daily habit card + **Words Moving to Known** weekly velocity chart (Phase 47).
    - **HSK 1–6 & HSK 3.0 Mastery Bands** (`hskBandsView.ts`, expandable band drill-down, Phase 48).
    - **Bulk Vocabulary Importer** (`vocabImporterModal.ts`, `vocabImporter.ts` — HSK 1–6 presets + Pleco/Skritter/Hack Chinese/CSV/TSV paste & upload with mandatory diff preview and 10s Undo toast, Phase 45).
    - Daily Review Goal ring, Current & Best Streak, Continue Watching, Immersion Readiness KPIs, 12-Week Heatmap, 5-Stage Vocab Bank Explorer, 7-Day FSRS Forecast, and hardened **Portable JSON Backup Export/Import** (restores all 8 learner stores including YouTube lessons cleanly).
-6. **Library & Offline Packs (`js/ui/libraryModalController.ts`, `js/ui/offlinePackView.ts`, `js/engine/offlinePackStore.ts` — Phases 50, 52 & 54):**
-   - 7 curated lessons + **Custom Import Studio** supporting 3 strictly synced formats: `Video / Script` (`.mp4`/`.webm` + `.srt`/`.vtt`/`.txt`), `Audio Podcast` (`.mp3`/`.m4a`/`.wav`/`.ogg` + `.lrc`/`.srt`), and **`YouTube`** (live URL/ID + thumbnail preview + paired `.srt`/`.vtt`/`.lrc`/bilingual transcript, with `YouTube` badge in `My Lessons`).
+6. **Library, 5-Film Classic Chinese Cinema Showcase & Studio Settings (`js/ui/libraryModalController.ts`, `js/data/classicFilmsManifest.ts`, `js/ui/mobileSheetController.ts`, `js/ui/offlinePackView.ts`, `js/engine/offlinePackStore.ts` — Phases 50, 52, 54 & v0.6.1):**
+   - **5 Verified Public-Domain Mandarin Classics (`Classic Film` filter)** with custom illustrated 16:9 vintage cinema posters, verified Archive.org `512KB MP4` primary + `640×480 H.264` fallback streams, Vocab Match %, and per-lesson `Save Offline` packs:
+     1. *Princess Iron Fan (铁扇公主 · 1941)* — Full 341-line synced bilingual `.srt`
+     2. *Street Angel (马路天使 · 1937)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
+     3. *Spring in a Small Town (小城之春 · 1948)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
+     4. *Crossroads (十字街头 · 1937)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
+     5. *Song at Midnight (夜半歌声 · 1937)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
+   - **Custom Import Studio** supporting 3 strictly synced formats: `Video / Script` (`.mp4`/`.webm` + `.srt`/`.vtt`/`.txt`), `Audio Podcast` (`.mp3`/`.m4a`/`.wav`/`.ogg` + `.lrc`/`.srt`), and **`YouTube`** (live URL/ID + thumbnail preview + paired `.srt`/`.vtt`/`.lrc`/bilingual transcript, with `YouTube` badge in `My Lessons`).
+   - **Studio Settings → Media & App (`mobileSheetController.ts`):** Hosts the **Demo Film on Startup** toggle and a compact **Cloud Sync** status + action row delegating directly to `cloudSyncEngine` / Progress tab without duplicating `cloudSyncView.ts`.
    - **Offline Lesson Packs** (`offlinePackStore.ts` — per-lesson Save Offline / Saved ✓ / Remove toggles backed by Cache API + storage footer; YouTube lessons cache transcript & strokes honestly with `partial` status `"Transcript & strokes cached · YouTube stream requires internet"` and zero stream fetch).
 
 ---
 
-## 3. Persistence & Storage Inventory (Verified v0.5.0 Audit)
+## 3. Persistence & Storage Inventory (Verified v0.6.1 Audit)
 
 | Store / Module | Storage Engine & Key | Included in JSON Backup? |
 |---|---|---|
@@ -83,6 +95,7 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
 | `toneStatsStore.ts` | `localStorage`: `linguaplay_tone_stats_v1` | Yes |
 | `customLessonStore.ts` | `localStorage`: `linguaplay_custom_lessons_v1` | Yes (sanitizes transient `blob:` URLs; preserves `mediaKind: 'audio' \| 'youtube'`, `youtubeVideoId`, `youtubeStartSec`) |
 | `subtitleTimingOffset.ts` | `localStorage`: `linguaplay_subtitle_sync_v1` | Yes (per-lesson offset + two-point drift scale & anchors) |
+| `demoStartupPrefs.ts` | `localStorage`: `linguaplay_autoload_demo_v1` | Yes (`preferences.autoloadDemo`, default `true`) |
 | `offlinePackStore.ts` | `localStorage`: `linguaplay_offline_packs_v1` + Cache API (`linguaplay-lesson-packs-v1`) | Device-local offline media/transcript cache |
 | `learningMemory.ts` | `localStorage`: `linguaplay_memory_v1` | Runtime observational (RC-1 frozen) |
 | `speechEngine.ts` | `localStorage`: `linguaplay_speech_prefs_v1` | Device preference |
@@ -96,22 +109,22 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
 
 ---
 
-## 4. Shared Architecture & Test Guardrails (v0.5.0 Verified)
+## 4. Shared Architecture & Test Guardrails (v0.6.1 Verified)
 
 - **Shared Zero-DOM Utilities (`js/engine/sharedUtils.ts`):** Single source of truth for `escapeHtml`, `clamp`, `formatClockTime`, `formatSrtTimestamp`, `debounce`, and safe `localStorage` JSON/string helpers across all non-frozen `js/ui/` and `js/engine/` modules.
 - **Media Playback Seam (`js/engine/mediaPlaybackAdapter.ts`, `js/engine/youtubePlaybackAdapter.ts`):** `MediaPlaybackAdapter` contract implemented by both `HtmlMediaPlaybackAdapter` (`video`/`audio`) and `YouTubePlaybackAdapter` (`youtube`), wired via `subscribeActiveMediaAdapter` and the `engineLoop.ts` RC-1 Clock Bridge.
+- **Firebase Cloud Sync Architecture (`firebase-blueprint.json`, `firestore.rules`, `js/engine/firebaseClient.ts`, `js/engine/cloudSyncMerger.ts`, `js/engine/cloudSyncEngine.ts`):** Native Firestore Maps/Lists under `/users/{userId}` with verified-email owner rules, master parent-existence gate, strict field allowlists, temporal integrity, and zero base64/blob cloud writes.
 - **Automated Verification Suites:**
   - **TypeScript:** `npm run lint` (`tsc --noEmit`) — 0 errors.
-  - **Jest Unit Suite (`npm test`):** 59 passing tests across 6 suites (`linguaplay.core.test.ts`, `sprint2.engine.test.ts`, `sprint3.engine.test.ts`, `sprint4.engine.test.ts`, `sprint6.engine.test.ts`, `sprint7.engine.test.ts`).
-  - **Playwright E2E Guardrails (`npm run test:e2e`):** 14 passing browser checks at mobile (`390×844`) and desktop (`1440×900`) verifying Zero Video Jump, RC-1 determinism, zero horizontal overflow, Audio Stage, Subtitle Sync, Anki Export, Handwriting Pad, Sprint 5 mobile ergonomics, and Sprint 7 YouTube Embed + Paired Immersion Mode.
+  - **Firestore Security Rules Lint:** `npx eslint firestore.rules` — 0 errors.
+  - **Jest Unit Suite (`npm test`):** 71 passing tests across 8 suites (`linguaplay.core.test.ts`, `sprint2.engine.test.ts`, `sprint3.engine.test.ts`, `sprint4.engine.test.ts`, `sprint6.engine.test.ts`, `sprint7.engine.test.ts`, `phase44.cloudSync.test.ts`, `v061.release.test.ts`).
+  - **Playwright E2E Guardrails (`npm run test:e2e`):** 18 passing browser checks at mobile (`390×844`) and desktop (`1440×900`) verifying Zero Video Jump, RC-1 determinism, zero horizontal overflow, Audio Stage, Subtitle Sync, Anki Export, Handwriting Pad, Sprint 5 mobile ergonomics, Sprint 7 YouTube Embed + Paired Immersion Mode, Phase 44 Cloud Sync offline-first ergonomics, and v0.6.1 5-Film Classic Cinema Showcase + Demo Film on Startup toggle Welcome Stage.
 
 ---
 
-## 5. Remaining Gated Roadmap Queue
+## 5. Roadmap Completion Status
 
-| Phase | Title | Strategic Value & Scope | Dependencies / Notes |
-|---|---|---|---|
-| **Phase 44** | **Firebase Auth & Offline-First Firestore Cross-Device Sync** | Sign in with Google (`signInWithPopup`) + real-time sync of all 8 backup-verified learner stores across iPhone, iPad, and desktop with quota-safe debounced writes. | Sole remaining roadmap phase; requires explicit user approval of Firebase setup prompt. |
+All core roadmap phases (**Phases 1–54**, including **Phase 44 Firebase Auth & Offline-First Firestore Cross-Device Sync**) are **shipped, deployed, and verified green** with all 11 RC-1 frozen core modules byte-for-byte untouched.
 
 ---
 

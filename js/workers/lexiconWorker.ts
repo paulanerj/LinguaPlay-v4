@@ -36,7 +36,13 @@ function mergeCurated() {
   });
 }
 
-async function fetchLexiconJsonWithRetry(url: string, attempts = 3): Promise<Record<string, unknown>> {
+const WORKER_FETCH_BACKOFF_MS = [400, 800, 1500, 2500];
+
+function isHtmlContentType(contentType: string | null): boolean {
+  return Boolean(contentType && /\btext\/html\b/i.test(contentType));
+}
+
+async function fetchLexiconJsonWithRetry(url: string, attempts = 5): Promise<Record<string, unknown>> {
   let lastError: unknown = null;
   for (let i = 0; i < attempts; i++) {
     try {
@@ -44,11 +50,19 @@ async function fetchLexiconJsonWithRetry(url: string, attempts = 3): Promise<Rec
       if (!response.ok) {
         throw new Error(`Lexicon fetch failed: ${response.status} ${response.statusText}`);
       }
-      return (await response.json()) as Record<string, unknown>;
+      if (isHtmlContentType(response.headers?.get?.('content-type') || null)) {
+        throw new Error('Lexicon fetch returned HTML instead of JSON');
+      }
+      const data = (await response.json()) as Record<string, unknown>;
+      if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+        throw new Error('Lexicon payload root is not a JSON object');
+      }
+      return data;
     } catch (err) {
       lastError = err;
       if (i < attempts - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 300 * (i + 1)));
+        const delayMs = WORKER_FETCH_BACKOFF_MS[Math.min(i, WORKER_FETCH_BACKOFF_MS.length - 1)];
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
     }
   }
@@ -57,8 +71,11 @@ async function fetchLexiconJsonWithRetry(url: string, attempts = 3): Promise<Rec
   if (typeof caches !== 'undefined') {
     try {
       const cached = await caches.match(url);
-      if (cached && cached.ok) {
-        return (await cached.json()) as Record<string, unknown>;
+      if (cached && cached.ok && !isHtmlContentType(cached.headers?.get?.('content-type') || null)) {
+        const data = (await cached.json()) as Record<string, unknown>;
+        if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+          return data;
+        }
       }
     } catch {
       // Ignore cache API errors
@@ -125,29 +142,33 @@ async function handleInit(url: string, curatedWords: Array<[string, PackedDictEn
 
   try {
     // 1. Try instant warm load from IndexedDB binary cache
-    const cached = await readCachedLexicon();
-    if (cached) {
-      const decoded = decodeLexiconBinary(cached.buffer);
-      if (decoded && decoded.size > 1000) {
-        decoded.forEach((val, key) => {
-          if (!curatedMap.has(key)) workerDict.set(key, val);
-        });
-        hydrateTrieFromDict();
-        initialized = true;
-        const durationMs = Math.round(performance.now() - startedAt);
-        self.postMessage({
-          type: 'READY',
-          source: 'indexeddb',
-          entryCount: workerDict.size,
-          nodeCount: workerTrie.getNodeCount(),
-          durationMs
-        });
-        return;
+    try {
+      const cached = await readCachedLexicon();
+      if (cached) {
+        const decoded = decodeLexiconBinary(cached.buffer);
+        if (decoded && decoded.size > 1000) {
+          decoded.forEach((val, key) => {
+            if (!curatedMap.has(key)) workerDict.set(key, val);
+          });
+          hydrateTrieFromDict();
+          initialized = true;
+          const durationMs = Math.round(performance.now() - startedAt);
+          self.postMessage({
+            type: 'READY',
+            source: 'indexeddb',
+            entryCount: workerDict.size,
+            nodeCount: workerTrie.getNodeCount(),
+            durationMs
+          });
+          return;
+        }
       }
+    } catch {
+      // Non-fatal: proceed to cold network fetch
     }
 
     // 2. Cold fetch & compile off-thread, then persist binary cache to IndexedDB
-    const rawData = await fetchLexiconJsonWithRetry(url, 3);
+    const rawData = await fetchLexiconJsonWithRetry(url, 5);
     await compileAndPostReady(rawData, startedAt);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

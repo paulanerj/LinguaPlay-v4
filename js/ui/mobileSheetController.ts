@@ -4,6 +4,7 @@
  *                  inside a thumb-friendly mobile bottom sheet and an anchored desktop studio popover.
  */
 
+import { cloudSyncEngine, CloudSyncState } from '../engine/cloudSyncEngine.ts';
 import { soundEffects } from './soundEffects.ts';
 
 export type SettingsCategoryTab = 'playback' | 'display' | 'media';
@@ -13,6 +14,8 @@ export class MobileSheetController {
   private sheet: HTMLElement | null;
   private openBtn: HTMLElement | null;
   private closeBtn: HTMLElement | null;
+  private cloudSyncSubtextEl: HTMLElement | null;
+  private cloudSyncBtn: HTMLButtonElement | null;
   private isOpen = false;
   private activeTab: SettingsCategoryTab = 'playback';
 
@@ -21,6 +24,8 @@ export class MobileSheetController {
     this.sheet = document.getElementById('mobile-sheet');
     this.openBtn = document.getElementById('btn-open-sheet');
     this.closeBtn = document.getElementById('btn-close-sheet');
+    this.cloudSyncSubtextEl = document.getElementById('settings-cloud-sync-subtext');
+    this.cloudSyncBtn = document.getElementById('btn-settings-cloud-sync') as HTMLButtonElement | null;
 
     this.openBtn?.addEventListener('click', () => this.toggle());
     this.closeBtn?.addEventListener('click', () => this.close());
@@ -33,6 +38,24 @@ export class MobileSheetController {
       });
     });
 
+    this.cloudSyncBtn?.addEventListener('click', () => {
+      const state = cloudSyncEngine.getState();
+      if (!state.user) {
+        void cloudSyncEngine.signIn();
+        return;
+      }
+      this.close();
+      const progressTab =
+        document.querySelector<HTMLButtonElement>('#tab-progress') ||
+        document.querySelector<HTMLButtonElement>('#mobile-tab-progress');
+      progressTab?.click();
+    });
+
+    cloudSyncEngine.subscribe((state) => {
+      this.renderCloudSyncShortcut(state);
+    });
+    this.renderCloudSyncShortcut(cloudSyncEngine.getState());
+
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.isOpen) {
         this.close();
@@ -40,6 +63,32 @@ export class MobileSheetController {
     });
 
     this.selectTab('playback');
+  }
+
+  private renderCloudSyncShortcut(state: CloudSyncState) {
+    if (!this.cloudSyncSubtextEl || !this.cloudSyncBtn) return;
+
+    if (state.user) {
+      const email = state.user.email || state.user.displayName || 'Signed in';
+      const statusLabel =
+        state.status === 'syncing'
+          ? 'Syncing…'
+          : state.status === 'offline'
+            ? 'Offline'
+            : state.status === 'error'
+              ? 'Check Sync'
+              : 'Synced';
+      this.cloudSyncSubtextEl.textContent = `${email} · ${statusLabel}`;
+      this.cloudSyncBtn.textContent = statusLabel === 'Synced' ? 'Synced' : 'Open Sync';
+      this.cloudSyncBtn.disabled = false;
+      return;
+    }
+
+    this.cloudSyncSubtextEl.textContent =
+      state.errorMessage || 'Sync progress & cards across devices';
+    this.cloudSyncBtn.textContent =
+      state.status === 'syncing' ? 'Signing in…' : 'Sign in with Google';
+    this.cloudSyncBtn.disabled = state.status === 'syncing';
   }
 
   selectTab(tab: SettingsCategoryTab) {

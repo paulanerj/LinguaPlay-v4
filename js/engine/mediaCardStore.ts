@@ -57,9 +57,17 @@ export function captureVideoThumbnail(video: HTMLVideoElement | null): string | 
 
 class MediaCardStore {
   private cards: Map<string, MediaFlashcard> = new Map();
+  private listeners: Array<() => void> = [];
 
   constructor() {
     this.load();
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.push(fn);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== fn);
+    };
   }
 
   private load() {
@@ -99,6 +107,7 @@ class MediaCardStore {
         // Ignore
       }
     }
+    this.listeners.forEach((fn) => fn());
   }
 
   upsertCard(input: Omit<MediaFlashcard, 'createdAt' | 'fsrs'>): MediaFlashcard {
@@ -190,6 +199,27 @@ class MediaCardStore {
     }
     this.save();
     return addedOrUpdated;
+  }
+
+  applyMergedCards(merged: MediaFlashcard[]): boolean {
+    if (!Array.isArray(merged)) return false;
+    let changed = false;
+    for (const card of merged) {
+      if (!card || typeof card.token !== 'string' || !card.token.trim()) continue;
+      const existing = this.cards.get(card.token);
+      const next: MediaFlashcard = {
+        ...card,
+        thumbnailDataUrl: card.thumbnailDataUrl || existing?.thumbnailDataUrl
+      };
+      if (!existing || JSON.stringify({ ...existing, thumbnailDataUrl: undefined }) !== JSON.stringify({ ...next, thumbnailDataUrl: undefined })) {
+        this.cards.set(card.token, next);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.save();
+    }
+    return changed;
   }
 
   getForecast7Days(now: number = Date.now()): Array<{ label: string; count: number; isToday: boolean }> {

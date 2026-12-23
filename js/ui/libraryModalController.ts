@@ -14,6 +14,7 @@ import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { tokenTrie } from '../tokenTrie.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { audioStageView } from './audioStageView.ts';
+import { demoStartupView } from './demoStartupView.ts';
 import { youtubeStageView } from './youtubeStageView.ts';
 import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
 import { escapeHtml, formatClockTime } from '../engine/sharedUtils.ts';
@@ -22,8 +23,9 @@ import { soundEffects } from './soundEffects.ts';
 import { vocabImporterModal } from './vocabImporterModal.ts';
 
 function computeLessonKnownPercent(lesson: CuratedLesson): number | null {
-  if (!lesson.inlineSrt || !wordStatusStore.hasAnyUserProgress()) return null;
-  const lines = lesson.inlineSrt
+  const sourceText = lesson.inlineSrt || lesson.vocabSampleText;
+  if (!sourceText || !wordStatusStore.hasAnyUserProgress()) return null;
+  const lines = sourceText
     .split(/\r?\n/)
     .filter((l) => /[\u4e00-\u9fff]/.test(l));
   if (lines.length === 0) return null;
@@ -209,6 +211,13 @@ export class LibraryModalController {
 
     audioStageView.mount();
     youtubeStageView.mount();
+    demoStartupView.mount({
+      onOpenLibrary: () => this.open('curated'),
+      onOpenImport: () => this.open('create'),
+      onResumeLesson: (lesson, resumeAtSec) => {
+        void this.launchLesson(lesson, resumeAtSec);
+      }
+    });
 
     document.getElementById('btn-open-library')?.addEventListener('click', () => this.open());
     document.getElementById('btn-close-library')?.addEventListener('click', () => this.close());
@@ -442,13 +451,16 @@ export class LibraryModalController {
     return allLessons.find((l) => l.id === id);
   }
 
-  private async launchLesson(lesson: CuratedLesson) {
+  private async launchLesson(lesson: CuratedLesson, explicitResumeSec?: number) {
     const watchProg = progressStore.getLessonProgress(lesson.id);
     const resumeSec =
-      watchProg && watchProg.lastTimeSec > 4 && watchProg.percent < 96
-        ? watchProg.lastTimeSec
-        : undefined;
+      typeof explicitResumeSec === 'number' && explicitResumeSec > 2
+        ? explicitResumeSec
+        : watchProg && watchProg.lastTimeSec > 4 && watchProg.percent < 96
+          ? watchProg.lastTimeSec
+          : undefined;
 
+    demoStartupView.hide();
     this.activeLessonId = lesson.id;
     this.renderView();
     this.close();
@@ -827,7 +839,9 @@ export class LibraryModalController {
       escapeHtml(lesson.level),
       knownPct !== null ? `${knownPct}% known` : null,
       lesson.durationLabel ? escapeHtml(lesson.durationLabel) : null,
-      `${lesson.lineCount.toLocaleString()} lines`
+      lesson.isStarterSubtitles
+        ? escapeHtml(lesson.subtitleCoverageLabel || 'Opening Scene · Drop full .srt anytime')
+        : `${lesson.lineCount.toLocaleString()} lines`
     ].filter(Boolean);
 
     const statusLine = isActive

@@ -79,6 +79,21 @@ class WordNotesStore {
     }
   }
 
+  applyMergedMap(merged: Record<string, string>): boolean {
+    if (!merged || typeof merged !== 'object') return false;
+    let changed = false;
+    for (const [token, val] of Object.entries(merged)) {
+      if (typeof val === 'string' && val.trim().length > 0 && this.notes[token] !== val) {
+        this.notes[token] = val;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.save();
+    }
+    return changed;
+  }
+
   clearAll() {
     this.notes = {};
     this.save();

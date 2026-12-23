@@ -147,6 +147,26 @@ class BookmarkStore {
     return added;
   }
 
+  applyMergedItems(merged: SavedSentenceBookmark[]): boolean {
+    if (!Array.isArray(merged)) return false;
+    let changed = false;
+    for (const item of merged) {
+      if (!item || typeof item.text !== 'string' || typeof item.subtitleId !== 'number') continue;
+      const lessonId = item.lessonId || 'default';
+      const key = this.makeKey(lessonId, item.subtitleId);
+      const next: SavedSentenceBookmark = { ...item, key, lessonId };
+      const existing = this.items.get(key);
+      if (!existing || JSON.stringify(existing) !== JSON.stringify(next)) {
+        this.items.set(key, next);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.save();
+    }
+    return changed;
+  }
+
   clearAll() {
     this.items.clear();
     this.save();

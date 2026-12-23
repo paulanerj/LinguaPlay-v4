@@ -26,6 +26,7 @@ import { bookmarkStore } from '../engine/bookmarkStore.ts';
 import { soundEffects } from './soundEffects.ts';
 import { matchesHskTranscriptFilter } from '../engine/hskBands.ts';
 import { seekActiveExternalAdapter } from '../engineLoop.ts';
+import { getClassicFilmById } from '../data/classicFilmsManifest.ts';
 import { subtitleSyncView } from './subtitleSyncView.ts';
 
 export type TranscriptFilter = 'all' | 'iplus1' | 'saved' | 'new' | 'bookmarked' | 'hsk12' | 'hsk34' | 'hsk56';
@@ -71,6 +72,9 @@ export class TranscriptController {
   private paneEl: HTMLElement | null;
   private compFillEl: HTMLElement | null;
   private compReadoutEl: HTMLElement | null;
+  private starterBannerEl: HTMLElement | null;
+  private starterTextEl: HTMLElement | null;
+  private loadFullSrtBtn: HTMLButtonElement | null;
   private searchDrawerOpen = false;
   private viewDrawerOpen = false;
   private autoFollow = true;
@@ -158,6 +162,16 @@ export class TranscriptController {
     this.searchToggleBtn = document.getElementById('btn-toggle-transcript-search');
     this.searchDrawer = document.getElementById('transcript-search-drawer');
     this.filterDot = document.getElementById('transcript-filter-dot');
+    this.starterBannerEl = document.getElementById('transcript-starter-banner');
+    this.starterTextEl = document.getElementById('transcript-starter-text');
+    this.loadFullSrtBtn = document.getElementById('btn-load-full-srt') as HTMLButtonElement | null;
+
+    this.loadFullSrtBtn?.addEventListener('click', () => {
+      document.getElementById('input-srt')?.click();
+    });
+    document.getElementById('input-srt')?.addEventListener('change', () => {
+      this.starterBannerEl?.classList.add('hidden');
+    });
     this.focusModeBtn = document.getElementById('btn-focus-mode');
     this.readerModeBtn = document.getElementById('btn-reader-mode');
     this.viewMenuBtn = document.getElementById('btn-transcript-view-menu');
@@ -410,12 +424,23 @@ export class TranscriptController {
     this.lessonId = lessonId || 'default';
     this.lessonTitle = lessonTitle || 'Lesson';
     subtitleSyncView.setActiveLesson(this.lessonId);
+    this.syncStarterSubtitleBanner();
     this.syncViewActiveDot();
     this.bookmarkedIds = bookmarkStore.getIdsForLesson(this.lessonId);
     if (this.activeFilter === 'bookmarked') {
       this.applyFiltersAndRender();
     } else {
       this.syncBookmarkRowClasses();
+    }
+  }
+
+  private syncStarterSubtitleBanner() {
+    if (!this.starterBannerEl) return;
+    const classicFilm = getClassicFilmById(this.lessonId);
+    const showStarter = Boolean(classicFilm?.isStarterSubtitles);
+    this.starterBannerEl.classList.toggle('hidden', !showStarter);
+    if (showStarter && this.starterTextEl && classicFilm?.subtitleCoverageLabel) {
+      this.starterTextEl.textContent = classicFilm.subtitleCoverageLabel;
     }
   }
 
