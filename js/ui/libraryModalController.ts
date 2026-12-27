@@ -5,7 +5,22 @@
  *                  and real Continue Watching resume bars.
  */
 
-import { CuratedLesson, LESSON_CATALOG } from '../data/lessonCatalog.ts';
+import {
+  BASELINE_CATALOG_ENTRIES,
+  catalogEntryToLesson,
+  CuratedLesson,
+  LESSON_CATALOG
+} from '../data/lessonCatalog.ts';
+import {
+  CatalogEntry,
+  CatalogFilterCriteria,
+  CatalogHskBand,
+  CatalogMediaFormat,
+  computeFormatCounts,
+  filterCatalog,
+  loadVerifiedCatalog
+} from '../engine/catalogRegistry.ts';
+import { subtitleCacheStore } from '../engine/subtitleCacheStore.ts';
 import { customLessonStore } from '../engine/customLessonStore.ts';
 import { isLrcText, parseLrcToCues } from '../engine/lrcParser.ts';
 import { offlinePackStore } from '../engine/offlinePackStore.ts';
@@ -14,6 +29,7 @@ import { wordStatusStore } from '../engine/wordStatusStore.ts';
 import { tokenTrie } from '../tokenTrie.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { audioStageView } from './audioStageView.ts';
+import { renderCatalogEmptyState, renderCatalogFilterBar } from './catalogFilterView.ts';
 import { demoStartupView } from './demoStartupView.ts';
 import { youtubeStageView } from './youtubeStageView.ts';
 import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
@@ -129,7 +145,6 @@ function getCreateFormatCopy(kind: 'video' | 'audio' | 'youtube'): CreateFormatC
 }
 
 type LibraryView = 'curated' | 'custom' | 'create';
-type CuratedFilter = 'all' | 'film' | 'hsk12' | 'hsk34';
 
 const SAMPLE_PASTE_SCRIPT = `你好！请问去地铁站怎么走？ | Hello! Excuse me, how do I get to the subway station?
 一直往前走，然后在第二个路口右转。 | Walk straight ahead, then turn right at the second intersection.
@@ -189,10 +204,18 @@ export class LibraryModalController {
   private backdrop: HTMLElement | null;
   private modal: HTMLElement | null;
   private listEl: HTMLElement | null;
+  private filterHostEl: HTMLElement | null;
   private footerHost: HTMLElement | null;
   private activeLessonId = 'princess_iron_fan';
   private activeView: LibraryView = 'curated';
-  private curatedFilter: CuratedFilter = 'all';
+  private catalogEntries: CatalogEntry[] = [...BASELINE_CATALOG_ENTRIES];
+  private curatedLessons: CuratedLesson[] = [...LESSON_CATALOG];
+  private filterState: Required<CatalogFilterCriteria> = {
+    query: '',
+    format: 'all',
+    hskBand: 'all',
+    fullSubtitlesOnly: false
+  };
   private isOpen = false;
   private createError = '';
   private createMediaKind: 'video' | 'audio' | 'youtube' = 'video';
@@ -207,6 +230,7 @@ export class LibraryModalController {
     this.backdrop = document.getElementById('library-backdrop');
     this.modal = document.getElementById('library-modal');
     this.listEl = document.getElementById('library-list');
+    this.filterHostEl = document.getElementById('catalog-filter-bar-host');
     this.footerHost = document.getElementById('library-offline-footer-host');
 
     audioStageView.mount();
@@ -216,6 +240,17 @@ export class LibraryModalController {
       onOpenImport: () => this.open('create'),
       onResumeLesson: (lesson, resumeAtSec) => {
         void this.launchLesson(lesson, resumeAtSec);
+      }
+    });
+
+    // Phase 55: Non-blocking load of verified public/data/catalog.json (with offline fallback)
+    void loadVerifiedCatalog({ baselineEntries: BASELINE_CATALOG_ENTRIES }).then((res) => {
+      if (res.entries.length > 0) {
+        this.catalogEntries = res.entries;
+        this.curatedLessons = res.entries.map(catalogEntryToLesson);
+        if (this.isOpen && this.activeView === 'curated') {
+          this.renderView();
+        }
       }
     });
 
@@ -240,7 +275,33 @@ export class LibraryModalController {
 
       const filterBtn = target.closest<HTMLElement>('[data-library-filter]');
       if (filterBtn?.dataset.libraryFilter) {
-        this.curatedFilter = filterBtn.dataset.libraryFilter as CuratedFilter;
+        this.filterState.format = filterBtn.dataset.libraryFilter as 'all' | CatalogMediaFormat;
+        this.renderView();
+        return;
+      }
+
+      const hskBtn = target.closest<HTMLElement>('[data-catalog-hsk]');
+      if (hskBtn?.dataset.catalogHsk) {
+        this.filterState.hskBand = hskBtn.dataset.catalogHsk as CatalogHskBand;
+        this.renderView();
+        return;
+      }
+
+      if (target.closest('#btn-clear-catalog-search')) {
+        this.filterState.query = '';
+        this.renderView();
+        const input = document.getElementById('catalog-search-input') as HTMLInputElement | null;
+        input?.focus();
+        return;
+      }
+
+      if (target.closest('#btn-reset-catalog-filters')) {
+        this.filterState = {
+          query: '',
+          format: 'all',
+          hskBand: 'all',
+          fullSubtitlesOnly: false
+        };
         this.renderView();
         return;
       }
@@ -373,9 +434,16 @@ export class LibraryModalController {
       }
     });
 
-    // Live YouTube URL preview on input
+    // Live search & YouTube URL preview on input
     this.modal?.addEventListener('input', (e) => {
       const target = e.target as HTMLElement;
+      const searchInput = target.closest<HTMLInputElement>('#catalog-search-input');
+      if (searchInput) {
+        this.filterState.query = searchInput.value;
+        this.renderCuratedCardsOnly();
+        return;
+      }
+
       const ytInput = target.closest<HTMLInputElement>('#custom-lesson-youtube-url');
       if (ytInput) {
         this.pendingYouTubeUrl = ytInput.value;
@@ -383,9 +451,17 @@ export class LibraryModalController {
       }
     });
 
-    // File pickers for transcript (.lrc/.srt/.vtt/.txt) and audio (.mp3/.m4a/.wav/.ogg)
+    // File pickers and Full Subtitles Only toggle
     this.modal?.addEventListener('change', (e) => {
       const target = e.target as HTMLElement;
+      const fullSubsToggle = target.closest<HTMLInputElement>('#toggle-full-subtitles-only');
+      if (fullSubsToggle) {
+        this.filterState.fullSubtitlesOnly = Boolean(fullSubsToggle.checked);
+        soundEffects.play(this.filterState.fullSubtitlesOnly ? 'toggleOn' : 'toggleOff', true);
+        this.renderView();
+        return;
+      }
+
       const fileInput = target.closest<HTMLInputElement>('#custom-lesson-file-input');
       if (fileInput?.files?.length) {
         Array.from(fileInput.files).forEach((f) => this.ingestDroppedFile(f));
@@ -447,7 +523,7 @@ export class LibraryModalController {
   }
 
   private findLessonById(id: string): CuratedLesson | undefined {
-    const allLessons: CuratedLesson[] = [...LESSON_CATALOG, ...customLessonStore.getAll()];
+    const allLessons: CuratedLesson[] = [...this.curatedLessons, ...customLessonStore.getAll()];
     return allLessons.find((l) => l.id === id);
   }
 
@@ -466,7 +542,16 @@ export class LibraryModalController {
     this.close();
 
     // Hydrate cached SRT / cached media from Offline Pack Cache API before passing to RC-1 core
-    const hydrated = await offlinePackStore.resolveLessonForPlayback(lesson);
+    let hydrated = await offlinePackStore.resolveLessonForPlayback(lesson);
+
+    // Phase 55: Lazy-fetch and IndexedDB-cache .srt (linguaplay_srt_cache_v1) without touching frozen uiBindings.ts
+    if (!hydrated.isBenchmark && !hydrated.inlineSrt && (hydrated.srtPath || hydrated.srtUrl)) {
+      const resolved = await subtitleCacheStore.resolveSubtitle(hydrated);
+      if (resolved.srtText) {
+        hydrated = { ...hydrated, inlineSrt: resolved.srtText };
+      }
+    }
+
     audioStageView.setActiveLesson(hydrated);
     youtubeStageView.setActiveLesson(hydrated, resumeSec);
     this.onSelectLesson(hydrated, resumeSec);
@@ -794,19 +879,10 @@ export class LibraryModalController {
     this.modal?.setAttribute('aria-hidden', 'true');
   }
 
-  private matchesFilter(lesson: CuratedLesson): boolean {
-    if (this.curatedFilter === 'all') return true;
-    if (this.curatedFilter === 'film') return Boolean(lesson.featured || lesson.category === 'Classic Film');
-    if (this.curatedFilter === 'hsk12') return lesson.level.includes('1') || lesson.level === 'HSK 2';
-    if (this.curatedFilter === 'hsk34') {
-      return (
-        lesson.level.includes('3') ||
-        lesson.level.includes('4') ||
-        lesson.level.includes('5') ||
-        lesson.level.includes('6')
-      );
-    }
-    return true;
+  private getFilteredCuratedLessons(): CuratedLesson[] {
+    const matchedEntries = filterCatalog(this.catalogEntries, this.filterState);
+    const byId = new Map<string, CuratedLesson>(this.curatedLessons.map((l) => [l.id, l]));
+    return matchedEntries.map((entry) => byId.get(entry.id) || catalogEntryToLesson(entry));
   }
 
   private renderCoverArtwork(lesson: CuratedLesson, isFeatured: boolean): string {
@@ -834,14 +910,12 @@ export class LibraryModalController {
       : renderBenchmarkCoverSvg();
 
     const knownPct = computeLessonKnownPercent(lesson);
+    const coverageBit = lesson.isStarterSubtitles ? 'Opening Scene' : 'Full Subs';
     const metaBits = [
-      escapeHtml(lesson.category),
-      escapeHtml(lesson.level),
-      knownPct !== null ? `${knownPct}% known` : null,
       lesson.durationLabel ? escapeHtml(lesson.durationLabel) : null,
-      lesson.isStarterSubtitles
-        ? escapeHtml(lesson.subtitleCoverageLabel || 'Opening Scene · Drop full .srt anytime')
-        : `${lesson.lineCount.toLocaleString()} lines`
+      escapeHtml(lesson.level),
+      coverageBit,
+      knownPct !== null ? `${knownPct}% known` : null
     ].filter(Boolean);
 
     const statusLine = isActive
@@ -929,10 +1003,14 @@ export class LibraryModalController {
     const filterBar = document.getElementById('library-curated-filters');
     if (filterBar) {
       filterBar.classList.toggle('hidden', this.activeView !== 'curated');
-      filterBar.querySelectorAll<HTMLButtonElement>('[data-library-filter]').forEach((btn) => {
-        const active = btn.dataset.libraryFilter === this.curatedFilter;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
+    }
+    if (this.activeView === 'curated' && this.filterHostEl) {
+      const filtered = this.getFilteredCuratedLessons();
+      this.filterHostEl.innerHTML = renderCatalogFilterBar({
+        state: this.filterState,
+        formatCounts: computeFormatCounts(this.catalogEntries),
+        resultCount: filtered.length,
+        totalCount: this.catalogEntries.length
       });
     }
 
@@ -1114,11 +1192,59 @@ export class LibraryModalController {
     }
 
     // Curated Visual Artwork Catalog
-    const filtered = LESSON_CATALOG.filter((l) => this.matchesFilter(l));
-    this.listEl.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3.5';
+    this.renderCuratedCardsOnly();
+  }
 
+  private renderCuratedCardsOnly() {
+    if (!this.listEl) return;
+    const filtered = this.getFilteredCuratedLessons();
+
+    const summaryEl = this.filterHostEl?.querySelector<HTMLElement>('.catalog-filter-summary');
+    const hasActiveFilter =
+      Boolean(this.filterState.query.trim()) ||
+      this.filterState.format !== 'all' ||
+      this.filterState.hskBand !== 'all' ||
+      this.filterState.fullSubtitlesOnly;
+
+    if (summaryEl) {
+      summaryEl.textContent = hasActiveFilter
+        ? `${filtered.length} of ${this.catalogEntries.length}`
+        : '';
+    } else if (hasActiveFilter && this.filterHostEl) {
+      const searchRow = this.filterHostEl.querySelector('.catalog-search-row');
+      if (searchRow) {
+        const span = document.createElement('span');
+        span.className = 'catalog-filter-summary tabular-nums';
+        span.textContent = `${filtered.length} of ${this.catalogEntries.length}`;
+        searchRow.appendChild(span);
+      }
+    }
+
+    const existingClear = this.filterHostEl?.querySelector('#btn-clear-catalog-search');
+    if (this.filterState.query.trim() && !existingClear) {
+      const wrap = this.filterHostEl?.querySelector('.catalog-search-wrap');
+      if (wrap) {
+        const btn = document.createElement('button');
+        btn.id = 'btn-clear-catalog-search';
+        btn.type = 'button';
+        btn.className = 'catalog-search-clear';
+        btn.setAttribute('aria-label', 'Clear catalog search');
+        btn.textContent = '×';
+        wrap.appendChild(btn);
+      }
+    } else if (!this.filterState.query.trim() && existingClear) {
+      existingClear.remove();
+    }
+
+    this.listEl.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3.5';
+    if (filtered.length === 0) {
+      this.listEl.innerHTML = renderCatalogEmptyState();
+      return;
+    }
+
+    const showHero = !this.filterState.query.trim() && this.filterState.hskBand !== '1-2';
     this.listEl.innerHTML = filtered
-      .map((lesson) => this.renderCoverArtwork(lesson, Boolean(lesson.featured && this.curatedFilter !== 'hsk12')))
+      .map((lesson) => this.renderCoverArtwork(lesson, Boolean(lesson.featured && showHero)))
       .join('');
   }
 }

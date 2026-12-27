@@ -18,6 +18,15 @@ import {
   CLASSIC_FILMS_MANIFEST,
   PUBLIC_DOMAIN_CHINESE_MOVIE_URL
 } from './classicFilmsManifest.ts';
+import { BUNDLED_SUBTITLES_BY_URL } from './bundledSubtitles.ts';
+import type {
+  CatalogEntry,
+  CatalogMediaFormat,
+  CatalogStreamStatus,
+  CatalogSubtitleCoverage,
+  CatalogSubtitleSource
+} from '../engine/catalogRegistry.ts';
+import { inferHskRangeFromLevel } from '../engine/catalogRegistry.ts';
 
 export { PUBLIC_DOMAIN_CHINESE_MOVIE_URL };
 
@@ -30,6 +39,7 @@ export interface CuratedLesson {
   videoUrl: string;
   fallbackVideoUrl?: string;
   srtUrl?: string;
+  srtPath?: string;
   inlineSrt?: string;
   isBenchmark?: boolean;
   lineCount: number;
@@ -45,17 +55,42 @@ export interface CuratedLesson {
   isStarterSubtitles?: boolean;
   subtitleCoverageLabel?: string;
   vocabSampleText?: string;
+  format?: CatalogMediaFormat;
+  hskMin?: number;
+  hskMax?: number;
+  subtitleCoverage?: CatalogSubtitleCoverage;
+  subtitleSource?: CatalogSubtitleSource;
+  streamStatus?: CatalogStreamStatus;
+  verifiedAt?: string;
+  tags?: string[];
 }
 
 const DEFAULT_VIDEO = PUBLIC_DOMAIN_CHINESE_MOVIE_URL;
 
-const CLASSIC_FILM_COVERS: Record<string, string> = {
+export const BUILTIN_COVER_IMAGES: Record<string, string> = {
   princess_iron_fan: princessIronFanCover,
   street_angel: streetAngelCover,
   spring_in_a_small_town: springSmallTownCover,
   shizijietou: crossroadsCover,
-  song_at_midnight: songAtMidnightCover
+  song_at_midnight: songAtMidnightCover,
+  housewarming: housewarmingCover,
+  sichuan_dinner: sichuanDinnerCover,
+  morning_commute: morningCommuteCover,
+  weekend_trip: weekendTripCover,
+  startup_standup: startupStandupCover
 };
+
+export function resolveCatalogCoverImage(coverRef?: string, fallbackId?: string): string | undefined {
+  if (coverRef && coverRef.startsWith('builtin:')) {
+    const key = coverRef.slice('builtin:'.length);
+    return BUILTIN_COVER_IMAGES[key] || (fallbackId ? BUILTIN_COVER_IMAGES[fallbackId] : undefined);
+  }
+  if (coverRef && coverRef.trim()) return coverRef.trim();
+  if (fallbackId && BUILTIN_COVER_IMAGES[fallbackId]) return BUILTIN_COVER_IMAGES[fallbackId];
+  return undefined;
+}
+
+const CLASSIC_FILM_COVERS: Record<string, string> = BUILTIN_COVER_IMAGES;
 
 const MORNING_COMMUTE_SRT = `1
 00:00:01,000 --> 00:00:04,500
@@ -239,31 +274,53 @@ export function generateBenchmarkSRT(lineCount = 3000): string {
 }
 
 export const LESSON_CATALOG: CuratedLesson[] = [
-  ...CLASSIC_FILMS_MANIFEST.map((film) => ({
-    id: film.id,
-    title: film.title,
-    subtitle: film.subtitle,
-    level: film.level,
-    category: film.category,
-    videoUrl: film.videoUrl,
-    fallbackVideoUrl: film.fallbackVideoUrl,
-    srtUrl: film.srtUrl,
-    lineCount: film.lineCount,
-    durationLabel: film.durationLabel,
-    coverImage: CLASSIC_FILM_COVERS[film.id],
-    featured: Boolean(film.featured),
-    isStarterSubtitles: film.isStarterSubtitles,
-    subtitleCoverageLabel: film.subtitleCoverageLabel,
-    vocabSampleText: film.vocabSampleText
-  })),
+  ...CLASSIC_FILMS_MANIFEST.map((film) => {
+    const hsk = inferHskRangeFromLevel(film.level);
+    const isDefaultBootFilm = film.id === 'princess_iron_fan';
+    const srtPath = `/data/subtitles/${film.id}.srt`;
+    return {
+      id: film.id,
+      title: film.title,
+      subtitle: film.subtitle,
+      level: film.level,
+      category: film.category,
+      format: 'film' as CatalogMediaFormat,
+      hskMin: hsk.hskMin,
+      hskMax: hsk.hskMax,
+      videoUrl: film.videoUrl,
+      fallbackVideoUrl: film.fallbackVideoUrl,
+      srtUrl: film.srtUrl,
+      srtPath,
+      // Mobile Startup Rule: inline-bundle ONLY default Princess Iron Fan; lazy-load & IDB-cache all others
+      inlineSrt: isDefaultBootFilm ? BUNDLED_SUBTITLES_BY_URL[film.srtUrl] : undefined,
+      lineCount: film.lineCount,
+      durationLabel: film.durationLabel,
+      coverImage: CLASSIC_FILM_COVERS[film.id],
+      featured: Boolean(film.featured),
+      isStarterSubtitles: film.isStarterSubtitles,
+      subtitleCoverage: (film.isStarterSubtitles ? 'starter' : 'full') as CatalogSubtitleCoverage,
+      subtitleSource: (film.isStarterSubtitles ? 'curated' : 'human') as CatalogSubtitleSource,
+      streamStatus: 'verified' as CatalogStreamStatus,
+      subtitleCoverageLabel: film.subtitleCoverageLabel,
+      vocabSampleText: film.vocabSampleText
+    };
+  }),
   {
     id: 'housewarming',
     title: 'Housewarming Visit',
     subtitle: 'Catching up with an old friend over tea at a sunlit new apartment',
     level: 'HSK 1–2',
     category: 'Everyday Life',
+    format: 'scene',
+    hskMin: 1,
+    hskMax: 2,
+    durationSec: 120,
     videoUrl: DEFAULT_VIDEO,
     srtUrl: '/data/demo_subtitles.srt',
+    srtPath: '/data/subtitles/housewarming.srt',
+    subtitleCoverage: 'full',
+    subtitleSource: 'curated',
+    streamStatus: 'verified',
     lineCount: 20,
     durationLabel: '2 min',
     coverImage: housewarmingCover
@@ -274,8 +331,16 @@ export const LESSON_CATALOG: CuratedLesson[] = [
     subtitle: 'Ordering hotpot, spice tolerance, and lively evening restaurant chatter',
     level: 'HSK 2',
     category: 'Dining',
+    format: 'scene',
+    hskMin: 2,
+    hskMax: 2,
+    durationSec: 180,
     videoUrl: DEFAULT_VIDEO,
     srtUrl: '/data/demo_large.srt',
+    srtPath: '/data/subtitles/sichuan_dinner.srt',
+    subtitleCoverage: 'full',
+    subtitleSource: 'curated',
+    streamStatus: 'verified',
     lineCount: 50,
     durationLabel: '3 min',
     coverImage: sichuanDinnerCover
@@ -286,8 +351,15 @@ export const LESSON_CATALOG: CuratedLesson[] = [
     subtitle: 'Subway rush, neighborhood cafe ordering, and planning lunch',
     level: 'HSK 2–3',
     category: 'Urban Life',
+    format: 'scene',
+    hskMin: 2,
+    hskMax: 3,
+    durationSec: 60,
     videoUrl: DEFAULT_VIDEO,
     inlineSrt: MORNING_COMMUTE_SRT,
+    subtitleCoverage: 'full',
+    subtitleSource: 'curated',
+    streamStatus: 'verified',
     lineCount: 12,
     durationLabel: '1 min',
     coverImage: morningCommuteCover
@@ -298,8 +370,15 @@ export const LESSON_CATALOG: CuratedLesson[] = [
     subtitle: 'Booking a Moganshan guesthouse, packing, and autumn travel plans',
     level: 'HSK 3',
     category: 'Travel',
+    format: 'scene',
+    hskMin: 3,
+    hskMax: 3,
+    durationSec: 60,
     videoUrl: DEFAULT_VIDEO,
     inlineSrt: WEEKEND_TRIP_SRT,
+    subtitleCoverage: 'full',
+    subtitleSource: 'curated',
+    streamStatus: 'verified',
     lineCount: 10,
     durationLabel: '1 min',
     coverImage: weekendTripCover
@@ -310,8 +389,15 @@ export const LESSON_CATALOG: CuratedLesson[] = [
     subtitle: 'Shipping releases, mobile performance, and morning team alignment',
     level: 'HSK 3–4',
     category: 'Workplace',
+    format: 'scene',
+    hskMin: 3,
+    hskMax: 4,
+    durationSec: 60,
     videoUrl: DEFAULT_VIDEO,
     inlineSrt: STARTUP_STANDUP_SRT,
+    subtitleCoverage: 'full',
+    subtitleSource: 'curated',
+    streamStatus: 'verified',
     lineCount: 8,
     durationLabel: '1 min',
     coverImage: startupStandupCover
@@ -322,9 +408,111 @@ export const LESSON_CATALOG: CuratedLesson[] = [
     subtitle: '3,000-line off-thread segmentation & 60fps virtual scroll benchmark',
     level: 'HSK 2–4',
     category: 'Benchmark',
+    format: 'scene',
+    hskMin: 2,
+    hskMax: 4,
+    durationSec: 9000,
     videoUrl: DEFAULT_VIDEO,
     isBenchmark: true,
+    subtitleCoverage: 'full',
+    subtitleSource: 'curated',
+    streamStatus: 'verified',
     lineCount: 3000,
     durationLabel: '150 min'
   }
 ];
+
+const INLINE_BASELINE_BY_ID = new Map<string, CuratedLesson>(
+  LESSON_CATALOG.map((lesson) => [lesson.id, lesson])
+);
+
+export function toCatalogEntry(lesson: CuratedLesson): CatalogEntry {
+  const hsk = inferHskRangeFromLevel(lesson.level);
+  const format: CatalogMediaFormat =
+    lesson.format ||
+    (lesson.mediaKind === 'youtube'
+      ? 'youtube'
+      : lesson.mediaKind === 'audio'
+        ? 'podcast'
+        : lesson.category === 'Classic Film'
+          ? 'film'
+          : 'scene');
+
+  return {
+    id: lesson.id,
+    title: lesson.title,
+    subtitle: lesson.subtitle,
+    format,
+    category: lesson.category,
+    level: lesson.level,
+    hskMin: lesson.hskMin ?? hsk.hskMin,
+    hskMax: lesson.hskMax ?? hsk.hskMax,
+    durationSec: lesson.durationSec ?? 0,
+    durationLabel: lesson.durationLabel || `${lesson.lineCount} lines`,
+    lineCount: lesson.lineCount,
+    videoUrl: lesson.videoUrl,
+    fallbackVideoUrl: lesson.fallbackVideoUrl,
+    coverImage: lesson.coverImage,
+    featured: lesson.featured,
+    isBenchmark: lesson.isBenchmark,
+    srtPath: lesson.srtPath || lesson.srtUrl,
+    subtitleCoverage: lesson.subtitleCoverage || (lesson.isStarterSubtitles ? 'starter' : 'full'),
+    subtitleSource: lesson.subtitleSource || (lesson.id === 'princess_iron_fan' ? 'human' : 'curated'),
+    streamStatus: lesson.streamStatus || 'verified',
+    verifiedAt: lesson.verifiedAt || '2026-12-24T08:45:00.000Z',
+    tags: lesson.tags,
+    vocabSampleText: lesson.vocabSampleText,
+    youtubeVideoId: lesson.youtubeVideoId,
+    youtubeStartSec: lesson.youtubeStartSec
+  };
+}
+
+export function catalogEntryToLesson(entry: CatalogEntry): CuratedLesson {
+  const baseline = INLINE_BASELINE_BY_ID.get(entry.id);
+  const isStarter = entry.subtitleCoverage === 'starter';
+  const mediaKind: 'video' | 'audio' | 'youtube' | undefined =
+    entry.format === 'youtube' ? 'youtube' : entry.format === 'podcast' ? 'audio' : undefined;
+
+  return {
+    id: entry.id,
+    title: entry.title,
+    subtitle: entry.subtitle,
+    level: entry.level,
+    category: entry.category,
+    format: entry.format,
+    hskMin: entry.hskMin,
+    hskMax: entry.hskMax,
+    durationSec: entry.durationSec,
+    durationLabel: entry.durationLabel,
+    lineCount: entry.lineCount,
+    videoUrl: entry.videoUrl,
+    fallbackVideoUrl: entry.fallbackVideoUrl || baseline?.fallbackVideoUrl,
+    coverImage: resolveCatalogCoverImage(entry.coverImage, entry.id) || baseline?.coverImage,
+    featured: entry.featured,
+    isBenchmark: entry.isBenchmark ?? baseline?.isBenchmark,
+    srtPath: entry.srtPath || baseline?.srtPath,
+    srtUrl: baseline?.srtUrl || entry.srtPath,
+    // Keep Princess Iron Fan instant-inline; keep built-in tiny scripts inline if no srtPath
+    inlineSrt:
+      entry.id === 'princess_iron_fan'
+        ? BUNDLED_SUBTITLES_BY_URL['/data/princess_iron_fan_bilingual.srt']
+        : !entry.srtPath
+          ? baseline?.inlineSrt
+          : undefined,
+    mediaKind,
+    youtubeVideoId: entry.youtubeVideoId,
+    youtubeStartSec: entry.youtubeStartSec,
+    isStarterSubtitles: isStarter,
+    subtitleCoverage: entry.subtitleCoverage,
+    subtitleSource: entry.subtitleSource,
+    streamStatus: entry.streamStatus,
+    verifiedAt: entry.verifiedAt,
+    subtitleCoverageLabel: isStarter
+      ? 'Opening Scene · Drop full .srt anytime'
+      : `Full Subs · ${entry.lineCount.toLocaleString()} lines`,
+    vocabSampleText: entry.vocabSampleText || baseline?.vocabSampleText,
+    tags: entry.tags
+  };
+}
+
+export const BASELINE_CATALOG_ENTRIES: CatalogEntry[] = LESSON_CATALOG.map(toCatalogEntry);

@@ -3,11 +3,16 @@
  *          retry backoff on transient proxy errors, and worker-crash local fallback.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   LexiconWorkerClient,
   looksLikeJsonObjectBuffer
 } from '../js/engine/lexiconWorkerClient.ts';
 import { readCachedLexicon } from '../js/engine/lexiconCache.ts';
+import { BUNDLED_SUBTITLES_BY_URL } from '../js/data/bundledSubtitles.ts';
+import { CLASSIC_FILMS_MANIFEST } from '../js/data/classicFilmsManifest.ts';
+import { parseSRT } from '../js/subtitleParser.ts';
 
 function toArrayBuffer(text: string): ArrayBuffer {
   const bytes = new TextEncoder().encode(text);
@@ -223,5 +228,25 @@ describe('Safari Lexicon Resilience & Recovery', () => {
     });
     const hungResult = await readCachedLexicon('cn_lexicon_lplex2', 40);
     expect(hungResult).toBeNull();
+  });
+
+  test('keeps only Princess Iron Fan inline-bundled for 0ms startup while lazy subtitle files live in public/data/subtitles/', () => {
+    const pifUrl = '/data/princess_iron_fan_bilingual.srt';
+    const bundled = BUNDLED_SUBTITLES_BY_URL[pifUrl];
+    expect(typeof bundled).toBe('string');
+    const diskPif = fs.readFileSync(path.resolve(process.cwd(), `public${pifUrl}`), 'utf8');
+    expect(bundled).toBe(diskPif);
+
+    const pifCues = parseSRT(bundled);
+    expect(pifCues.length).toBe(341);
+
+    // Phase 55 Mobile Startup Performance Rule: non-default films must NOT bloat the JS bundle
+    for (const film of CLASSIC_FILMS_MANIFEST) {
+      if (film.id !== 'princess_iron_fan') {
+        expect(BUNDLED_SUBTITLES_BY_URL[film.srtUrl]).toBeUndefined();
+      }
+      const lazyDiskPath = path.resolve(process.cwd(), `public/data/subtitles/${film.id}.srt`);
+      expect(fs.existsSync(lazyDiskPath)).toBe(true);
+    }
   });
 });

@@ -1,7 +1,7 @@
 {
   "name": "linguaplay-core",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "predev": "node build_lexicon.cjs",
@@ -12,7 +12,9 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "curate:verify": "node scripts/content-factory/verify-streams.mjs",
+    "curate:media": "node scripts/content-factory/transcribe-media.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@google/genai": "^3.12.0",
     "@playwright/test": "^1.66.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.14.0",

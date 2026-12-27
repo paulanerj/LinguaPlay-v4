@@ -1,5 +1,6 @@
 {
   "name": "LinguaPlay",
   "description": "Subtitle-driven language learning engine with real-time token interaction and lexical intelligence.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

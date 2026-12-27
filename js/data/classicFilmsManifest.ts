@@ -57,11 +57,11 @@ export const CLASSIC_FILMS_MANIFEST: ClassicFilmManifestEntry[] = [
     category: 'Classic Film',
     videoUrl: 'https://archive.org/download/street_angel/street_angel_512kb.mp4',
     fallbackVideoUrl: 'https://archive.org/download/street_angel/street_angel.mp4',
-    srtUrl: '/data/street_angel_starter.srt',
-    lineCount: 16,
+    srtUrl: '/data/subtitles/street_angel.srt',
+    lineCount: 594,
     durationLabel: '90 min',
-    isStarterSubtitles: true,
-    subtitleCoverageLabel: 'Opening Scene · Drop full .srt anytime',
+    isStarterSubtitles: false,
+    subtitleCoverageLabel: 'Full Film · 594 synced bilingual lines',
     vocabSampleText:
       '马路天使上海弄堂小喇叭唱歌茶楼妹妹姐妹朋友热闹生活开心希望明天音乐城市街角'
   },
@@ -77,11 +77,11 @@ export const CLASSIC_FILMS_MANIFEST: ClassicFilmManifestEntry[] = [
       'https://archive.org/download/spring_in_a_small_town/spring_in_a_small_town_512kb.mp4',
     fallbackVideoUrl:
       'https://archive.org/download/spring_in_a_small_town/spring_in_a_small_town.mp4',
-    srtUrl: '/data/spring_in_a_small_town_starter.srt',
-    lineCount: 16,
+    srtUrl: '/data/subtitles/spring_in_a_small_town.srt',
+    lineCount: 856,
     durationLabel: '93 min',
-    isStarterSubtitles: true,
-    subtitleCoverageLabel: 'Opening Scene · Drop full .srt anytime',
+    isStarterSubtitles: false,
+    subtitleCoverageLabel: 'Full Film · 856 synced bilingual lines',
     vocabSampleText:
       '小城春天城墙花园安静买菜回家生病医生老朋友客人心里温暖回忆日子慢慢变化平静'
   },
@@ -95,11 +95,11 @@ export const CLASSIC_FILMS_MANIFEST: ClassicFilmManifestEntry[] = [
     category: 'Classic Film',
     videoUrl: 'https://archive.org/download/shizijietou/crossroads_512kb.mp4',
     fallbackVideoUrl: 'https://archive.org/download/shizijietou/crossroads.mp4',
-    srtUrl: '/data/shizijietou_starter.srt',
-    lineCount: 16,
+    srtUrl: '/data/subtitles/shizijietou.srt',
+    lineCount: 736,
     durationLabel: '105 min',
-    isStarterSubtitles: true,
-    subtitleCoverageLabel: 'Opening Scene · Drop full .srt anytime',
+    isStarterSubtitles: false,
+    subtitleCoverageLabel: 'Full Film · 736 synced bilingual lines',
     vocabSampleText:
       '十字街头大学毕业工作报纸记者房租邻居隔壁误会电车城市年轻人梦想未来勇敢选择'
   },
@@ -113,11 +113,11 @@ export const CLASSIC_FILMS_MANIFEST: ClassicFilmManifestEntry[] = [
     category: 'Classic Film',
     videoUrl: 'https://archive.org/download/song_at_midnight/song_at_midnight_512kb.mp4',
     fallbackVideoUrl: 'https://archive.org/download/song_at_midnight/song_at_midnight.mp4',
-    srtUrl: '/data/song_at_midnight_starter.srt',
-    lineCount: 16,
+    srtUrl: '/data/subtitles/song_at_midnight.srt',
+    lineCount: 500,
     durationLabel: '118 min',
-    isStarterSubtitles: true,
-    subtitleCoverageLabel: 'Opening Scene · Drop full .srt anytime',
+    isStarterSubtitles: false,
+    subtitleCoverageLabel: 'Full Film · 500 synced bilingual lines',
     vocabSampleText:
       '夜半歌声剧院舞台演员排练深夜月光秘密声音勇气光明黑暗往事传奇剧团观众掌声'
   }

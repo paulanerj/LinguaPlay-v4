@@ -825,12 +825,12 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
       await expect(page.locator(`#library-list [data-offline-save="${filmId}"]`)).toBeVisible();
     }
 
-    // 2. Launch a starter-scene Classic Film and verify 1-tap Load Full .srt banner appears with Zero Video Jump
-    await page.locator('#library-list [data-lesson-id="street_angel"]').click();
+    // 2. Launch a lazy-loaded full-length Classic Film and verify full subtitles load cleanly (no starter banner) with Zero Video Jump
+    await page.locator('#library-list [data-lesson-id="spring_in_a_small_town"]').click();
     await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
-    await expect(page.locator('#transcript-starter-banner')).toBeVisible();
-    await expect(page.locator('#btn-load-full-srt')).toBeVisible();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'launch Street Angel starter-scene film');
+    await expect(page.locator('#transcript-panel .transcript-row').first()).toBeVisible();
+    await expect(page.locator('#transcript-starter-banner')).toBeHidden();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'launch Spring in a Small Town full bilingual film');
 
     // 3. Open Studio Settings -> Media & App, verify Cloud Sync shortcut & toggle Demo Film on Startup OFF
     await page.locator('#btn-open-sheet').click();
@@ -874,6 +874,90 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await page.locator('#btn-welcome-import').click();
     await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
     await expect(page.locator('#custom-lesson-dropzone')).toBeVisible();
+  });
+
+  test('Phase 55: Scalable Catalog Search, Format/HSK Filters, Full Subtitles Only & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    await bootAppCleanly(page);
+
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    const searchInput = page.locator('#catalog-search-input');
+    await expect(searchInput).toBeVisible();
+
+    // Verify zero horizontal overflow with the scalable filter bar visible
+    const checkNoOverflow = async (label: string) => {
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth
+      }));
+      expect(
+        overflow.scrollWidth,
+        `Catalog filter bar must not overflow horizontally (${label} · ${testInfo.project.name})`
+      ).toBeLessThanOrEqual(overflow.innerWidth);
+    };
+    await checkNoOverflow('initial curated view');
+
+    // 1. Live English search + focus preservation
+    await searchInput.fill('Small Town');
+    await expect(page.locator('#library-list [data-lesson-id="spring_in_a_small_town"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="street_angel"]')).toHaveCount(0);
+
+    // 2. Live Hanzi search
+    await searchInput.fill('马路天使');
+    await expect(page.locator('#library-list [data-lesson-id="street_angel"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="spring_in_a_small_town"]')).toHaveCount(0);
+
+    // 3. Clear search button
+    await page.locator('#btn-clear-catalog-search').click();
+    await expect(searchInput).toHaveValue('');
+
+    // 4. Format filter (Classic Film) + Full Subtitles Only toggle keeps all 5/5 promoted full Classic Films visible
+    await page.locator('[data-library-filter="film"]').click();
+    for (const id of ['princess_iron_fan', 'street_angel', 'spring_in_a_small_town', 'shizijietou', 'song_at_midnight']) {
+      await expect(page.locator(`#library-list [data-lesson-id="${id}"]`)).toBeVisible();
+    }
+
+    await page.locator('label.catalog-fullsubs-toggle').click();
+    await expect(page.locator('#toggle-full-subtitles-only')).toBeChecked();
+    for (const id of ['princess_iron_fan', 'street_angel', 'spring_in_a_small_town', 'shizijietou', 'song_at_midnight']) {
+      await expect(page.locator(`#library-list [data-lesson-id="${id}"]`)).toBeVisible();
+    }
+
+    // Turn Full Subtitles Only back off
+    await page.locator('label.catalog-fullsubs-toggle').click();
+    await expect(page.locator('#toggle-full-subtitles-only')).not.toBeChecked();
+
+    // 5. HSK Band filters (HSK 1-2 -> housewarming; HSK 5-6 -> song_at_midnight)
+    await page.locator('[data-library-filter="all"]').click();
+    await page.locator('[data-catalog-hsk="1-2"]').click();
+    await expect(page.locator('#library-list [data-lesson-id="housewarming"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="song_at_midnight"]')).toHaveCount(0);
+
+    await page.locator('[data-catalog-hsk="5-6"]').click();
+    await expect(page.locator('#library-list [data-lesson-id="song_at_midnight"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="housewarming"]')).toHaveCount(0);
+
+    // 6. Empty state & Reset Filters button
+    await searchInput.fill('zzzz_nonexistent_film_query');
+    await expect(page.locator('#btn-reset-catalog-filters')).toBeVisible();
+    await page.locator('#btn-reset-catalog-filters').click();
+    await expect(searchInput).toHaveValue('');
+    await expect(page.locator('#library-list [data-lesson-id="princess_iron_fan"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="housewarming"]')).toBeVisible();
+
+    await checkNoOverflow('after filter interactions');
+
+    // Close modal & verify Zero Video Jump
+    await page.locator('#btn-close-library').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 55 catalog search & filters');
   });
 });
 

@@ -1,7 +1,7 @@
 # LinguaPlay — Locked-Down State Capture & Project Manager Handoff
 
-**Snapshot Date:** 2026-12-23  
-**Baseline Status:** **v0.6.1 LOCKED & VERIFIED GREEN — ALL PHASES 1–54 + 5-FILM CLASSIC CINEMA SHOWCASE & STARTUP TOGGLE SHIPPED** (`tsc --noEmit` = 0 errors, `vite build` = green, ESLint Firestore rules = 0 errors, Jest unit suite = 71/71 passing, Playwright E2E = 18/18 passing at `390×844` & `1440×900`)  
+**Snapshot Date:** 2026-12-26  
+**Baseline Status:** **v0.7.0 LOCKED & VERIFIED GREEN — ALL PHASES 1–56 + 5/5 FULL-LENGTH CLASSIC CHINESE CINEMA SUBTITLES SHIPPED** (`tsc --noEmit` = 0 errors, `vite build` = green with `0.00 kB` client bundle growth, ESLint Firestore rules = 0 errors, Jest unit suite = 91/91 passing across 10 suites, Playwright E2E = 20/20 passing at `390×844` & `1440×900`)  
 **Role Split:** Project Manager (Strategy, Discovery, Spec & Prioritization) ↔ Lead Engineer (Implementation, Constitutional Integrity & Build Ownership)  
 **Stack:** TypeScript (~5.8), Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Zero-framework Vanilla DOM Architecture, Firebase Auth (Google Popup) + Firestore (explicit `firestoreDatabaseId`), Web Workers, IndexedDB + Cache API + `localStorage`, PWA (`vite-plugin-pwa`), CC-CEDICT (`cedict-json` ~120K entries, gzip-served)
 
@@ -30,7 +30,7 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
 
 ---
 
-## 2. Shipped Surface Map (Phases 1–54 + v0.6.1 Release Polish Locked)
+## 2. Shipped Surface Map (Phases 1–56 · v0.7.0 Locked)
 
 ### Zone 1 — Learning Core (Always-On Immersion Surface)
 - **Cinema Video Player & MediaPlaybackAdapter Seam (`js/ui/cinemaPlayerController.ts`, `js/engine/mediaPlaybackAdapter.ts`, `js/data/classicFilmsManifest.ts`):**
@@ -70,20 +70,28 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
    - **HSK 1–6 & HSK 3.0 Mastery Bands** (`hskBandsView.ts`, expandable band drill-down, Phase 48).
    - **Bulk Vocabulary Importer** (`vocabImporterModal.ts`, `vocabImporter.ts` — HSK 1–6 presets + Pleco/Skritter/Hack Chinese/CSV/TSV paste & upload with mandatory diff preview and 10s Undo toast, Phase 45).
    - Daily Review Goal ring, Current & Best Streak, Continue Watching, Immersion Readiness KPIs, 12-Week Heatmap, 5-Stage Vocab Bank Explorer, 7-Day FSRS Forecast, and hardened **Portable JSON Backup Export/Import** (restores all 8 learner stores including YouTube lessons cleanly).
-6. **Library, 5-Film Classic Chinese Cinema Showcase & Studio Settings (`js/ui/libraryModalController.ts`, `js/data/classicFilmsManifest.ts`, `js/ui/mobileSheetController.ts`, `js/ui/offlinePackView.ts`, `js/engine/offlinePackStore.ts` — Phases 50, 52, 54 & v0.6.1):**
-   - **5 Verified Public-Domain Mandarin Classics (`Classic Film` filter)** with custom illustrated 16:9 vintage cinema posters, verified Archive.org `512KB MP4` primary + `640×480 H.264` fallback streams, Vocab Match %, and per-lesson `Save Offline` packs:
-     1. *Princess Iron Fan (铁扇公主 · 1941)* — Full 341-line synced bilingual `.srt`
-     2. *Street Angel (马路天使 · 1937)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
-     3. *Spring in a Small Town (小城之春 · 1948)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
-     4. *Crossroads (十字街头 · 1937)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
-     5. *Song at Midnight (夜半歌声 · 1937)* — Curated 16-line bilingual opening scene + 1-tap `Load Full .srt` shortcut
+6. **Scalable Verified Catalog, 5-Film Classic Cinema Showcase & Studio Settings (`public/data/catalog.json`, `js/engine/catalogRegistry.ts`, `js/engine/subtitleCacheStore.ts`, `js/ui/catalogFilterView.ts`, `js/ui/libraryModalController.ts`, `js/data/classicFilmsManifest.ts`, `js/ui/mobileSheetController.ts`, `js/ui/offlinePackView.ts`, `js/engine/offlinePackStore.ts` — Phases 50, 52, 54, 55 & v0.7.0):**
+   - **Verified Catalog Architecture (Phase 55):** `public/data/catalog.json` is the scalable manifest source of truth (11 curated verified entries ready to scale to 100+ titles), loaded by zero-DOM `catalogRegistry.ts` with `localStorage` snapshot fallback (`linguaplay_catalog_manifest_v1`) and offline baseline fallback.
+   - **Mobile Startup Performance Rule:** Only default *Princess Iron Fan* remains inline-bundled in `js/data/bundledSubtitles.ts` for instant Frame 1 startup; all other catalog subtitles under `public/data/subtitles/*.srt` are lazily fetched on first open and cached in IndexedDB (`linguaplay_srt_cache_v1`) via `subtitleCacheStore.ts` with Safari timeout guards and HTML-proxy rejection.
+   - **Scalable Curated Discovery UI (`js/ui/catalogFilterView.ts`, `css/modules/catalog-filter.css`):** Instant English/Hanzi/tag search (`#catalog-search-input`), format tabs (`All`, `Classic Film`, `Scenes`, auto-hiding 0-count formats like `Short`/`Podcast`/`YouTube`), HSK 1–6 band filters (`All HSK`, `HSK 1–2`, `HSK 3–4`, `HSK 5–6`), and honest **`Full Subtitles Only`** toggle (`#toggle-full-subtitles-only`).
+   - **5 Verified Public-Domain Mandarin Classics (`Classic Film` filter — 5/5 at 100% Full Synced Bilingual Subtitles, 3,027 Total Cues)** with custom illustrated 16:9 vintage cinema posters, verified Archive.org `512KB MP4` primary + `640×480 H.264` fallback streams, Vocab Match %, and per-lesson `Save Offline` packs:
+     1. *Princess Iron Fan (铁扇公主 · 1941)* — Full `341`-line synced bilingual `.srt` (`subtitleCoverage: "full"`, `subtitleSource: "human"`)
+     2. *Street Angel (马路天使 · 1937)* — Full `594`-line synced bilingual `.srt` (`subtitleCoverage: "full"`, `subtitleSource: "ai-transcribed"`, `100.0%` Hanzi, `99.16%` coverage)
+     3. *Spring in a Small Town (小城之春 · 1948)* — Full `856`-line synced bilingual `.srt` (`subtitleCoverage: "full"`, `subtitleSource: "ai-transcribed"`, `100.0%` Hanzi, `98.87%` coverage)
+     4. *Crossroads (十字街头 · 1937)* — Full `736`-line synced bilingual `.srt` (`subtitleCoverage: "full"`, `subtitleSource: "ai-transcribed"`, `99.98%` Hanzi, `99.39%` coverage)
+     5. *Song at Midnight (夜半歌声 · 1937)* — Full `500`-line synced bilingual `.srt` (`subtitleCoverage: "full"`, `subtitleSource: "ai-transcribed"`, `100.0%` Hanzi, `98.99%` coverage)
    - **Custom Import Studio** supporting 3 strictly synced formats: `Video / Script` (`.mp4`/`.webm` + `.srt`/`.vtt`/`.txt`), `Audio Podcast` (`.mp3`/`.m4a`/`.wav`/`.ogg` + `.lrc`/`.srt`), and **`YouTube`** (live URL/ID + thumbnail preview + paired `.srt`/`.vtt`/`.lrc`/bilingual transcript, with `YouTube` badge in `My Lessons`).
    - **Studio Settings → Media & App (`mobileSheetController.ts`):** Hosts the **Demo Film on Startup** toggle and a compact **Cloud Sync** status + action row delegating directly to `cloudSyncEngine` / Progress tab without duplicating `cloudSyncView.ts`.
    - **Offline Lesson Packs** (`offlinePackStore.ts` — per-lesson Save Offline / Saved ✓ / Remove toggles backed by Cache API + storage footer; YouTube lessons cache transcript & strokes honestly with `partial` status `"Transcript & strokes cached · YouTube stream requires internet"` and zero stream fetch).
+7. **AI Content Factory CLI Pipeline (`scripts/content-factory/` — Phase 56, Strictly Outside Vite Browser Bundle):**
+   - `sources.json` (4 classic film media targets + `_schemaTemplate` for scaling to 100+ titles).
+   - `verify-streams.mjs` (`npm run curate:verify`) — live HTTP `HEAD` + `Range` fallback stream health verifier (16/16 primary & fallback streams verified HTTP 200 `video/mp4`).
+   - `transcribe-media.mjs` (`npm run curate:media -- --id <id> | --all [--dry-run] [--whisper]`) — resumable `ffmpeg` 16kHz mono chunker (`.cache/content-factory/<id>/`), Gemini Interactions API (`gemini-3.5-transcribe` on `v1beta` for verbatim Mandarin Hanzi + `gemini-helium` for plain English gloss, reading `GEMINI_API_KEY` strictly from `process.env`), overlap stitcher (`stitchChunkCues`), and bilingual `.srt` emitter.
+   - `quality-gate.mjs` — strict UTF-8 SRT validator checking monotonic timestamps, `>= 80%` Hanzi purity, `< 5` consecutive ASR repetition loops, honest `'full'` vs `'starter'` coverage classification, and atomic `publishToCatalog()` writer for `public/data/catalog.json`.
 
 ---
 
-## 3. Persistence & Storage Inventory (Verified v0.6.1 Audit)
+## 3. Persistence & Storage Inventory (Verified v0.7.0 Audit)
 
 | Store / Module | Storage Engine & Key | Included in JSON Backup? |
 |---|---|---|
@@ -96,6 +104,8 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
 | `customLessonStore.ts` | `localStorage`: `linguaplay_custom_lessons_v1` | Yes (sanitizes transient `blob:` URLs; preserves `mediaKind: 'audio' \| 'youtube'`, `youtubeVideoId`, `youtubeStartSec`) |
 | `subtitleTimingOffset.ts` | `localStorage`: `linguaplay_subtitle_sync_v1` | Yes (per-lesson offset + two-point drift scale & anchors) |
 | `demoStartupPrefs.ts` | `localStorage`: `linguaplay_autoload_demo_v1` | Yes (`preferences.autoloadDemo`, default `true`) |
+| `catalogRegistry.ts` | `localStorage`: `linguaplay_catalog_manifest_v1` | Derived offline manifest snapshot |
+| `subtitleCacheStore.ts` | `IndexedDB`: `linguaplay_srt_cache_v1` + Cache API fallback | Derived lazy `.srt` cache |
 | `offlinePackStore.ts` | `localStorage`: `linguaplay_offline_packs_v1` + Cache API (`linguaplay-lesson-packs-v1`) | Device-local offline media/transcript cache |
 | `learningMemory.ts` | `localStorage`: `linguaplay_memory_v1` | Runtime observational (RC-1 frozen) |
 | `speechEngine.ts` | `localStorage`: `linguaplay_speech_prefs_v1` | Device preference |
@@ -109,7 +119,7 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
 
 ---
 
-## 4. Shared Architecture & Test Guardrails (v0.6.1 Verified)
+## 4. Shared Architecture & Test Guardrails (v0.7.0 Verified)
 
 - **Shared Zero-DOM Utilities (`js/engine/sharedUtils.ts`):** Single source of truth for `escapeHtml`, `clamp`, `formatClockTime`, `formatSrtTimestamp`, `debounce`, and safe `localStorage` JSON/string helpers across all non-frozen `js/ui/` and `js/engine/` modules.
 - **Media Playback Seam (`js/engine/mediaPlaybackAdapter.ts`, `js/engine/youtubePlaybackAdapter.ts`):** `MediaPlaybackAdapter` contract implemented by both `HtmlMediaPlaybackAdapter` (`video`/`audio`) and `YouTubePlaybackAdapter` (`youtube`), wired via `subscribeActiveMediaAdapter` and the `engineLoop.ts` RC-1 Clock Bridge.
@@ -117,14 +127,15 @@ Any experiment or PM spec **must preserve** these frozen laws before engineering
 - **Automated Verification Suites:**
   - **TypeScript:** `npm run lint` (`tsc --noEmit`) — 0 errors.
   - **Firestore Security Rules Lint:** `npx eslint firestore.rules` — 0 errors.
-  - **Jest Unit Suite (`npm test`):** 71 passing tests across 8 suites (`linguaplay.core.test.ts`, `sprint2.engine.test.ts`, `sprint3.engine.test.ts`, `sprint4.engine.test.ts`, `sprint6.engine.test.ts`, `sprint7.engine.test.ts`, `phase44.cloudSync.test.ts`, `v061.release.test.ts`).
-  - **Playwright E2E Guardrails (`npm run test:e2e`):** 18 passing browser checks at mobile (`390×844`) and desktop (`1440×900`) verifying Zero Video Jump, RC-1 determinism, zero horizontal overflow, Audio Stage, Subtitle Sync, Anki Export, Handwriting Pad, Sprint 5 mobile ergonomics, Sprint 7 YouTube Embed + Paired Immersion Mode, Phase 44 Cloud Sync offline-first ergonomics, and v0.6.1 5-Film Classic Cinema Showcase + Demo Film on Startup toggle Welcome Stage.
+  - **Jest Unit Suite (`npm test`):** 91 passing tests across 10 suites (`linguaplay.core.test.ts`, `sprint2.engine.test.ts`, `sprint3.engine.test.ts`, `sprint4.engine.test.ts`, `sprint6.engine.test.ts`, `sprint7.engine.test.ts`, `phase44.cloudSync.test.ts`, `v061.release.test.ts`, `lexiconResilience.test.ts`, `phase55_56.contentEngine.test.ts`).
+  - **Playwright E2E Guardrails (`npm run test:e2e`):** 20 passing browser checks at mobile (`390×844`) and desktop (`1440×900`) verifying Zero Video Jump, RC-1 determinism, zero horizontal overflow, Audio Stage, Subtitle Sync, Anki Export, Handwriting Pad, Sprint 5 mobile ergonomics, Sprint 7 YouTube Embed + Paired Immersion Mode, Phase 44 Cloud Sync offline-first ergonomics, v0.6.1 5-Film Classic Cinema Showcase + Demo Film on Startup toggle Welcome Stage, and Phase 55 Scalable Catalog Search, Format/HSK Filters & Full Subtitles Only toggle.
+  - **Stream Health Check (`npm run curate:verify`):** 16/16 primary & fallback catalog streams verified HTTP 200 `video/mp4`.
 
 ---
 
 ## 5. Roadmap Completion Status
 
-All core roadmap phases (**Phases 1–54**, including **Phase 44 Firebase Auth & Offline-First Firestore Cross-Device Sync**) are **shipped, deployed, and verified green** with all 11 RC-1 frozen core modules byte-for-byte untouched.
+All core roadmap phases (**Phases 1–56**, including **Phase 44 Firebase Auth & Offline-First Firestore Cross-Device Sync**, **Phase 55 Scalable Verified Catalog Architecture**, and **Phase 56 AI Content Factory Pipeline**) are **shipped, deployed, and verified green** with all 11 RC-1 frozen core modules byte-for-byte untouched.
 
 ---
 

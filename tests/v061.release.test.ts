@@ -141,13 +141,9 @@ describe('v0.6.1: 5-Film Classic Chinese Cinema Catalog & Subtitle Integrity', (
         expect(cues[i].end).toBeGreaterThan(cues[i].start);
       }
 
-      if (film.id === 'princess_iron_fan') {
-        expect(film.isStarterSubtitles).toBe(false);
-        expect(cues.length).toBeGreaterThanOrEqual(300);
-      } else {
-        expect(film.isStarterSubtitles).toBe(true);
-        expect(film.subtitleCoverageLabel).toContain('Opening Scene');
-      }
+      expect(film.isStarterSubtitles).toBe(false);
+      expect(film.subtitleCoverageLabel).toContain('Full Film');
+      expect(cues.length).toBeGreaterThanOrEqual(300);
     }
   });
 });
