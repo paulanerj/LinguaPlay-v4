@@ -130,7 +130,8 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,srt}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//, /^\/data\//, /^\/posters\//, /^\/assets\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -161,12 +162,41 @@ export default defineConfig(() => {
               },
             },
             {
+              urlPattern: /\/data\/catalog\.json$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'linguaplay-catalog-cache',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 4,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /\/data\/.*\.(json|srt)$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'linguaplay-data-cache',
                 expiration: {
-                  maxEntries: 20,
+                  maxEntries: 150,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/posters\/.*\.(jpg|jpeg|png|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'linguaplay-posters-cache',
+                expiration: {
+                  maxEntries: 120,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
                 },
                 cacheableResponse: {

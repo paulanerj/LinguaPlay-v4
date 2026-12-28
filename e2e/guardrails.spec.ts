@@ -505,9 +505,9 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     // Verify disabled empty Clear Offline Cache action
     await expect(page.locator('#btn-clear-offline-cache')).toBeDisabled();
 
-    // Verify sleek Import word list banner & inline hero Save Offline control
+    // Verify sleek Import word list banner & inline poster shelf Save Offline control
     await expect(page.locator('#btn-library-import-vocab')).toBeVisible();
-    await expect(page.locator('.lesson-hero-footer [data-offline-save="princess_iron_fan"]')).toBeVisible();
+    await expect(page.locator('.cinema-poster-footer [data-offline-save="princess_iron_fan"]')).toBeVisible();
 
     // 2. Switch to + Create and verify Video / Script <-> Audio Podcast strict format sync
     await page.locator('[data-library-view="create"]').click();
@@ -811,6 +811,8 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await openLibBtn.click();
     await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
 
+    await page.locator('#btn-toggle-catalog-filters').click();
+    await expect(page.locator('#catalog-filters-drawer')).toBeVisible();
     await page.locator('[data-library-filter="film"]').click();
 
     const expectedClassicIds = [
@@ -918,14 +920,20 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await page.locator('#btn-clear-catalog-search').click();
     await expect(searchInput).toHaveValue('');
 
-    // 4. Format filter (Classic Film) + Full Subtitles Only toggle keeps all 5/5 promoted full Classic Films visible
+    // 4. Expand compact Filters drawer -> Format filter (Classic Film) + Full Subtitles Only toggle keeps all 5/5 promoted full Classic Films visible
+    await expect(page.locator('#catalog-filters-drawer')).toBeHidden();
+    await page.locator('#btn-toggle-catalog-filters').click();
+    await expect(page.locator('#catalog-filters-drawer')).toBeVisible();
+
     await page.locator('[data-library-filter="film"]').click();
+    await expect(page.locator('#btn-toggle-catalog-filters')).toContainText('Filters (1)');
     for (const id of ['princess_iron_fan', 'street_angel', 'spring_in_a_small_town', 'shizijietou', 'song_at_midnight']) {
       await expect(page.locator(`#library-list [data-lesson-id="${id}"]`)).toBeVisible();
     }
 
     await page.locator('label.catalog-fullsubs-toggle').click();
     await expect(page.locator('#toggle-full-subtitles-only')).toBeChecked();
+    await expect(page.locator('#btn-toggle-catalog-filters')).toContainText('Filters (2)');
     for (const id of ['princess_iron_fan', 'street_angel', 'spring_in_a_small_town', 'shizijietou', 'song_at_midnight']) {
       await expect(page.locator(`#library-list [data-lesson-id="${id}"]`)).toBeVisible();
     }
@@ -934,10 +942,22 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await page.locator('label.catalog-fullsubs-toggle').click();
     await expect(page.locator('#toggle-full-subtitles-only')).not.toBeChecked();
 
-    // 5. HSK Band filters (HSK 1-2 -> housewarming; HSK 5-6 -> song_at_midnight)
+    // 4b. Wave 1 Short & Podcast format filters show verified full-subtitle lessons
+    await page.locator('[data-library-filter="short"]').click();
+    await expect(page.locator('#library-list [data-lesson-id="where_is_mama"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="fishing_child"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="conceited_general"]')).toBeVisible();
+
+    await page.locator('[data-library-filter="podcast"]').click();
+    await expect(page.locator('#library-list [data-lesson-id="modern_mandarin_ep1"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="modern_mandarin_ep2"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="modern_mandarin_ep3"]')).toBeVisible();
+
+    // 5. HSK Band filters (HSK 1-2 -> housewarming & modern_mandarin_ep1; HSK 5-6 -> song_at_midnight)
     await page.locator('[data-library-filter="all"]').click();
     await page.locator('[data-catalog-hsk="1-2"]').click();
     await expect(page.locator('#library-list [data-lesson-id="housewarming"]')).toBeVisible();
+    await expect(page.locator('#library-list [data-lesson-id="modern_mandarin_ep1"]')).toBeVisible();
     await expect(page.locator('#library-list [data-lesson-id="song_at_midnight"]')).toHaveCount(0);
 
     await page.locator('[data-catalog-hsk="5-6"]').click();
@@ -958,6 +978,368 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await page.locator('#btn-close-library').click();
     await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
     assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 55 catalog search & filters');
+  });
+
+  test('v0.7.1: Above-the-Fold Classic Cinema Shelf & 1-Tap Player Movie Switcher (Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    await bootAppCleanly(page);
+
+    const baseline = await measureVideoSurface(page);
+    const viewport = page.viewportSize() || { width: isMobile ? 390 : 1440, height: isMobile ? 844 : 900 };
+
+    // 1. Top-bar Library trigger displays clear "Library" label
+    const topLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
+    await expect(topLibBtn).toBeVisible();
+    await expect(topLibBtn).toContainText('Library');
+
+    // 2. Active film title on player HUD is a 1-tap switcher button that opens Classic Cinema directly
+    const switcherBtn = page.locator('#btn-cinema-switch-film');
+    await expect(switcherBtn).toBeVisible();
+    await expect(switcherBtn).toContainText('Princess Iron Fan');
+    await switcherBtn.click();
+
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('#catalog-filters-drawer')).toBeHidden();
+    await expect(page.locator('#classic-cinema-shelf')).toBeVisible();
+
+    // Wait for modal slide-up / scale-in transition to settle before measuring bounding boxes
+    await page.waitForTimeout(320);
+
+    // 3. Verify dynamic shelf count (9 Full Films) and at least 2 Classic Film posters peek side-by-side above the fold
+    await expect(page.locator('.cinema-shelf-section .cinema-shelf-count')).toContainText('9 Full Films');
+    const posterCards = page.locator('#classic-cinema-shelf .cinema-poster-card');
+    await expect(posterCards).toHaveCount(9);
+
+    const visibleInInitialViewport = await page.evaluate(
+      ({ vw, vh }) => {
+        const cards = Array.from(
+          document.querySelectorAll<HTMLElement>('#classic-cinema-shelf .cinema-poster-card')
+        );
+        return cards
+          .map((card) => {
+            const rect = card.getBoundingClientRect();
+            const isAboveFold =
+              rect.width > 0 &&
+              rect.height > 0 &&
+              rect.top >= 0 &&
+              rect.top + 80 <= vh &&
+              rect.left >= 0 &&
+              rect.left + 60 <= vw;
+            return {
+              id: card.dataset.lessonId || '',
+              top: Math.round(rect.top),
+              bottom: Math.round(rect.bottom),
+              left: Math.round(rect.left),
+              right: Math.round(rect.right),
+              isAboveFold
+            };
+          })
+          .filter((item) => item.isAboveFold);
+      },
+      { vw: viewport.width, vh: viewport.height }
+    );
+
+    expect(
+      visibleInInitialViewport.length,
+      `Expected >= 2 Classic Film posters visible above the fold at ${viewport.width}x${viewport.height}, got ${JSON.stringify(visibleInInitialViewport)}`
+    ).toBeGreaterThanOrEqual(2);
+
+    // Verify Playing vs Watch cues on poster cards
+    await expect(
+      page.locator('#classic-cinema-shelf [data-lesson-id="princess_iron_fan"] .cinema-poster-cue')
+    ).toContainText('Playing');
+    await expect(
+      page.locator('#classic-cinema-shelf [data-lesson-id="street_angel"] .cinema-poster-cue')
+    ).toContainText('Watch');
+
+    // Verify zero document-level horizontal overflow (horizontal scroll stays inside #classic-cinema-shelf)
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Classic Cinema poster shelf must not cause page horizontal overflow (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // 4. Tap a second Classic Film poster (Street Angel) -> switches movie, loads subtitles, <= 1px video shift
+    await page.locator('#classic-cinema-shelf [data-lesson-id="street_angel"]').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#cinema-stage-title')).toContainText('Street Angel');
+    await expect(page.locator('#transcript-panel .transcript-row').first()).toBeVisible();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), '1-tap switch from Princess Iron Fan to Street Angel');
+  });
+
+  test('Phase 58A: YouTube oEmbed Pre-Exam, Study Fit Card & Curated YouTube Filter (Zero Overflow & Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+
+    // Intercept YouTube oEmbed deterministically so E2E is hermetic & tests live OK status + title auto-fill
+    await page.route('https://www.youtube.com/oembed**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          title: '一周的生活 | Slow Chinese Stories',
+          author_name: 'Mandarin Click',
+          thumbnail_url: 'https://i.ytimg.com/vi/PcergOJuC1M/hqdefault.jpg'
+        })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    // 1. Curated Library -> Filters -> YouTube lists all 4 pre-examined modern Mandarin YouTube lessons
+    await page.locator('#btn-toggle-catalog-filters').click();
+    await expect(page.locator('#catalog-filters-drawer')).toBeVisible();
+    await page.locator('[data-library-filter="youtube"]').click();
+
+    const expectedYoutubeIds = [
+      'yt_a_week_in_the_life',
+      'yt_marys_daily_life',
+      'yt_i_caught_a_cold',
+      'yt_mike_in_china'
+    ];
+    for (const id of expectedYoutubeIds) {
+      await expect(page.locator(`#library-list [data-lesson-id="${id}"]`)).toBeVisible();
+    }
+
+    // 2. Switch to + Create -> YouTube, paste YouTube URL and verify live Embeddable status + title auto-fill
+    await page.locator('[data-library-view="create"]').click();
+    await page.locator('[data-create-media-kind="youtube"]').click();
+
+    await page.locator('#custom-lesson-youtube-url').fill('https://www.youtube.com/watch?v=PcergOJuC1M');
+    await expect(page.locator('[data-youtube-embed-status="ok"]')).toBeVisible();
+    await expect(page.locator('[data-youtube-embed-status="ok"]')).toContainText('Embeddable');
+    await expect(page.locator('[data-youtube-embed-status="ok"]')).toContainText('Mandarin Click');
+    await expect(page.locator('#custom-lesson-title')).toHaveValue('一周的生活 | Slow Chinese Stories');
+
+    // 3. Paste bilingual Mandarin SRT -> Study Fit Card renders verdict, % Known, HSK band, speech pace, Hanzi purity
+    const sampleBilingualSrt = [
+      '1',
+      '00:00:01,000 --> 00:00:05,000',
+      '王小姐二十五岁，住在北京。',
+      'Ms. Wang is 25 years old and lives in Beijing.',
+      '',
+      '2',
+      '00:00:05,500 --> 00:00:09,500',
+      '她的爸爸和妈妈都是老师。',
+      'Her father and mother are both teachers.',
+      '',
+      '3',
+      '00:00:10,000 --> 00:00:14,000',
+      '今天天气很舒服，他们一起去公园散步。',
+      'The weather is comfortable today, so they go for a walk in the park together.'
+    ].join('\n');
+
+    await page.locator('#custom-lesson-text').fill(sampleBilingualSrt);
+    const fitCard = page.locator('#study-fit-card');
+    await expect(fitCard).toBeVisible();
+    await expect(fitCard).toContainText(/% Known/);
+    await expect(fitCard).toContainText(/HSK/);
+    await expect(fitCard).toContainText(/chars\/min/);
+    await expect(fitCard).toContainText(/% Hanzi/);
+
+    // 4. Verify zero horizontal overflow & <= 1px Zero Video Jump
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Phase 58A Study Fit Card must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    await page.locator('#btn-close-library').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 58A YouTube pre-exam & Study Fit Card');
+  });
+
+  test('Phase 58B: Vercel Auto-Captions (/api/youtube-inspect), Study Fit Card, Graceful Fallback & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+
+    const autoFetchedSrt = [
+      '1',
+      '00:00:01,000 --> 00:00:05,000',
+      '王小姐二十五岁，住在北京。',
+      'Ms. Wang is 25 years old and lives in Beijing.',
+      '',
+      '2',
+      '00:00:05,500 --> 00:00:09,500',
+      '她的爸爸和妈妈都是老师。',
+      'Her father and mother are both teachers.',
+      '',
+      '3',
+      '00:00:10,000 --> 00:00:14,000',
+      '今天天气很舒服，他们一起去公园散步。',
+      'The weather is comfortable today, so they go for a walk in the park together.'
+    ].join('\n');
+
+    // Hermetic mock YouTube IFrame API so creating & opening the lesson never loads external scripts
+    await page.addInitScript(() => {
+      class MockYTPlayer {
+        private hostEl: HTMLElement | null;
+        private currentTime = 0;
+        private state = 2;
+        constructor(
+          host: string | HTMLElement,
+          opts: { videoId: string; events?: { onReady?: () => void } }
+        ) {
+          this.hostEl = typeof host === 'string' ? document.getElementById(host) : host;
+          if (this.hostEl) {
+            this.hostEl.innerHTML = `<div data-mock-youtube-iframe="${opts.videoId}" style="width:100%;height:100%;">Mock YouTube</div>`;
+          }
+          setTimeout(() => opts.events?.onReady?.(), 10);
+        }
+        playVideo() {
+          this.state = 1;
+        }
+        pauseVideo() {
+          this.state = 2;
+        }
+        seekTo(sec: number) {
+          this.currentTime = sec;
+        }
+        getCurrentTime() {
+          return this.currentTime;
+        }
+        getDuration() {
+          return 120;
+        }
+        getPlayerState() {
+          return this.state;
+        }
+        setPlaybackRate() {}
+        getPlaybackRate() {
+          return 1;
+        }
+        mute() {}
+        unMute() {}
+        isMuted() {
+          return false;
+        }
+        setVolume() {}
+        getVolume() {
+          return 100;
+        }
+        destroy() {
+          if (this.hostEl) this.hostEl.innerHTML = '';
+        }
+      }
+      (window as unknown as Record<string, unknown>).YT = { Player: MockYTPlayer };
+    });
+
+    await page.route('https://www.youtube.com/oembed**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          title: '一周的生活 | Slow Chinese Stories',
+          author_name: 'Mandarin Click',
+          thumbnail_url: 'https://i.ytimg.com/vi/PcergOJuC1M/hqdefault.jpg'
+        })
+      });
+    });
+
+    await page.route('**/api/youtube-inspect**', async (route) => {
+      const reqUrl = new URL(route.request().url());
+      const vid = reqUrl.searchParams.get('v') || '';
+      if (vid === 'NoCapVideo1') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: JSON.stringify({
+            ok: true,
+            videoId: vid,
+            title: 'Uncaptioned Vlog',
+            authorName: 'Test Creator',
+            embeddable: true,
+            captionSource: 'none',
+            hasEnglishTrack: false,
+            srt: null,
+            availableLanguages: []
+          })
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          ok: true,
+          videoId: vid || 'PcergOJuC1M',
+          title: '一周的生活 | Slow Chinese Stories',
+          authorName: 'Mandarin Click',
+          embeddable: true,
+          captionSource: 'manual-zh',
+          hasEnglishTrack: true,
+          srt: autoFetchedSrt,
+          availableLanguages: ['zh-Hans', 'en']
+        })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await page.locator('[data-library-view="create"]').click();
+    await page.locator('[data-create-media-kind="youtube"]').click();
+
+    // 1. Video with no Mandarin captions degrades cleanly to manual .srt paste prompt
+    await page.locator('#custom-lesson-youtube-url').fill('https://www.youtube.com/watch?v=NoCapVideo1');
+    await expect(page.locator('#btn-fetch-youtube-captions')).toBeVisible();
+    await expect(page.locator('#youtube-caption-fetch-status')).toContainText(
+      'No auto-captions available — paste or drop an .srt below'
+    );
+    await expect(page.locator('#custom-lesson-text')).toHaveValue('');
+
+    // Clear title so the next video can auto-fill cleanly
+    await page.locator('#custom-lesson-title').fill('');
+
+    // 2. Paste captioned Mandarin YouTube URL -> auto-populates transcript, title & Study Fit Card
+    await page.locator('#custom-lesson-youtube-url').fill('https://www.youtube.com/watch?v=PcergOJuC1M');
+    await expect(page.locator('#youtube-caption-fetch-status')).toContainText(
+      'Manual Mandarin captions loaded · Bilingual'
+    );
+    await expect(page.locator('#custom-lesson-text')).toHaveValue(/王小姐二十五岁，住在北京。/);
+    await expect(page.locator('#custom-lesson-title')).toHaveValue('一周的生活 | Slow Chinese Stories');
+
+    const fitCard = page.locator('#study-fit-card');
+    await expect(fitCard).toBeVisible();
+    await expect(fitCard).toContainText(/% Known/);
+    await expect(fitCard).toContainText(/HSK/);
+    await expect(fitCard).toContainText(/chars\/min/);
+    await expect(fitCard).toContainText(/% Hanzi/);
+
+    // 3. Verify zero horizontal overflow across both mobile (390x844) and desktop (1440x900)
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Phase 58B YouTube caption bar & Study Fit Card must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // 4. Create & open lesson -> YouTube stage activates with fetched cues & <= 1px Zero Video Jump
+    await page.locator('#btn-create-custom-lesson').click();
+    await expect(page.locator('#video-surface')).toHaveClass(/is-youtube-stage/);
+    await expect(page.locator('#transcript-panel .subtitle-row')).toHaveCount(3);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 58B launch auto-captioned YouTube lesson');
   });
 });
 

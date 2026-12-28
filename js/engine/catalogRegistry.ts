@@ -87,13 +87,19 @@ export function sanitizeCatalogEntry(raw: unknown): CatalogEntry | null {
   const id = typeof obj.id === 'string' ? obj.id.trim() : '';
   const title = typeof obj.title === 'string' ? obj.title.trim() : '';
   const videoUrl = typeof obj.videoUrl === 'string' ? obj.videoUrl.trim() : '';
-  if (!id || !title || !videoUrl) return null;
+  const youtubeVideoId =
+    typeof obj.youtubeVideoId === 'string' && obj.youtubeVideoId.trim()
+      ? obj.youtubeVideoId.trim()
+      : undefined;
 
   const format: CatalogMediaFormat = VALID_FORMATS.has(obj.format as CatalogMediaFormat)
     ? (obj.format as CatalogMediaFormat)
     : obj.category === 'Classic Film'
       ? 'film'
       : 'scene';
+
+  if (!id || !title) return null;
+  if (format === 'youtube' ? !youtubeVideoId : !videoUrl) return null;
 
   const level = typeof obj.level === 'string' && obj.level.trim() ? obj.level.trim() : 'HSK 2–4';
   const inferred = inferHskRangeFromLevel(level);

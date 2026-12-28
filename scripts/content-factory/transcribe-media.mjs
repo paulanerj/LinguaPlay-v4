@@ -159,7 +159,101 @@ function probeDurationWithFfprobe(mediaUrl) {
   }
 }
 
-function extractAudioChunks({ mediaUrl, durationSec, workDir, chunkSec = 600, overlapSec = 8 }) {
+async function downloadMediaFast(mediaUrl, outPath, streams = 4) {
+  if (fs.existsSync(outPath)) {
+    fs.unlinkSync(outPath);
+  }
+  try {
+    const headRes = await fetch(mediaUrl, { method: 'HEAD', redirect: 'follow' });
+    const finalUrl = headRes.url || mediaUrl;
+    const totalBytes = Number(headRes.headers.get('content-length') || 0);
+    const acceptRanges = (headRes.headers.get('accept-ranges') || '').toLowerCase();
+
+    if (headRes.ok && totalBytes > 10 * 1024 * 1024 && acceptRanges.includes('bytes')) {
+      const fd = fs.openSync(outPath, 'w');
+      fs.ftruncateSync(fd, totalBytes);
+      fs.closeSync(fd);
+
+      const partSize = Math.ceil(totalBytes / streams);
+      const ranges = [];
+      for (let i = 0; i < streams; i++) {
+        const start = i * partSize;
+        const end = Math.min(totalBytes - 1, (i + 1) * partSize - 1);
+        if (start <= end) ranges.push({ index: i, start, end });
+      }
+
+      await Promise.all(
+        ranges.map(async (r) => {
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 180000);
+              const res = await fetch(finalUrl, {
+                headers: { Range: `bytes=${r.start}-${r.end}` },
+                signal: controller.signal
+              });
+              if (res.status !== 206 && res.status !== 200) {
+                clearTimeout(timer);
+                throw new Error(`HTTP ${res.status} for part ${r.index}`);
+              }
+              const reader = res.body.getReader();
+              const partFd = fs.openSync(outPath, 'r+');
+              let offset = r.start;
+              try {
+                while (true) {
+                  const { done, value } = await reader.read();
+                  if (done) break;
+                  fs.writeSync(partFd, value, 0, value.length, offset);
+                  offset += value.length;
+                }
+              } finally {
+                fs.closeSync(partFd);
+                clearTimeout(timer);
+              }
+              const expected = r.end - r.start + 1;
+              if (offset - r.start < expected) {
+                throw new Error(`Short read on part ${r.index}: ${offset - r.start}/${expected}`);
+              }
+              return;
+            } catch (err) {
+              if (attempt === 3) throw err;
+              await new Promise((res) => setTimeout(res, 1000 * attempt));
+            }
+          }
+        })
+      );
+      return;
+    }
+  } catch (err) {
+    console.warn(`  [info] Parallel download fallback to curl: ${err?.message || err}`);
+    if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+  }
+
+  execFileSync(
+    'curl',
+    [
+      '-fSL',
+      '--retry',
+      '3',
+      '--retry-delay',
+      '1',
+      '--connect-timeout',
+      '15',
+      '--speed-limit',
+      '200000',
+      '--speed-time',
+      '15',
+      '--max-time',
+      '320',
+      '-o',
+      outPath,
+      mediaUrl
+    ],
+    { stdio: ['ignore', 'ignore', 'inherit'] }
+  );
+}
+
+async function extractAudioChunks({ mediaUrl, durationSec, workDir, chunkSec = 600, overlapSec = 8 }) {
   fs.mkdirSync(workDir, { recursive: true });
   const totalSec = durationSec > 0 ? durationSec : probeDurationWithFfprobe(mediaUrl);
   if (!(totalSec > 0)) {
@@ -179,26 +273,53 @@ function extractAudioChunks({ mediaUrl, durationSec, workDir, chunkSec = 600, ov
   const missingChunks = plan.filter((c) => !fs.existsSync(c.chunkPath) || fs.statSync(c.chunkPath).size < 1024);
   if (missingChunks.length > 0) {
     const fullAudioPath = path.join(workDir, 'full_audio.mp3');
-    if (!fs.existsSync(fullAudioPath) || fs.statSync(fullAudioPath).size < 1024) {
-      execFileSync(
-        'ffmpeg',
-        [
-          '-y',
-          '-loglevel',
-          'error',
-          '-i',
-          mediaUrl,
-          '-vn',
-          '-ac',
-          '1',
-          '-ar',
-          '16000',
-          '-b:a',
-          '48k',
-          fullAudioPath
-        ],
-        { stdio: ['ignore', 'ignore', 'inherit'] }
-      );
+    const existingDur = fs.existsSync(fullAudioPath) ? probeDurationWithFfprobe(fullAudioPath) : 0;
+    const isCompleteAudio = existingDur >= totalSec * 0.9;
+    if (!isCompleteAudio) {
+      const tmpAudioPath = path.join(workDir, 'full_audio.tmp.mp3');
+      let localInput = mediaUrl;
+      let tmpDownloadPath = '';
+      if (/^https?:\/\//i.test(mediaUrl)) {
+        const ext = /\.mp3(\?|$)/i.test(mediaUrl) ? '.mp3' : '.mp4';
+        tmpDownloadPath = path.join(workDir, `source_media.tmp${ext}`);
+        const t0 = Date.now();
+        await downloadMediaFast(mediaUrl, tmpDownloadPath, 4);
+        const dlMb = (fs.statSync(tmpDownloadPath).size / (1024 * 1024)).toFixed(1);
+        console.log(`  Downloaded ${dlMb} MB in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+        localInput = tmpDownloadPath;
+      }
+      try {
+        execFileSync(
+          'ffmpeg',
+          [
+            '-y',
+            '-loglevel',
+            'error',
+            '-i',
+            localInput,
+            '-vn',
+            '-ac',
+            '1',
+            '-ar',
+            '16000',
+            '-b:a',
+            '48k',
+            tmpAudioPath
+          ],
+          { stdio: ['ignore', 'ignore', 'inherit'] }
+        );
+        const extractedDur = probeDurationWithFfprobe(tmpAudioPath);
+        if (extractedDur < totalSec * 0.85) {
+          throw new Error(
+            `Extracted audio too short (${extractedDur}s vs expected ${totalSec}s) — download was truncated.`
+          );
+        }
+        fs.renameSync(tmpAudioPath, fullAudioPath);
+      } finally {
+        if (tmpDownloadPath && fs.existsSync(tmpDownloadPath)) {
+          fs.unlinkSync(tmpDownloadPath);
+        }
+      }
     }
 
     for (const chunk of missingChunks) {
@@ -271,8 +392,41 @@ function parseJsonFromModelText(raw) {
   return JSON.parse(cleaned);
 }
 
-let asrQuotaExhausted = false;
-let heliumQuotaExhausted = false;
+const QUOTA_BACKOFF_PATH = path.join(WORK_CACHE_DIR, 'quota_backoff.json');
+const QUOTA_TTL_MS = 2 * 60 * 60 * 1000;
+
+function readQuotaBackoff() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(QUOTA_BACKOFF_PATH, 'utf8'));
+    const now = Date.now();
+    return {
+      asr: typeof raw?.asr === 'number' && now - raw.asr < QUOTA_TTL_MS,
+      helium: typeof raw?.helium === 'number' && now - raw.helium < QUOTA_TTL_MS
+    };
+  } catch {
+    return { asr: false, helium: false };
+  }
+}
+
+function markQuotaBackoff(key) {
+  try {
+    fs.mkdirSync(WORK_CACHE_DIR, { recursive: true });
+    let cur = {};
+    try {
+      cur = JSON.parse(fs.readFileSync(QUOTA_BACKOFF_PATH, 'utf8'));
+    } catch {
+      cur = {};
+    }
+    cur[key] = Date.now();
+    fs.writeFileSync(QUOTA_BACKOFF_PATH, JSON.stringify(cur, null, 2), 'utf8');
+  } catch {
+    // Non-fatal cache write failure
+  }
+}
+
+const initialQuota = readQuotaBackoff();
+let asrQuotaExhausted = initialQuota.asr;
+let heliumQuotaExhausted = initialQuota.helium;
 
 async function createGeminiClients() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -317,6 +471,7 @@ async function transcribeChunkWithGemini(audioAi, textAi, chunkPath, clipDuratio
     } catch (err) {
       if (isDailyQuotaError(err)) {
         asrQuotaExhausted = true;
+        markQuotaBackoff('asr');
         console.warn('  [info] gemini-3.5-transcribe daily quota reached; using direct multimodal Gemini audio transcription.');
       } else {
         throw err;
@@ -395,6 +550,7 @@ ${asrText ? `5. Reference verbatim ASR text from this clip (verify spoken Mandar
     } catch (err) {
       if (isDailyQuotaError(err)) {
         heliumQuotaExhausted = true;
+        markQuotaBackoff('helium');
         console.warn('  [info] gemini-helium daily quota reached; falling back to gemini-3.5-flash-lite multimodal audio.');
       } else {
         throw err;
@@ -465,30 +621,32 @@ async function addPlainEnglishGlosses(textAi, cues, batchSize = 40) {
     const batchIdx = missingIndices.slice(i, i + batchSize);
     const payload = batchIdx.map((idx) => ({ idx, zh: enriched[idx].zh }));
 
-    const interaction = await withRetry(() =>
-      textAi.interactions.create({
-        model: 'gemini-helium',
-        system_instruction: ENGLISH_GLOSS_SYSTEM,
-        input: `Translate each verbatim Mandarin line into concise, natural English. Return JSON matching the schema.\n${JSON.stringify(payload)}`,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                idx: { type: 'integer' },
-                en: { type: 'string' }
-              },
-              required: ['idx', 'en']
-            }
+    const glossModel = heliumQuotaExhausted ? 'gemini-3.5-flash-lite' : 'gemini-helium';
+    const glossReq = {
+      model: glossModel,
+      system_instruction: ENGLISH_GLOSS_SYSTEM,
+      input: `Translate each verbatim Mandarin line into concise, natural English. Return JSON matching the schema.\n${JSON.stringify(payload)}`,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              idx: { type: 'integer' },
+              en: { type: 'string' }
+            },
+            required: ['idx', 'en']
           }
-        },
-        generation_config: { thinking_level: 'low' },
-        store: false
-      })
-    );
+        }
+      },
+      store: false
+    };
+    if (glossModel === 'gemini-helium') {
+      glossReq.generation_config = { thinking_level: 'low' };
+    }
+    const interaction = await withRetry(() => textAi.interactions.create(glossReq));
 
     const rows = parseJsonFromModelText(interaction.output_text || '[]');
     if (Array.isArray(rows)) {
@@ -526,20 +684,24 @@ async function processSourceItem(item, options) {
   const clients = options.useWhisper && !process.env.GEMINI_API_KEY ? null : await createGeminiClients();
 
   console.log(`1/4 Extracting 16kHz mono audio chunks (${options.chunkSec}s each, ${options.overlapSec}s overlap)...`);
+  const preferFallbackForExtraction =
+    Boolean(item.fallbackVideoUrl) && /_512kb\.mp4(\?|$)/i.test(item.videoUrl);
+  const extractPrimaryUrl = preferFallbackForExtraction ? item.fallbackVideoUrl : item.videoUrl;
+  const extractSecondaryUrl = preferFallbackForExtraction ? item.videoUrl : item.fallbackVideoUrl;
   let chunks;
   try {
-    chunks = extractAudioChunks({
-      mediaUrl: item.videoUrl,
+    chunks = await extractAudioChunks({
+      mediaUrl: extractPrimaryUrl,
       durationSec: item.durationSec,
       workDir,
       chunkSec: options.chunkSec,
       overlapSec: options.overlapSec
     });
   } catch (primaryErr) {
-    if (!item.fallbackVideoUrl) throw primaryErr;
-    console.warn(`Primary stream failed, retrying fallback mirror: ${item.fallbackVideoUrl}`);
-    chunks = extractAudioChunks({
-      mediaUrl: item.fallbackVideoUrl,
+    if (!extractSecondaryUrl) throw primaryErr;
+    console.warn(`Primary extraction stream failed, retrying alternate mirror: ${extractSecondaryUrl}`);
+    chunks = await extractAudioChunks({
+      mediaUrl: extractSecondaryUrl,
       durationSec: item.durationSec,
       workDir,
       chunkSec: options.chunkSec,
@@ -602,7 +764,14 @@ async function processSourceItem(item, options) {
   fs.writeFileSync(outSrtPath, srtContent, 'utf8');
 
   console.log('4/4 Running automated Quality Gate & publishing to public/data/catalog.json...');
-  const audit = auditSubtitleSrt(srtContent, { durationSec: item.durationSec });
+  const minFullLineCount =
+    item.durationSec && item.durationSec < 1500
+      ? Math.min(50, Math.max(15, Math.floor(item.durationSec / 25)))
+      : 50;
+  const audit = auditSubtitleSrt(srtContent, {
+    durationSec: item.durationSec,
+    minFullLineCount
+  });
   const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
   console.log(
     `  Quality Gate: passed=${audit.passed} | lines=${audit.lineCount} | hanzi=${(audit.hanziRatio * 100).toFixed(1)}% | coverage=${(audit.coverageRatio * 100).toFixed(1)}% -> ${audit.recommendedCoverage} (elapsed ${elapsedSec}s)`

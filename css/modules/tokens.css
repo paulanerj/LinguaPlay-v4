@@ -40,6 +40,18 @@
   --status-danger: #dc2626;
   --status-danger-soft: rgba(220, 38, 38, 0.12);
 
+  /* 4b. Phase 58A Study Fit Pre-Examination Tokens (Light Daylight — WCAG AA) */
+  --fit-surface: #f1f5f9;
+  --fit-border: #cbd5e1;
+  --fit-sweet-fg: #047857;
+  --fit-sweet-border: rgba(5, 150, 105, 0.38);
+  --fit-review-fg: #0369a1;
+  --fit-review-border: rgba(2, 132, 199, 0.34);
+  --fit-stretch-fg: #b45309;
+  --fit-stretch-border: rgba(217, 119, 6, 0.38);
+  --fit-warn-fg: #b91c1c;
+  --fit-warn-border: rgba(220, 38, 38, 0.42);
+
   /* 5. HSK & Lexical Token Semantic Palette (Light Surface — WCAG AA) */
   --token-hsk1: #0284c7;
   --token-hsk2: #059669;
@@ -153,6 +165,18 @@
   --status-warning-soft: rgba(251, 191, 36, 0.14);
   --status-danger: #f87171;
   --status-danger-soft: rgba(248, 113, 113, 0.15);
+
+  /* Phase 58A Study Fit Pre-Examination Tokens (Dark Studio — WCAG AA) */
+  --fit-surface: #141e30;
+  --fit-border: #2a3a52;
+  --fit-sweet-fg: #34d399;
+  --fit-sweet-border: rgba(52, 211, 153, 0.38);
+  --fit-review-fg: #38bdf8;
+  --fit-review-border: rgba(56, 189, 248, 0.36);
+  --fit-stretch-fg: #fbbf24;
+  --fit-stretch-border: rgba(251, 191, 36, 0.38);
+  --fit-warn-fg: #fca5a5;
+  --fit-warn-border: rgba(248, 113, 113, 0.44);
 
   /* Token Semantic Colors (Dark Surface — WCAG AA calibrated) */
   --token-hsk1: #38bdf8;

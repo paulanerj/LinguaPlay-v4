@@ -17,7 +17,7 @@ const CATALOG_PATH = path.join(ROOT_DIR, 'public/data/catalog.json');
 
 const VALID_MEDIA_CT = /^(video\/|audio\/|application\/octet-stream|binary\/octet-stream)/i;
 
-export async function probeMediaUrl(url, { timeoutMs = 10000, fetchImpl = fetch } = {}) {
+export async function probeMediaUrl(url, { timeoutMs = 15000, retries = 1, fetchImpl = fetch } = {}) {
   const started = Date.now();
   const attempt = async (method, headers = {}) => {
     const controller = new AbortController();
@@ -49,36 +49,41 @@ export async function probeMediaUrl(url, { timeoutMs = 10000, fetchImpl = fetch 
     }
   };
 
-  try {
-    let probe = await attempt('HEAD');
-    if (!probe.ok || !probe.contentType) {
-      probe = await attempt('GET', { Range: 'bytes=0-1023' });
+  let lastResult = null;
+  for (let tryIdx = 0; tryIdx <= retries; tryIdx++) {
+    try {
+      let probe = await attempt('HEAD');
+      if (!probe.ok || !probe.contentType) {
+        probe = await attempt('GET', { Range: 'bytes=0-1023' });
+      }
+      const ctValid = VALID_MEDIA_CT.test(probe.contentType.split(';')[0].trim());
+      lastResult = {
+        url,
+        ok: probe.ok && ctValid,
+        status: probe.status,
+        contentType: probe.contentType || 'unknown',
+        contentLength: probe.contentLength || '-',
+        latencyMs: Date.now() - started,
+        error: !probe.ok
+          ? `HTTP ${probe.status}`
+          : !ctValid
+            ? `Unexpected Content-Type: ${probe.contentType || 'none'}`
+            : null
+      };
+      if (lastResult.ok) return lastResult;
+    } catch (err) {
+      lastResult = {
+        url,
+        ok: false,
+        status: 0,
+        contentType: 'error',
+        contentLength: '-',
+        latencyMs: Date.now() - started,
+        error: err instanceof Error ? err.message : String(err)
+      };
     }
-    const ctValid = VALID_MEDIA_CT.test(probe.contentType.split(';')[0].trim());
-    return {
-      url,
-      ok: probe.ok && ctValid,
-      status: probe.status,
-      contentType: probe.contentType || 'unknown',
-      contentLength: probe.contentLength || '-',
-      latencyMs: Date.now() - started,
-      error: !probe.ok
-        ? `HTTP ${probe.status}`
-        : !ctValid
-          ? `Unexpected Content-Type: ${probe.contentType || 'none'}`
-          : null
-    };
-  } catch (err) {
-    return {
-      url,
-      ok: false,
-      status: 0,
-      contentType: 'error',
-      contentLength: '-',
-      latencyMs: Date.now() - started,
-      error: err instanceof Error ? err.message : String(err)
-    };
   }
+  return lastResult;
 }
 
 function collectStreamTargets() {
@@ -96,6 +101,7 @@ function collectStreamTargets() {
   if (fs.existsSync(SOURCES_PATH)) {
     const sourcesJson = JSON.parse(fs.readFileSync(SOURCES_PATH, 'utf8'));
     for (const item of sourcesJson.items || []) {
+      if (item.format === 'youtube') continue;
       addTarget('sources.json', item.id, 'primary', item.videoUrl);
       if (item.fallbackVideoUrl) {
         addTarget('sources.json', item.id, 'fallback', item.fallbackVideoUrl);
@@ -106,6 +112,7 @@ function collectStreamTargets() {
   if (fs.existsSync(CATALOG_PATH)) {
     const catalogJson = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'));
     for (const entry of catalogJson.entries || []) {
+      if (entry.format === 'youtube') continue;
       addTarget('catalog.json', entry.id, 'primary', entry.videoUrl);
       if (entry.fallbackVideoUrl) {
         addTarget('catalog.json', entry.id, 'fallback', entry.fallbackVideoUrl);

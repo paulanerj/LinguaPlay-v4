@@ -1,0 +1,184 @@
+1
+00:00:01,000 --> 00:00:06,000
+星期一，天气很冷。
+Monday, the weather is very cold.
+
+2
+00:00:07,000 --> 00:00:12,000
+我不想起床。
+I don't want to get up.
+
+3
+00:00:13,000 --> 00:00:25,000
+早上妈妈给我准备了牛奶、鸡蛋和面包。
+In the morning, mom prepared milk, eggs, and bread for me.
+
+4
+00:00:27,000 --> 00:00:37,000
+我早上不饿，也没有时间吃早餐。
+I wasn't hungry in the morning and didn't have time for breakfast.
+
+5
+00:00:39,000 --> 00:00:48,000
+只喝了一点牛奶，就去学校上课了。
+I only drank a little milk and went to school for class.
+
+6
+00:00:50,000 --> 00:00:55,000
+外面阴天，下小雪。
+It was overcast outside, with light snow.
+
+7
+00:00:56,000 --> 00:01:08,000
+因为我穿得很少，所以我有点儿冷。
+Because I was wearing very little, I felt a bit cold.
+
+8
+00:01:09,000 --> 00:01:16,000
+但是学校离我家很近，
+However, the school is very close to my home.
+
+9
+00:01:17,000 --> 00:01:23,000
+我不想坐公共汽车。
+I didn't want to take the bus.
+
+10
+00:01:25,000 --> 00:01:41,000
+我走进教室，教室里的人不多，一些人没来上课。
+I walked into the classroom; there weren't many people inside, and some people didn't come to class.
+
+11
+00:01:42,000 --> 00:01:56,000
+老师说：“这几天很多同学都生病了，大家要注意身体。”
+The teacher said: "Many classmates have been sick these past few days, everyone needs to take care of their health."
+
+12
+00:01:57,000 --> 00:02:04,000
+上午上课的时候，我很饿。
+During morning classes, I was very hungry.
+
+13
+00:02:05,000 --> 00:02:14,000
+中午，学校的午餐是鱼肉、蔬菜和米饭。
+At noon, the school lunch was fish, vegetables, and rice.
+
+14
+00:02:15,000 --> 00:02:24,000
+我不喜欢吃鱼肉，也不喜欢吃蔬菜。
+I don't like eating fish, nor do I like eating vegetables.
+
+15
+00:02:25,000 --> 00:02:37,000
+我只吃了一点米饭，就和朋友们去操场打篮球了。
+I only ate a little rice, then went to the playground with friends to play basketball.
+
+16
+00:02:39,000 --> 00:02:44,000
+下午，我的头有点儿疼。
+In the afternoon, my head ached a little.
+
+17
+00:02:45,000 --> 00:02:52,000
+我们有一场数学考试。
+We had a math exam.
+
+18
+00:02:53,000 --> 00:02:58,000
+我的数学不好。
+My math is not good.
+
+19
+00:02:59,000 --> 00:03:09,000
+考试很难。很多问题我都不会回答。
+The exam was very difficult. I couldn't answer many of the questions.
+
+20
+00:03:10,000 --> 00:03:19,000
+放学后，我和朋友们一起回家。
+After school, I went home together with my friends.
+
+21
+00:03:20,000 --> 00:03:29,000
+他们问我要不要一起去唱歌。
+They asked me if I wanted to go karaoke together.
+
+22
+00:03:30,000 --> 00:03:41,000
+但是我觉得有点儿累，就一个人回家了。
+However, I felt a bit tired, so I went home alone.
+
+23
+00:03:42,000 --> 00:03:49,000
+回到家，我看了一会儿电视。
+When I got home, I watched TV for a while.
+
+24
+00:03:50,000 --> 00:04:02,000
+我觉得非常累，还有点儿冷，就回房间睡觉了。
+I felt extremely tired and a bit cold, so I went back to my room to sleep.
+
+25
+00:04:03,000 --> 00:04:17,000
+一个小时后，我觉得身体更不舒服了，就给妈妈打电话。
+An hour later, I felt even more unwell, so I called mom.
+
+26
+00:04:18,000 --> 00:04:26,000
+妈妈正在上班。她请假回家。
+Mom was at work. She asked for leave to come home.
+
+27
+00:04:27,000 --> 00:04:34,000
+我们一起坐出租车去医院。
+We took a taxi together to the hospital.
+
+28
+00:04:35,000 --> 00:04:45,000
+医院里有很多人，我们等了很久。
+There were many people in the hospital, and we waited for a long time.
+
+29
+00:04:46,000 --> 00:04:55,000
+医生说我感冒了，还有点儿发烧。
+The doctor said I caught a cold and had a slight fever.
+
+30
+00:04:56,000 --> 00:05:08,000
+她给我开了一些感冒药，让我多喝热水，多休息。
+She prescribed some cold medicine for me and told me to drink more hot water and rest more.
+
+31
+00:05:09,000 --> 00:05:18,000
+我和妈妈回到家，已经是晚上十一点了。
+Mom and I returned home; it was already 11 PM.
+
+32
+00:05:19,000 --> 00:05:26,000
+我吃了药，就去休息了。
+I took the medicine and went to rest.
+
+33
+00:05:27,000 --> 00:05:39,000
+第二天早上，起床后，我觉得好多了，已经不发烧了。
+The next morning, after waking up, I felt much better and was no longer running a fever.
+
+34
+00:05:40,000 --> 00:05:52,000
+但是因为生病，我需要在家休息，不能去学校上课。
+However, because of the illness, I needed to rest at home and couldn't go to school for classes.
+
+35
+00:05:53,000 --> 00:06:01,000
+一个星期后，我的感冒终于好了。
+A week later, my cold finally got better.
+
+36
+00:06:02,000 --> 00:06:11,000
+生病后我才明白：健康是最重要的。
+Only after getting sick did I understand: health is the most important thing.
+
+37
+00:06:12,000 --> 00:06:22,000
+这就是今天的故事。谢谢大家的收看。我们下个故事见！
+This is today's story. Thank you everyone for watching. See you in the next story!

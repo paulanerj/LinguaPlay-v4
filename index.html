@@ -42,9 +42,16 @@
         <div class="topbar-nav-group desktop-only" role="toolbar" aria-label="Media and layout controls">
           <button id="btn-open-library" type="button" class="studio-btn studio-btn-primary">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+              <rect width="18" height="18" x="3" y="3" rx="2" />
+              <path d="M7 3v18" />
+              <path d="M17 3v18" />
+              <path d="M3 7.5h4" />
+              <path d="M3 12h18" />
+              <path d="M3 16.5h4" />
+              <path d="M17 7.5h4" />
+              <path d="M17 16.5h4" />
             </svg>
-            <span>Lessons</span>
+            <span>Library</span>
           </button>
 
           <button id="btn-load-video" type="button" class="studio-btn">
@@ -65,7 +72,13 @@
         <!-- Zone 3: Compact Actions & Studio Settings Trigger -->
         <div class="topbar-actions-group">
           <button id="btn-open-library-mobile" type="button" class="studio-btn studio-btn-primary tablet-compact-only text-xs px-3 min-h-[38px]">
-            Lessons
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="18" x="3" y="3" rx="2" />
+              <path d="M7 3v18" />
+              <path d="M17 3v18" />
+              <path d="M3 12h18" />
+            </svg>
+            <span>Library</span>
           </button>
 
           <button id="btn-slow-mode" type="button" class="studio-btn desktop-tablet-only tabular-nums min-h-[38px]" aria-label="Playback speed" title="Cycle playback speed">
@@ -122,7 +135,18 @@
               <!-- Top Gradient Scrim & Quiet Lesson Title -->
               <div class="cinema-scrim-top">
                 <div class="cinema-stage-heading">
-                  <div id="cinema-stage-title" class="cinema-stage-title">Princess Iron Fan (铁扇公主 · 1941)</div>
+                  <button
+                    id="btn-cinema-switch-film"
+                    type="button"
+                    class="cinema-stage-switcher"
+                    aria-label="Switch film or open Library"
+                    title="Switch film or open Library"
+                  >
+                    <span id="cinema-stage-title" class="cinema-stage-title">Princess Iron Fan (铁扇公主 · 1941)</span>
+                    <svg class="cinema-stage-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
                   <div id="cinema-stage-meta" class="cinema-stage-meta">Classic Film · HSK 3–5 · 341 lines</div>
                 </div>
               </div>
@@ -644,8 +668,11 @@
         <button type="button" class="segmented-btn py-2" data-library-view="custom" aria-pressed="false">My Lessons (0)</button>
         <button type="button" class="segmented-btn py-2" data-library-view="create" aria-pressed="false">+ Create</button>
       </div>
-      <div id="library-curated-filters" class="flex flex-col gap-2 mb-3.5" role="group" aria-label="Filter curated lessons">
+      <div id="library-curated-filters" class="flex flex-col gap-2 mb-3" role="group" aria-label="Filter curated lessons">
         <div id="catalog-filter-bar-host"></div>
+      </div>
+      <div id="library-list" class="flex flex-col gap-4"></div>
+      <div id="library-curated-import-slot" class="mt-3.5">
         <button id="btn-library-import-vocab" type="button" class="library-import-banner">
           <span class="library-import-banner-lead">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--accent-primary)] shrink-0" aria-hidden="true">
@@ -658,7 +685,6 @@
           <span class="library-import-banner-chevron" aria-hidden="true">›</span>
         </button>
       </div>
-      <div id="library-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
       <div id="library-offline-footer-host"></div>
     </div>
 

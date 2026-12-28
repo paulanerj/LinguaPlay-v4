@@ -21,16 +21,31 @@ import {
   loadVerifiedCatalog
 } from '../engine/catalogRegistry.ts';
 import { subtitleCacheStore } from '../engine/subtitleCacheStore.ts';
-import { customLessonStore } from '../engine/customLessonStore.ts';
+import { buildSrtFromPastedInput, customLessonStore } from '../engine/customLessonStore.ts';
 import { isLrcText, parseLrcToCues } from '../engine/lrcParser.ts';
 import { offlinePackStore } from '../engine/offlinePackStore.ts';
 import { progressStore } from '../engine/progressStore.ts';
+import { analyzeStudyFit } from '../engine/studyFitAnalyzer.ts';
 import { wordStatusStore } from '../engine/wordStatusStore.ts';
+import {
+  checkYouTubeEmbeddability,
+  getCaptionFetchProvider,
+  setCaptionFetchProvider,
+  vercelCaptionFetchProvider,
+  type YouTubePreExamResult
+} from '../engine/youtubePreExam.ts';
+import { parseSRT } from '../subtitleParser.ts';
 import { tokenTrie } from '../tokenTrie.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { audioStageView } from './audioStageView.ts';
 import { renderCatalogEmptyState, renderCatalogFilterBar } from './catalogFilterView.ts';
 import { demoStartupView } from './demoStartupView.ts';
+import {
+  renderStudyFitCard,
+  renderYouTubeCaptionBar,
+  renderYouTubePreExamPreview,
+  type YouTubeCaptionFetchStatus
+} from './studyFitCardView.ts';
 import { youtubeStageView } from './youtubeStageView.ts';
 import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
 import { escapeHtml, formatClockTime } from '../engine/sharedUtils.ts';
@@ -217,16 +232,25 @@ export class LibraryModalController {
     fullSubtitlesOnly: false
   };
   private isOpen = false;
+  private filtersExpanded = false;
   private createError = '';
   private createMediaKind: 'video' | 'audio' | 'youtube' = 'video';
   private pendingAudioFile: File | null = null;
   private pendingVideoFile: File | null = null;
   private pendingAudioDurationSec: number | undefined = undefined;
   private pendingYouTubeUrl = '';
+  private pendingTranscriptText = '';
+  private youtubePreExamToken = 0;
+  private youtubePreExamTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastYouTubePreExam: YouTubePreExamResult | null = null;
+  private captionFetchStatus: YouTubeCaptionFetchStatus = { kind: 'idle' };
+  private captionFetchAbort: AbortController | null = null;
+  private lastCaptionFetchedVideoId = '';
   private onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void;
 
   constructor(onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void) {
     this.onSelectLesson = onSelectLesson;
+    setCaptionFetchProvider(vercelCaptionFetchProvider);
     this.backdrop = document.getElementById('library-backdrop');
     this.modal = document.getElementById('library-modal');
     this.listEl = document.getElementById('library-list');
@@ -255,6 +279,10 @@ export class LibraryModalController {
     });
 
     document.getElementById('btn-open-library')?.addEventListener('click', () => this.open());
+    document.getElementById('btn-cinema-switch-film')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openClassicFilmsShowcase();
+    });
     document.getElementById('btn-close-library')?.addEventListener('click', () => this.close());
     this.backdrop?.addEventListener('click', () => this.close());
 
@@ -283,6 +311,13 @@ export class LibraryModalController {
       const hskBtn = target.closest<HTMLElement>('[data-catalog-hsk]');
       if (hskBtn?.dataset.catalogHsk) {
         this.filterState.hskBand = hskBtn.dataset.catalogHsk as CatalogHskBand;
+        this.renderView();
+        return;
+      }
+
+      if (target.closest('#btn-toggle-catalog-filters')) {
+        this.filtersExpanded = !this.filtersExpanded;
+        soundEffects.play('tap', true);
         this.renderView();
         return;
       }
@@ -378,13 +413,33 @@ export class LibraryModalController {
             this.pendingYouTubeUrl = SAMPLE_YOUTUBE_URL;
             this.syncYouTubePreviewUi();
           }
-          if (textEl) textEl.value = SAMPLE_YOUTUBE_SRT;
+          if (textEl) {
+            textEl.value = SAMPLE_YOUTUBE_SRT;
+            this.pendingTranscriptText = SAMPLE_YOUTUBE_SRT;
+          }
         } else if (this.createMediaKind === 'audio') {
           if (titleEl && !titleEl.value.trim()) titleEl.value = 'Beijing Morning Podcast';
-          if (textEl) textEl.value = SAMPLE_LRC_SCRIPT;
+          if (textEl) {
+            textEl.value = SAMPLE_LRC_SCRIPT;
+            this.pendingTranscriptText = SAMPLE_LRC_SCRIPT;
+          }
         } else {
           if (titleEl && !titleEl.value.trim()) titleEl.value = 'Asking for Subway Directions';
-          if (textEl) textEl.value = SAMPLE_PASTE_SCRIPT;
+          if (textEl) {
+            textEl.value = SAMPLE_PASTE_SCRIPT;
+            this.pendingTranscriptText = SAMPLE_PASTE_SCRIPT;
+          }
+        }
+        this.syncStudyFitUi();
+        return;
+      }
+
+      if (target.closest('#btn-fetch-youtube-captions')) {
+        const ytInput = document.getElementById('custom-lesson-youtube-url') as HTMLInputElement | null;
+        const parsed = parseYouTubeUrl((ytInput?.value || this.pendingYouTubeUrl || '').trim());
+        if (parsed) {
+          soundEffects.play('tap', true);
+          void this.fetchYouTubeCaptions(parsed.videoId, true);
         }
         return;
       }
@@ -448,6 +503,13 @@ export class LibraryModalController {
       if (ytInput) {
         this.pendingYouTubeUrl = ytInput.value;
         this.syncYouTubePreviewUi();
+        return;
+      }
+
+      const transcriptInput = target.closest<HTMLTextAreaElement>('#custom-lesson-text');
+      if (transcriptInput) {
+        this.pendingTranscriptText = transcriptInput.value;
+        this.syncStudyFitUi();
       }
     });
 
@@ -606,6 +668,7 @@ export class LibraryModalController {
         }
         URL.revokeObjectURL(probeUrl);
         this.syncAudioStatusUi();
+        this.syncStudyFitUi();
       };
       probeAudio.onerror = () => {
         URL.revokeObjectURL(probeUrl);
@@ -664,51 +727,212 @@ export class LibraryModalController {
 
     this.syncAudioStatusUi();
     this.syncYouTubePreviewUi();
+    this.syncStudyFitUi();
   }
 
   private syncYouTubePreviewUi() {
     const previewEl = document.getElementById('custom-lesson-youtube-preview');
     if (!previewEl) return;
+
+    if (this.youtubePreExamTimer) {
+      clearTimeout(this.youtubePreExamTimer);
+      this.youtubePreExamTimer = null;
+    }
+
     const raw = this.pendingYouTubeUrl.trim();
     if (!raw) {
+      this.cancelInFlightCaptionFetch();
+      this.lastYouTubePreExam = null;
+      this.lastCaptionFetchedVideoId = '';
+      this.captionFetchStatus = { kind: 'idle' };
       previewEl.innerHTML = '';
       previewEl.classList.add('hidden');
       previewEl.classList.remove('is-error');
+      this.syncYouTubeCaptionBarUi(false);
       return;
     }
 
     const parsed = parseYouTubeUrl(raw);
     if (!parsed) {
+      this.cancelInFlightCaptionFetch();
+      this.lastYouTubePreExam = null;
+      this.lastCaptionFetchedVideoId = '';
+      this.captionFetchStatus = { kind: 'idle' };
       previewEl.classList.remove('hidden');
       previewEl.classList.add('is-error');
-      previewEl.innerHTML = `
-        <div class="youtube-url-meta">
-          <span class="text-xs font-medium text-[var(--status-danger)]">Invalid YouTube URL or Video ID</span>
-          <span class="text-[11px] text-[var(--text-muted)]">Paste a youtube.com, youtu.be, /shorts/, /embed/ link, or 11-character ID.</span>
-        </div>
-      `;
+      previewEl.innerHTML = renderYouTubePreExamPreview({ kind: 'invalid' });
+      this.syncYouTubeCaptionBarUi(false);
       return;
     }
 
-    const startBadge =
-      parsed.startSeconds && parsed.startSeconds > 0
-        ? ` · Start at ${formatClockTime(parsed.startSeconds)}`
-        : '';
+    if (this.lastCaptionFetchedVideoId && this.lastCaptionFetchedVideoId !== parsed.videoId) {
+      this.cancelInFlightCaptionFetch();
+      this.captionFetchStatus = { kind: 'idle' };
+    }
+    this.syncYouTubeCaptionBarUi(true);
+
+    if (this.lastYouTubePreExam && this.lastYouTubePreExam.videoId === parsed.videoId) {
+      previewEl.classList.remove('hidden');
+      previewEl.classList.toggle('is-error', this.lastYouTubePreExam.embeddable === 'blocked');
+      previewEl.innerHTML = renderYouTubePreExamPreview({
+        kind: 'resolved',
+        result: this.lastYouTubePreExam,
+        startSeconds: parsed.startSeconds
+      });
+      return;
+    }
 
     previewEl.classList.remove('hidden', 'is-error');
-    previewEl.innerHTML = `
-      <img
-        src="${escapeHtml(parsed.thumbnailUrl)}"
-        alt="YouTube video thumbnail"
-        class="youtube-url-thumb"
-        loading="lazy"
-        referrerpolicy="no-referrer"
-      />
-      <div class="youtube-url-meta">
-        <span class="text-xs font-semibold text-[var(--text-primary)] truncate">YouTube Video Ready</span>
-        <span class="text-[11px] font-mono text-[var(--text-muted)] truncate" data-youtube-preview-id="${escapeHtml(parsed.videoId)}">ID: ${escapeHtml(parsed.videoId)}${escapeHtml(startBadge)}</span>
-      </div>
-    `;
+    previewEl.innerHTML = renderYouTubePreExamPreview({
+      kind: 'checking',
+      videoId: parsed.videoId,
+      thumbnailUrl: parsed.thumbnailUrl,
+      startSeconds: parsed.startSeconds
+    });
+
+    const requestToken = ++this.youtubePreExamToken;
+    this.youtubePreExamTimer = setTimeout(() => {
+      void checkYouTubeEmbeddability(parsed.videoId).then((result) => {
+        if (requestToken !== this.youtubePreExamToken) return;
+        this.lastYouTubePreExam = result;
+
+        const currentPreviewEl = document.getElementById('custom-lesson-youtube-preview');
+        if (currentPreviewEl) {
+          currentPreviewEl.classList.remove('hidden');
+          currentPreviewEl.classList.toggle('is-error', result.embeddable === 'blocked');
+          currentPreviewEl.innerHTML = renderYouTubePreExamPreview({
+            kind: 'resolved',
+            result,
+            startSeconds: parsed.startSeconds
+          });
+        }
+
+        if (result.embeddable === 'ok' && result.title) {
+          const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
+          if (titleEl && !titleEl.value.trim()) {
+            titleEl.value = result.title;
+          }
+        }
+      });
+
+      // Phase 58B: Auto-fetch Mandarin captions only when transcript box is empty and online
+      const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
+      const hasTranscript = Boolean((textEl ? textEl.value : this.pendingTranscriptText).trim());
+      const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+      if (!hasTranscript && isOnline && this.lastCaptionFetchedVideoId !== parsed.videoId) {
+        void this.fetchYouTubeCaptions(parsed.videoId, false);
+      }
+    }, 180);
+  }
+
+  private cancelInFlightCaptionFetch() {
+    if (this.captionFetchAbort) {
+      this.captionFetchAbort.abort();
+      this.captionFetchAbort = null;
+    }
+  }
+
+  private syncYouTubeCaptionBarUi(canFetch: boolean) {
+    const barEl = document.getElementById('custom-lesson-youtube-captions-bar');
+    if (!barEl) return;
+    if (!canFetch || this.createMediaKind !== 'youtube') {
+      barEl.innerHTML = '';
+      barEl.classList.add('hidden');
+      return;
+    }
+    barEl.innerHTML = renderYouTubeCaptionBar({
+      canFetch: true,
+      status: this.captionFetchStatus
+    });
+    barEl.classList.remove('hidden');
+  }
+
+  private async fetchYouTubeCaptions(videoId: string, isManual: boolean) {
+    this.cancelInFlightCaptionFetch();
+    this.lastCaptionFetchedVideoId = videoId;
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    this.captionFetchAbort = controller;
+    this.captionFetchStatus = { kind: 'loading' };
+    this.syncYouTubeCaptionBarUi(true);
+
+    const provider = getCaptionFetchProvider();
+    const result = await provider.fetchCaptions(videoId, controller?.signal);
+
+    // Ignore stale/aborted completions if user changed URL or cleared field
+    if (controller && this.captionFetchAbort !== controller) return;
+    if (controller?.signal.aborted) return;
+    this.captionFetchAbort = null;
+
+    const currentParsed = parseYouTubeUrl(this.pendingYouTubeUrl.trim());
+    if (!currentParsed || currentParsed.videoId !== videoId) return;
+
+    if (result && result.srtText.trim()) {
+      const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
+      const existingText = (textEl ? textEl.value : this.pendingTranscriptText).trim();
+      if (isManual || !existingText) {
+        this.pendingTranscriptText = result.srtText;
+        if (textEl) {
+          textEl.value = result.srtText;
+        }
+      }
+
+      if (result.title) {
+        const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
+        if (titleEl && !titleEl.value.trim()) {
+          titleEl.value = result.title;
+        }
+      }
+
+      this.captionFetchStatus = {
+        kind: 'loaded',
+        source: result.source,
+        hasEnglishTrack: result.hasEnglishTrack
+      };
+      this.syncYouTubeCaptionBarUi(true);
+      this.syncStudyFitUi();
+      if (isManual) soundEffects.play('success', true);
+      return;
+    }
+
+    this.captionFetchStatus = { kind: 'unavailable' };
+    this.syncYouTubeCaptionBarUi(true);
+  }
+
+  private syncStudyFitUi() {
+    const hostEl = document.getElementById('study-fit-card-host');
+    if (!hostEl) return;
+
+    const textEl = document.getElementById('custom-lesson-text') as HTMLTextAreaElement | null;
+    const raw = (textEl ? textEl.value : this.pendingTranscriptText).trim();
+    if (!raw) {
+      hostEl.innerHTML = '';
+      hostEl.classList.add('hidden');
+      return;
+    }
+
+    try {
+      const { srt, lineCount } = buildSrtFromPastedInput(raw);
+      if (!srt || lineCount === 0) {
+        hostEl.innerHTML = '';
+        hostEl.classList.add('hidden');
+        return;
+      }
+      const cues = parseSRT(srt);
+      if (cues.length === 0) {
+        hostEl.innerHTML = '';
+        hostEl.classList.add('hidden');
+        return;
+      }
+      const report = analyzeStudyFit(cues, {
+        durationSec: this.createMediaKind === 'audio' ? this.pendingAudioDurationSec : undefined
+      });
+      hostEl.innerHTML = renderStudyFitCard(report);
+      hostEl.classList.remove('hidden');
+    } catch {
+      hostEl.innerHTML = '';
+      hostEl.classList.add('hidden');
+    }
   }
 
   private syncAudioStatusUi() {
@@ -761,10 +985,12 @@ export class LibraryModalController {
       if (textEl) {
         textEl.value = content;
       }
+      this.pendingTranscriptText = content;
       if (statusEl) {
         statusEl.textContent = `Loaded "${file.name}" · ${cueSummary}`;
         statusEl.classList.remove('hidden');
       }
+      this.syncStudyFitUi();
       soundEffects.play('success', true);
     };
     reader.readAsText(file);
@@ -826,10 +1052,15 @@ export class LibraryModalController {
         );
       }
 
+      this.cancelInFlightCaptionFetch();
       this.pendingAudioFile = null;
       this.pendingVideoFile = null;
       this.pendingAudioDurationSec = undefined;
       this.pendingYouTubeUrl = '';
+      this.pendingTranscriptText = '';
+      this.lastYouTubePreExam = null;
+      this.lastCaptionFetchedVideoId = '';
+      this.captionFetchStatus = { kind: 'idle' };
       this.createMediaKind = 'video';
       this.createError = '';
       this.activeLessonId = created.id;
@@ -871,6 +1102,20 @@ export class LibraryModalController {
     this.modal?.setAttribute('aria-hidden', 'false');
   }
 
+  openClassicFilmsShowcase() {
+    this.filterState = {
+      query: '',
+      format: 'all',
+      hskBand: 'all',
+      fullSubtitlesOnly: false
+    };
+    this.filtersExpanded = false;
+    this.open('curated');
+    if (this.modal) {
+      this.modal.scrollTop = 0;
+    }
+  }
+
   close() {
     if (this.isOpen) soundEffects.play('sheetClose', true);
     this.isOpen = false;
@@ -902,6 +1147,7 @@ export class LibraryModalController {
           alt="${escapeHtml(lesson.title)}"
           class="lesson-art-img"
           loading="lazy"
+          decoding="async"
           referrerpolicy="no-referrer"
           onerror="this.style.display='none'"
         />
@@ -1004,13 +1250,18 @@ export class LibraryModalController {
     if (filterBar) {
       filterBar.classList.toggle('hidden', this.activeView !== 'curated');
     }
+    const importSlot = document.getElementById('library-curated-import-slot');
+    if (importSlot) {
+      importSlot.classList.toggle('hidden', this.activeView !== 'curated');
+    }
     if (this.activeView === 'curated' && this.filterHostEl) {
       const filtered = this.getFilteredCuratedLessons();
       this.filterHostEl.innerHTML = renderCatalogFilterBar({
         state: this.filterState,
         formatCounts: computeFormatCounts(this.catalogEntries),
         resultCount: filtered.length,
-        totalCount: this.catalogEntries.length
+        totalCount: this.catalogEntries.length,
+        filtersExpanded: this.filtersExpanded
       });
     }
 
@@ -1075,6 +1326,7 @@ export class LibraryModalController {
             autocomplete="off"
           />
           <div id="custom-lesson-youtube-preview" class="youtube-url-preview hidden"></div>
+          <div id="custom-lesson-youtube-captions-bar" class="youtube-caption-bar hidden"></div>
         </div>
 
         <div
@@ -1117,8 +1369,10 @@ export class LibraryModalController {
             rows="6"
             class="custom-lesson-textarea"
             placeholder="${escapeHtml(copy.textareaPlaceholder)}"
-          ></textarea>
+          >${escapeHtml(this.pendingTranscriptText)}</textarea>
         </div>
+
+        <div id="study-fit-card-host" class="hidden"></div>
 
         <div id="custom-lesson-error" class="${this.createError ? '' : 'hidden'} text-xs text-[var(--status-danger)]">
           ${escapeHtml(this.createError)}
@@ -1132,6 +1386,7 @@ export class LibraryModalController {
         </div>
       `;
       this.syncYouTubePreviewUi();
+      this.syncStudyFitUi();
       return;
     }
 
@@ -1195,13 +1450,78 @@ export class LibraryModalController {
     this.renderCuratedCardsOnly();
   }
 
+  private renderCinemaPosterCard(lesson: CuratedLesson): string {
+    const watch = progressStore.getLessonProgress(lesson.id);
+    const hasProgress = watch !== null && watch.percent > 0;
+    const isActive = lesson.id === this.activeLessonId;
+    const offlineEntry = offlinePackStore.getOfflinePackStatus(lesson.id);
+
+    const progressStrip = hasProgress
+      ? `<div class="lesson-art-progress" aria-label="${watch!.percent}% watched"><div class="lesson-art-progress-fill" style="width:${watch!.percent}%"></div></div>`
+      : '';
+
+    const coverContent = lesson.coverImage
+      ? `
+        <img
+          src="${escapeHtml(lesson.coverImage)}"
+          alt="${escapeHtml(lesson.title)}"
+          class="lesson-art-img"
+          loading="lazy"
+          decoding="async"
+          referrerpolicy="no-referrer"
+          onerror="this.style.display='none'"
+        />
+        <div class="cinema-poster-scrim" aria-hidden="true"></div>
+      `
+      : renderBenchmarkCoverSvg();
+
+    const metaBits = [
+      lesson.durationLabel ? escapeHtml(lesson.durationLabel) : null,
+      escapeHtml(lesson.level),
+      `${lesson.lineCount.toLocaleString()} lines`
+    ].filter(Boolean);
+
+    const actionOverlay = isActive
+      ? `<span class="cinema-poster-cue is-playing">Playing</span>`
+      : `<span class="cinema-poster-cue is-watch"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" /></svg><span>Watch</span></span>`;
+
+    const resumeMeta =
+      !isActive && hasProgress && watch!.lastTimeSec > 4 && watch!.percent < 96
+        ? `<span class="cinema-poster-resume tabular-nums">Resume ${formatClockTime(watch!.lastTimeSec)}</span>`
+        : '';
+
+    return `
+      <div
+        class="cinema-poster-card ${isActive ? 'is-active' : ''}"
+        data-lesson-id="${escapeHtml(lesson.id)}"
+        role="button"
+        tabindex="0"
+      >
+        <div class="cinema-poster-media">
+          ${coverContent}
+          ${actionOverlay}
+          ${progressStrip}
+        </div>
+        <div class="cinema-poster-body">
+          <div class="cinema-poster-title">${escapeHtml(lesson.title)}</div>
+          <div class="cinema-poster-meta tabular-nums">${metaBits.join(' · ')}</div>
+          ${resumeMeta}
+          <div class="cinema-poster-footer">
+            ${renderOfflinePackToggle(lesson.id, offlineEntry, true)}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   private renderCuratedCardsOnly() {
     if (!this.listEl) return;
     const filtered = this.getFilteredCuratedLessons();
 
     const summaryEl = this.filterHostEl?.querySelector<HTMLElement>('.catalog-filter-summary');
+    const hasQuery = Boolean(this.filterState.query.trim());
     const hasActiveFilter =
-      Boolean(this.filterState.query.trim()) ||
+      hasQuery ||
       this.filterState.format !== 'all' ||
       this.filterState.hskBand !== 'all' ||
       this.filterState.fullSubtitlesOnly;
@@ -1210,18 +1530,10 @@ export class LibraryModalController {
       summaryEl.textContent = hasActiveFilter
         ? `${filtered.length} of ${this.catalogEntries.length}`
         : '';
-    } else if (hasActiveFilter && this.filterHostEl) {
-      const searchRow = this.filterHostEl.querySelector('.catalog-search-row');
-      if (searchRow) {
-        const span = document.createElement('span');
-        span.className = 'catalog-filter-summary tabular-nums';
-        span.textContent = `${filtered.length} of ${this.catalogEntries.length}`;
-        searchRow.appendChild(span);
-      }
     }
 
     const existingClear = this.filterHostEl?.querySelector('#btn-clear-catalog-search');
-    if (this.filterState.query.trim() && !existingClear) {
+    if (hasQuery && !existingClear) {
       const wrap = this.filterHostEl?.querySelector('.catalog-search-wrap');
       if (wrap) {
         const btn = document.createElement('button');
@@ -1232,19 +1544,104 @@ export class LibraryModalController {
         btn.textContent = '×';
         wrap.appendChild(btn);
       }
-    } else if (!this.filterState.query.trim() && existingClear) {
+    } else if (!hasQuery && existingClear) {
       existingClear.remove();
     }
 
-    this.listEl.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3.5';
     if (filtered.length === 0) {
+      this.listEl.className = 'flex flex-col gap-4';
       this.listEl.innerHTML = renderCatalogEmptyState();
       return;
     }
 
-    const showHero = !this.filterState.query.trim() && this.filterState.hskBand !== '1-2';
+    const formatById = new Map<string, CatalogMediaFormat>(
+      this.catalogEntries.map((entry) => [entry.id, entry.format])
+    );
+    const isFilmLesson = (lesson: CuratedLesson) =>
+      formatById.get(lesson.id) === 'film' || lesson.category === 'Classic Film';
+
+    const classicFilms = filtered.filter(isFilmLesson);
+    const shortLessons = filtered.filter((lesson) => formatById.get(lesson.id) === 'short');
+    const podcastLessons = filtered.filter((lesson) => formatById.get(lesson.id) === 'podcast');
+    const youtubeLessons = filtered.filter((lesson) => formatById.get(lesson.id) === 'youtube');
+    const sceneLessons = filtered.filter(
+      (lesson) =>
+        !isFilmLesson(lesson) &&
+        formatById.get(lesson.id) !== 'short' &&
+        formatById.get(lesson.id) !== 'podcast' &&
+        formatById.get(lesson.id) !== 'youtube'
+    );
+
+    if (!hasQuery && classicFilms.length > 0) {
+      const filmCountLabel =
+        classicFilms.length === 1 ? '1 Full Film' : `${classicFilms.length} Full Films`;
+      const swipeHint =
+        classicFilms.length > 1
+          ? '<span class="cinema-shelf-hint" aria-hidden="true">Swipe ›</span>'
+          : '';
+
+      const cinemaShelfHtml = `
+        <section class="cinema-shelf-section" aria-label="Classic Chinese Cinema">
+          <div class="cinema-shelf-header">
+            <h3 class="cinema-shelf-title">
+              <span>Classic Chinese Cinema</span>
+              <span class="cinema-shelf-count tabular-nums">· ${filmCountLabel}</span>
+            </h3>
+            ${swipeHint}
+          </div>
+          <div id="classic-cinema-shelf" class="cinema-poster-shelf" role="list">
+            ${classicFilms.map((lesson) => this.renderCinemaPosterCard(lesson)).join('')}
+          </div>
+        </section>
+      `;
+
+      const renderGridSection = (title: string, ariaLabel: string, items: CuratedLesson[]) =>
+        items.length > 0
+          ? `
+            <section class="library-section" aria-label="${escapeHtml(ariaLabel)}">
+              <div class="cinema-shelf-header">
+                <h3 class="cinema-shelf-title">
+                  <span>${escapeHtml(title)}</span>
+                  <span class="cinema-shelf-count tabular-nums">· ${items.length}</span>
+                </h3>
+              </div>
+              <div class="library-scenes-grid">
+                ${items.map((lesson) => this.renderCoverArtwork(lesson, false)).join('')}
+              </div>
+            </section>
+          `
+          : '';
+
+      const shortsSectionHtml = renderGridSection(
+        'Classic Animation Shorts',
+        'Classic Animation Shorts',
+        shortLessons
+      );
+      const youtubeSectionHtml = renderGridSection(
+        'Modern Mandarin YouTube (HSK 1–4)',
+        'Modern Mandarin YouTube',
+        youtubeLessons
+      );
+      const podcastsSectionHtml = renderGridSection(
+        'Modern Mandarin Podcasts (HSK 1–3)',
+        'Modern Mandarin Podcasts',
+        podcastLessons
+      );
+      const scenesSectionHtml = renderGridSection(
+        'Short Scenes & Practice',
+        'Short Scenes and Practice',
+        sceneLessons
+      );
+
+      this.listEl.className = 'flex flex-col gap-4';
+      this.listEl.innerHTML = `${cinemaShelfHtml}${youtubeSectionHtml}${shortsSectionHtml}${podcastsSectionHtml}${scenesSectionHtml}`;
+      return;
+    }
+
+    // Active search query or non-film filter view: clean responsive 2-column grid
+    this.listEl.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3.5';
     this.listEl.innerHTML = filtered
-      .map((lesson) => this.renderCoverArtwork(lesson, Boolean(lesson.featured && showHero)))
+      .map((lesson) => this.renderCoverArtwork(lesson, false))
       .join('');
   }
 }

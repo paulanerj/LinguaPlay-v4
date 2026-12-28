@@ -1,7 +1,7 @@
 {
   "name": "linguaplay-core",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.9.1",
   "type": "module",
   "scripts": {
     "predev": "node build_lexicon.cjs",
@@ -14,6 +14,7 @@
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "test:e2e": "playwright test",
     "curate:verify": "node scripts/content-factory/verify-streams.mjs",
+    "curate:verify-youtube": "node scripts/content-factory/verify-youtube.mjs",
     "curate:media": "node scripts/content-factory/transcribe-media.mjs"
   },
   "dependencies": {

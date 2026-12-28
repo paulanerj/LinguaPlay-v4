@@ -109,17 +109,24 @@ describe('Phase 55: Verified Catalog Registry & Deterministic Filtering', () => 
 
     // Format filter
     const films = filterCatalog(entries, { format: 'film' });
-    expect(films).toHaveLength(5);
+    expect(films).toHaveLength(9);
 
-    // Full Subtitles Only + Classic Film returns all 5 promoted full-subtitle films
+    // Full Subtitles Only + Classic Film returns all 9 promoted full-subtitle films
     const fullFilms = filterCatalog(entries, { format: 'film', fullSubtitlesOnly: true });
-    expect(fullFilms.map((e) => e.id)).toEqual([
-      'princess_iron_fan',
-      'street_angel',
-      'spring_in_a_small_town',
-      'shizijietou',
-      'song_at_midnight'
-    ]);
+    expect(fullFilms.map((e) => e.id)).toEqual(
+      expect.arrayContaining([
+        'princess_iron_fan',
+        'street_angel',
+        'spring_in_a_small_town',
+        'shizijietou',
+        'song_at_midnight',
+        'children_of_troubled_times',
+        'plunder_of_peach_and_plum',
+        'crows_and_sparrows',
+        'spring_river_flows_east_1'
+      ])
+    );
+    expect(fullFilms).toHaveLength(9);
 
     // And Full Subtitles Only still filters out any starter-only entry cleanly
     const withStarterFixture: CatalogEntry[] = [
@@ -131,7 +138,7 @@ describe('Phase 55: Verified Catalog Registry & Deterministic Filtering', () => 
       fullSubtitlesOnly: true
     });
     expect(filteredWithFixture.some((e) => e.id === 'draft_starter_film')).toBe(false);
-    expect(filteredWithFixture).toHaveLength(5);
+    expect(filteredWithFixture).toHaveLength(9);
 
     // HSK 1–2 band returns beginner-accessible lessons
     const hsk12 = filterCatalog(entries, { hskBand: '1-2' });
@@ -145,9 +152,11 @@ describe('Phase 55: Verified Catalog Registry & Deterministic Filtering', () => 
 
     const counts = computeFormatCounts(entries);
     expect(counts.all).toBe(entries.length);
-    expect(counts.film).toBe(5);
+    expect(counts.film).toBe(9);
+    expect(counts.short).toBe(4);
+    expect(counts.podcast).toBe(3);
+    expect(counts.youtube).toBe(4);
     expect(counts.scene).toBeGreaterThanOrEqual(5);
-    expect(counts.podcast).toBe(0);
   });
 
   test('loadVerifiedCatalog caches network manifest and falls back cleanly to cache then baseline', async () => {
@@ -314,6 +323,127 @@ describe('Phase 56: AI Content Factory Quality Gate & Chunk Stitcher', () => {
       expect(audit.repetitionLoops).toHaveLength(0);
       expect(audit.recommendedCoverage).toBe('full');
     }
+  });
+
+  test('v0.8.0 Wave 1: approves all 3 Classic Shorts and 3 HSK 1-3 Modern Mandarin Podcasts with posters & full SRTs', () => {
+    const catalogJsonPath = path.resolve(process.cwd(), 'public/data/catalog.json');
+    const manifest = validateCatalogManifest(JSON.parse(fs.readFileSync(catalogJsonPath, 'utf8')))!;
+
+    const wave1Targets = [
+      { id: 'where_is_mama', format: 'short', durationSec: 902, minLines: 60 },
+      { id: 'fishing_child', format: 'short', durationSec: 1345, minLines: 80 },
+      { id: 'conceited_general', format: 'short', durationSec: 1418, minLines: 50 },
+      { id: 'modern_mandarin_ep1', format: 'podcast', durationSec: 518, minLines: 40 },
+      { id: 'modern_mandarin_ep2', format: 'podcast', durationSec: 467, minLines: 40 },
+      { id: 'modern_mandarin_ep3', format: 'podcast', durationSec: 627, minLines: 70 }
+    ];
+
+    for (const target of wave1Targets) {
+      const entry = manifest.entries.find((e) => e.id === target.id);
+      expect(entry).toBeDefined();
+      expect(entry?.format).toBe(target.format);
+      expect(entry?.subtitleCoverage).toBe('full');
+      expect(entry?.subtitleSource).toBe('ai-transcribed');
+      expect(entry?.streamStatus).toBe('verified');
+      expect(entry?.coverImage).toBe(`/posters/${target.id}.jpg`);
+
+      const posterDiskPath = path.resolve(process.cwd(), `public/posters/${target.id}.jpg`);
+      expect(fs.existsSync(posterDiskPath)).toBe(true);
+
+      const srtPath = path.resolve(process.cwd(), `public/data/subtitles/${target.id}.srt`);
+      const srtText = fs.readFileSync(srtPath, 'utf8');
+      const minFullLineCount = Math.min(50, Math.max(15, Math.floor(target.durationSec / 25)));
+      const audit = auditSubtitleSrt(srtText, {
+        durationSec: target.durationSec,
+        minFullLineCount
+      });
+
+      expect(audit.passed).toBe(true);
+      expect(audit.lineCount).toBeGreaterThanOrEqual(target.minLines);
+      expect(audit.hanziRatio).toBeGreaterThanOrEqual(0.8);
+      expect(audit.coverageRatio).toBeGreaterThanOrEqual(0.7);
+      expect(audit.repetitionLoops).toHaveLength(0);
+      expect(audit.recommendedCoverage).toBe('full');
+    }
+
+    // Zero untranscribed starter stubs published in catalog.json
+    expect(manifest.entries.every((e) => e.subtitleCoverage === 'full')).toBe(true);
+  });
+
+  test('v0.8.1 Wave 2 + v0.9.0 YouTube Pack: approves all 5 promoted Classic Films & Short with posters, full SRTs, and 26 total full entries', () => {
+    const catalogJsonPath = path.resolve(process.cwd(), 'public/data/catalog.json');
+    const manifest = validateCatalogManifest(JSON.parse(fs.readFileSync(catalogJsonPath, 'utf8')))!;
+    expect(manifest.entries).toHaveLength(26);
+
+    const wave2Targets = [
+      { id: 'little_carp_dragon_gate', format: 'short', durationSec: 1091, minLines: 150 },
+      { id: 'children_of_troubled_times', format: 'film', durationSec: 5360, minLines: 400 },
+      { id: 'plunder_of_peach_and_plum', format: 'film', durationSec: 6167, minLines: 450 },
+      { id: 'crows_and_sparrows', format: 'film', durationSec: 6673, minLines: 1000 },
+      { id: 'spring_river_flows_east_1', format: 'film', durationSec: 5766, minLines: 500 }
+    ];
+
+    for (const target of wave2Targets) {
+      const entry = manifest.entries.find((e) => e.id === target.id);
+      expect(entry).toBeDefined();
+      expect(entry?.format).toBe(target.format);
+      expect(entry?.subtitleCoverage).toBe('full');
+      expect(entry?.subtitleSource).toBe('ai-transcribed');
+      expect(entry?.streamStatus).toBe('verified');
+      expect(entry?.coverImage).toBe(`/posters/${target.id}.jpg`);
+
+      const posterDiskPath = path.resolve(process.cwd(), `public/posters/${target.id}.jpg`);
+      expect(fs.existsSync(posterDiskPath)).toBe(true);
+
+      const srtPath = path.resolve(process.cwd(), `public/data/subtitles/${target.id}.srt`);
+      const srtText = fs.readFileSync(srtPath, 'utf8');
+      const minFullLineCount =
+        target.durationSec < 1500
+          ? Math.min(50, Math.max(15, Math.floor(target.durationSec / 25)))
+          : 50;
+      const audit = auditSubtitleSrt(srtText, {
+        durationSec: target.durationSec,
+        minFullLineCount
+      });
+
+      expect(audit.passed).toBe(true);
+      expect(audit.lineCount).toBeGreaterThanOrEqual(target.minLines);
+      expect(audit.hanziRatio).toBeGreaterThanOrEqual(0.8);
+      expect(audit.coverageRatio).toBeGreaterThanOrEqual(0.7);
+      expect(audit.repetitionLoops).toHaveLength(0);
+      expect(audit.recommendedCoverage).toBe('full');
+    }
+
+    // Zero untranscribed starter stubs published in catalog.json
+    expect(manifest.entries.every((e) => e.subtitleCoverage === 'full')).toBe(true);
+  });
+
+  test('v0.8.0 Production PWA: vercel.json configures immutable caching, UTF-8 subtitles, fresh SW, and static-safe SPA fallback', () => {
+    const vercelPath = path.resolve(process.cwd(), 'vercel.json');
+    const vercelCfg = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
+
+    expect(vercelCfg.buildCommand).toBe('npm run build');
+    expect(vercelCfg.outputDirectory).toBe('dist');
+    expect(Array.isArray(vercelCfg.headers)).toBe(true);
+    expect(Array.isArray(vercelCfg.rewrites)).toBe(true);
+
+    const sources = vercelCfg.headers.map((h: { source: string }) => h.source);
+    expect(sources).toEqual(
+      expect.arrayContaining([
+        '/assets/(.*)',
+        '/posters/(.*)',
+        '/data/subtitles/(.*)',
+        '/sw.js',
+        '/manifest.webmanifest'
+      ])
+    );
+
+    const spaRewrite = vercelCfg.rewrites.find((r: { destination: string }) => r.destination === '/index.html');
+    expect(spaRewrite).toBeDefined();
+    expect(spaRewrite.source).toContain('api/');
+    expect(spaRewrite.source).toContain('assets/');
+    expect(spaRewrite.source).toContain('data/');
+    expect(spaRewrite.source).toContain('posters/');
   });
 
   test('honestly classifies a short opening-scene .srt as starter coverage', () => {

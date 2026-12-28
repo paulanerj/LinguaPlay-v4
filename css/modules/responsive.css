@@ -109,6 +109,13 @@
     gap: 8px;
   }
 
+  @media (display-mode: standalone) {
+    #controls-bar {
+      height: calc(48px + env(safe-area-inset-top, 0px));
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+  }
+
   .desktop-only,
   .desktop-tablet-only {
     display: none !important;

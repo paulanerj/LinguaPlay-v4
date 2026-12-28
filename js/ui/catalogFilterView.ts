@@ -1,8 +1,8 @@
 /**
- * PURPOSE: Phase 55 — Isolated Curated Library Search & Multi-Dimensional Filter Bar UI.
- * WHY THIS EXISTS: Keeps scalable 100+ catalog discovery (instant search, format tabs,
- *                  HSK 1–6 band filters, and Full Subtitles Only toggle) cleanly separated
- *                  from catalog filtering logic in js/engine/catalogRegistry.ts.
+ * PURPOSE: Phase 55 + v0.7.1 — Isolated Curated Library Compact Search & Collapsible Filters UI.
+ * WHY THIS EXISTS: Keeps the top of Curated Library to 1 compact Search + Filters row so the
+ *                  above-the-fold Classic Chinese Cinema poster shelf appears immediately on mobile,
+ *                  while still exposing full Format, HSK 1–6, and Full Subtitles Only controls on tap.
  */
 
 import {
@@ -17,6 +17,7 @@ export interface CatalogFilterRenderParams {
   formatCounts: Record<'all' | CatalogMediaFormat, number>;
   resultCount: number;
   totalCount: number;
+  filtersExpanded: boolean;
 }
 
 const FORMAT_ITEMS: Array<{ key: 'all' | CatalogMediaFormat; label: string }> = [
@@ -35,13 +36,18 @@ const HSK_ITEMS: Array<{ key: CatalogHskBand; label: string }> = [
   { key: '5-6', label: 'HSK 5–6' }
 ];
 
+export function countActiveSecondaryFilters(state: Required<CatalogFilterCriteria>): number {
+  let count = 0;
+  if (state.format !== 'all') count += 1;
+  if (state.hskBand !== 'all') count += 1;
+  if (state.fullSubtitlesOnly) count += 1;
+  return count;
+}
+
 export function renderCatalogFilterBar(params: CatalogFilterRenderParams): string {
-  const { state, formatCounts, resultCount, totalCount } = params;
-  const hasActiveFilter =
-    Boolean(state.query.trim()) ||
-    state.format !== 'all' ||
-    state.hskBand !== 'all' ||
-    state.fullSubtitlesOnly;
+  const { state, formatCounts, resultCount, totalCount, filtersExpanded } = params;
+  const activeSecondaryCount = countActiveSecondaryFilters(state);
+  const hasActiveFilter = Boolean(state.query.trim()) || activeSecondaryCount > 0;
 
   const formatButtons = FORMAT_ITEMS.filter(
     (item) => item.key === 'all' || (formatCounts[item.key] || 0) > 0
@@ -90,9 +96,10 @@ export function renderCatalogFilterBar(params: CatalogFilterRenderParams): strin
     `
     : '';
 
+  const filtersLabel = activeSecondaryCount > 0 ? `Filters (${activeSecondaryCount})` : 'Filters';
   const summaryHtml = hasActiveFilter
     ? `<span class="catalog-filter-summary tabular-nums">${resultCount} of ${totalCount}</span>`
-    : '';
+    : `<span class="catalog-filter-summary tabular-nums"></span>`;
 
   return `
     <div class="catalog-filter-shell">
@@ -124,30 +131,61 @@ export function renderCatalogFilterBar(params: CatalogFilterRenderParams): strin
           />
           ${clearBtnHtml}
         </div>
-        ${summaryHtml}
+        <button
+          id="btn-toggle-catalog-filters"
+          type="button"
+          class="catalog-filters-toggle-btn ${filtersExpanded ? 'is-expanded' : ''} ${activeSecondaryCount > 0 ? 'has-active-filters' : ''}"
+          aria-expanded="${filtersExpanded}"
+          aria-controls="catalog-filters-drawer"
+          aria-label="Toggle format and HSK filters"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="21" x2="14" y1="4" y2="4" /><line x1="10" x2="3" y1="4" y2="4" />
+            <line x1="21" x2="12" y1="12" y2="12" /><line x1="8" x2="3" y1="12" y2="12" />
+            <line x1="21" x2="16" y1="20" y2="20" /><line x1="12" x2="3" y1="20" y2="20" />
+            <line x1="14" x2="14" y1="2" y2="6" /><line x1="8" x2="8" y1="10" y2="14" />
+            <line x1="16" x2="16" y1="18" y2="22" />
+          </svg>
+          <span class="tabular-nums">${filtersLabel}</span>
+        </button>
       </div>
 
-      <div class="catalog-format-row" role="group" aria-label="Filter by format">
-        ${formatButtons}
-      </div>
-
-      <div class="catalog-secondary-row">
-        <div class="catalog-hsk-group" role="group" aria-label="Filter by HSK level">
-          ${hskButtons}
+      <div id="catalog-filters-drawer" class="catalog-filters-drawer ${filtersExpanded ? '' : 'hidden'}">
+        <div class="catalog-format-row" role="group" aria-label="Filter by format">
+          ${formatButtons}
         </div>
-        <label class="catalog-fullsubs-toggle" for="toggle-full-subtitles-only">
-          <input
-            id="toggle-full-subtitles-only"
-            type="checkbox"
-            class="studio-switch-input"
-            ${state.fullSubtitlesOnly ? 'checked' : ''}
-            aria-label="Show full subtitles only"
-          />
-          <span class="studio-switch-track" aria-hidden="true">
-            <span class="studio-switch-thumb"></span>
-          </span>
-          <span class="catalog-fullsubs-label">Full Subtitles Only</span>
-        </label>
+
+        <div class="catalog-secondary-row">
+          <div class="catalog-hsk-group" role="group" aria-label="Filter by HSK level">
+            ${hskButtons}
+          </div>
+          <div class="catalog-secondary-tail">
+            <label class="catalog-fullsubs-toggle" for="toggle-full-subtitles-only">
+              <input
+                id="toggle-full-subtitles-only"
+                type="checkbox"
+                class="studio-switch-input"
+                ${state.fullSubtitlesOnly ? 'checked' : ''}
+                aria-label="Show full subtitles only"
+              />
+              <span class="studio-switch-track" aria-hidden="true">
+                <span class="studio-switch-thumb"></span>
+              </span>
+              <span class="catalog-fullsubs-label">Full Subtitles Only</span>
+            </label>
+            ${summaryHtml}
+          </div>
+        </div>
       </div>
     </div>
   `;

@@ -1,0 +1,289 @@
+1
+00:00:01,000 --> 00:00:05,000
+王小姐二十五岁，
+Miss Wang is twenty-five years old,
+
+2
+00:00:05,000 --> 00:00:09,000
+住在北京。
+and lives in Beijing.
+
+3
+00:00:09,000 --> 00:00:14,000
+她的妈妈五十岁，
+Her mother is fifty years old,
+
+4
+00:00:14,000 --> 00:00:19,000
+爸爸五十三岁。
+and her father is fifty-three years old.
+
+5
+00:00:19,000 --> 00:00:23,000
+他们都是老师，
+They are both teachers,
+
+6
+00:00:23,000 --> 00:00:27,000
+在学校工作。
+working at a school.
+
+7
+00:00:27,000 --> 00:00:32,000
+王小姐是医生，
+Miss Wang is a doctor,
+
+8
+00:00:32,000 --> 00:00:37,000
+她在医院工作。
+working at a hospital.
+
+9
+00:00:37,000 --> 00:00:42,000
+每天工作八小时。
+She works eight hours a day.
+
+10
+00:00:42,000 --> 00:00:46,000
+王小姐很漂亮，
+Miss Wang is very pretty,
+
+11
+00:00:46,000 --> 00:00:52,000
+她很喜欢她的工作。
+and she loves her job.
+
+12
+00:00:52,000 --> 00:00:58,000
+同事都很喜欢她。
+Her colleagues all like her very much.
+
+13
+00:00:58,000 --> 00:01:04,000
+星期一，王小姐早上八点
+On Monday at eight in the morning,
+
+14
+00:01:04,000 --> 00:01:09,000
+去医院上班。
+Miss Wang goes to work at the hospital.
+
+15
+00:01:09,000 --> 00:01:14,000
+医院里有很多人。
+There are many people in the hospital.
+
+16
+00:01:14,000 --> 00:01:20,000
+下午，她和同事说再见，
+In the afternoon, she says goodbye to her colleagues,
+
+17
+00:01:20,000 --> 00:01:24,000
+回家吃饭。
+and goes home to eat.
+
+18
+00:01:24,000 --> 00:01:27,000
+星期二，下雨。
+On Tuesday, it rains.
+
+19
+00:01:27,000 --> 00:01:31,000
+天气不好，
+The weather is bad,
+
+20
+00:01:31,000 --> 00:01:36,000
+医院里没有很多人。
+and there are not many people in the hospital.
+
+21
+00:01:36,000 --> 00:01:43,000
+王小姐今天的工作不多。
+Miss Wang does not have much work today.
+
+22
+00:01:43,000 --> 00:01:49,000
+她在和同事说话。
+She is talking with her colleagues.
+
+23
+00:01:49,000 --> 00:01:54,000
+同事说她有一只猫。
+A colleague says she has a cat.
+
+24
+00:01:54,000 --> 00:02:01,000
+星期三下午五点，
+On Wednesday at five in the afternoon,
+
+25
+00:02:01,000 --> 00:02:06,000
+她和朋友去看电影。
+she goes to the cinema with her friends.
+
+26
+00:02:06,000 --> 00:02:11,000
+她们都爱看电影。
+They all love watching movies.
+
+27
+00:02:11,000 --> 00:02:18,000
+七点她们去饭店吃饭。
+At seven, they go to a restaurant for dinner.
+
+28
+00:02:18,000 --> 00:02:25,000
+饭店在电影院前面。
+The restaurant is in front of the cinema.
+
+29
+00:02:25,000 --> 00:02:32,000
+饭店的菜很好吃。
+The food at the restaurant is delicious.
+
+30
+00:02:32,000 --> 00:02:38,000
+星期四王小姐很高兴。
+On Thursday, Miss Wang is very happy.
+
+31
+00:02:38,000 --> 00:02:41,000
+天气很好，
+The weather is very good,
+
+32
+00:02:41,000 --> 00:02:47,000
+她想去商店买东西。
+and she wants to go shopping.
+
+33
+00:02:47,000 --> 00:02:51,000
+下午六点，
+At six in the afternoon,
+
+34
+00:02:51,000 --> 00:02:55,000
+她去商店买水果。
+she goes to the store to buy fruit.
+
+35
+00:02:55,000 --> 00:03:00,000
+她买了一些苹果。
+She buys some apples.
+
+36
+00:03:00,000 --> 00:03:06,000
+她很喜欢吃苹果。
+She loves eating apples.
+
+37
+00:03:06,000 --> 00:03:13,000
+星期五王小姐不工作。
+On Friday, Miss Wang does not work.
+
+38
+00:03:13,000 --> 00:03:19,000
+现在是上午十点，
+It is ten in the morning now,
+
+39
+00:03:19,000 --> 00:03:22,000
+她在睡觉。
+and she is sleeping.
+
+40
+00:03:22,000 --> 00:03:26,000
+今天很冷，
+It is very cold today,
+
+41
+00:03:26,000 --> 00:03:30,000
+她不想出门。
+and she doesn't want to go out.
+
+42
+00:03:30,000 --> 00:03:36,000
+她在家里喝茶、看书、
+She stays home drinking tea, reading,
+
+43
+00:03:36,000 --> 00:03:42,000
+学习、和朋友打电话。
+studying, and calling friends.
+
+44
+00:03:42,000 --> 00:03:50,000
+星期六王小姐不工作。
+On Saturday, Miss Wang does not work.
+
+45
+00:03:50,000 --> 00:03:56,000
+她的爸爸妈妈也不工作。
+Her parents don't work either.
+
+46
+00:03:56,000 --> 00:04:02,000
+他们去商店买东西。
+They go shopping at the store.
+
+47
+00:04:02,000 --> 00:04:07,000
+她的爸爸喜欢喝茶，
+Her father likes drinking tea,
+
+48
+00:04:07,000 --> 00:04:12,000
+他买了一些茶。
+so he buys some tea.
+
+49
+00:04:12,000 --> 00:04:17,000
+她的妈妈想买衣服。
+Her mother wants to buy clothes.
+
+50
+00:04:17,000 --> 00:04:25,000
+王小姐有很多衣服，她不想买衣服。
+Miss Wang has many clothes and doesn't want to buy any.
+
+51
+00:04:25,000 --> 00:04:33,000
+星期日，王小姐上午在医院工作，
+On Sunday, Miss Wang works at the hospital in the morning,
+
+52
+00:04:33,000 --> 00:04:39,000
+下午去学校学习。
+and goes to school to study in the afternoon.
+
+53
+00:04:39,000 --> 00:04:45,000
+学校在医院后面。
+The school is behind the hospital.
+
+54
+00:04:45,000 --> 00:04:52,000
+她每个星期在这儿学习四个小时。
+She studies here for four hours every week.
+
+55
+00:04:52,000 --> 00:04:59,000
+学校前面有一家商店。
+There is a store in front of the school.
+
+56
+00:04:59,000 --> 00:05:09,000
+商店很大，里面有很多漂亮的杯子。
+The store is very big, with many pretty cups inside.
+
+57
+00:05:09,000 --> 00:05:16,000
+王小姐问杯子多少钱。
+Miss Wang asks how much the cups cost.
+
+58
+00:05:16,000 --> 00:05:26,000
+她买了一个二十块的杯子。
+She buys a cup for twenty yuan.

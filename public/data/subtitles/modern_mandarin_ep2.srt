@@ -1,0 +1,289 @@
+1
+00:00:14,700 --> 00:00:19,700
+第二课，早，您好。
+Lesson 2: Good Morning, Hello.
+
+2
+00:00:23,300 --> 00:00:26,300
+张先生，您早。
+Good morning, Mr. Zhang.
+
+3
+00:00:29,000 --> 00:00:35,000
+早。赵小姐，好久不见，你好啊？
+Morning. Miss Zhao, long time no see. How are you?
+
+4
+00:00:37,500 --> 00:00:41,500
+很好，谢谢。您好吗？
+Very well, thank you. How are you?
+
+5
+00:00:44,000 --> 00:00:53,000
+我也很好。这是我太太，淑芳。这是赵小姐。
+I'm very well too. This is my wife, Shufang. This is Miss Zhao.
+
+6
+00:00:55,500 --> 00:00:58,500
+张太太，您好。
+Hello, Mrs. Zhang.
+
+7
+00:01:01,000 --> 00:01:04,500
+您好，赵小姐。
+Hello, Miss Zhao.
+
+8
+00:01:12,000 --> 00:01:17,000
+珍妮，大卫，你们好。
+Hello, Jenny and David.
+
+9
+00:01:19,500 --> 00:01:22,500
+你好，爱美。
+Hello, Amy.
+
+10
+00:01:25,000 --> 00:01:27,500
+天气好热啊。
+The weather is so hot.
+
+11
+00:01:30,000 --> 00:01:31,500
+是啊。
+Yes, it is.
+
+12
+00:01:34,000 --> 00:01:36,500
+你们很忙吗？
+Are you guys very busy?
+
+13
+00:01:39,000 --> 00:01:44,000
+很忙。你呢？忙不忙？
+Very busy. How about you? Are you busy?
+
+14
+00:01:46,500 --> 00:01:51,500
+我不太忙。你们去上课吗？
+I'm not too busy. Are you going to class?
+
+15
+00:01:54,000 --> 00:01:57,000
+是啊。再见。
+Yes. Goodbye.
+
+16
+00:01:59,500 --> 00:02:01,000
+再见。
+Goodbye.
+
+17
+00:02:11,000 --> 00:02:17,500
+一，早。李先生早。
+1. Morning. Good morning, Mr. Li.
+
+18
+00:02:18,500 --> 00:02:20,500
+二，赵。
+2. Zhao (surname).
+
+19
+00:02:21,500 --> 00:02:28,000
+三，小姐。赵小姐，您好。
+3. Miss. Hello, Miss Zhao.
+
+20
+00:02:29,500 --> 00:02:35,000
+四，张。谁是张先生？
+4. Zhang (surname). Who is Mr. Zhang?
+
+21
+00:02:36,000 --> 00:02:44,000
+五，好久不见。王小姐，好久不见。
+5. Long time no see. Miss Wang, long time no see.
+
+22
+00:02:46,000 --> 00:02:49,500
+好。我好忙啊。
+So / very. I am so busy.
+
+23
+00:02:51,500 --> 00:02:54,500
+久。见。
+Long (time). To see / meet.
+
+24
+00:02:56,500 --> 00:03:03,000
+六，啊。天气好冷啊。
+6. Oh (particle). The weather is so cold.
+
+25
+00:03:04,000 --> 00:03:08,500
+王先生，您是英国人啊？
+Mr. Wang, you are British?
+
+26
+00:03:10,000 --> 00:03:13,500
+是啊，我是英国人。
+Yes, I am British.
+
+27
+00:03:15,000 --> 00:03:20,000
+七，很。你很忙吗？
+7. Very. Are you very busy?
+
+28
+00:03:21,000 --> 00:03:23,500
+八，谢谢。
+8. Thank you.
+
+29
+00:03:24,500 --> 00:03:28,500
+好久不见，你好吗？
+Long time no see, how are you?
+
+30
+00:03:29,500 --> 00:03:33,000
+我很好，谢谢。
+I'm very well, thank you.
+
+31
+00:03:34,500 --> 00:03:43,500
+九，也。张先生很忙，张太太也很忙。
+9. Also. Mr. Zhang is very busy, Mrs. Zhang is also very busy.
+
+32
+00:03:45,000 --> 00:03:52,500
+十，这。这。这是什么？
+10. This. What is this?
+
+33
+00:03:53,500 --> 00:03:59,500
+十一，太太。她是我太太。
+11. Wife. She is my wife.
+
+34
+00:04:01,000 --> 00:04:07,000
+十二，你们。你们好吗？
+12. You (plural). How are you guys?
+
+35
+00:04:08,000 --> 00:04:12,500
+们。我们。他们。
+(plural suffix). We. They.
+
+36
+00:04:14,000 --> 00:04:20,000
+十三，天气。天气好热啊。
+13. Weather. The weather is so hot.
+
+37
+00:04:21,500 --> 00:04:27,000
+十四，热。你热不热？
+14. Hot. Are you hot?
+
+38
+00:04:28,500 --> 00:04:34,500
+十五，忙。我不太忙。
+15. Busy. I'm not too busy.
+
+39
+00:04:36,000 --> 00:04:41,500
+十六，太。天气太热。
+16. Too. The weather is too hot.
+
+40
+00:04:42,500 --> 00:04:45,500
+十七，去。
+17. To go.
+
+41
+00:04:47,000 --> 00:04:55,000
+十八，上课。你去上课啊？是啊。
+18. To attend class. Are you going to class? Yes.
+
+42
+00:04:56,000 --> 00:05:02,500
+十九，再见。李小姐，再见。
+19. Goodbye. Goodbye, Miss Li.
+
+43
+00:05:15,500 --> 00:05:21,500
+二十，冷。你冷不冷？
+20. Cold. Are you cold?
+
+44
+00:05:33,500 --> 00:05:38,500
+一，我很忙。
+1. I am very busy.
+
+45
+00:05:39,500 --> 00:05:43,000
+我不忙。
+I am not busy.
+
+46
+00:05:44,500 --> 00:05:51,000
+一，赵先生很高，赵太太不高。
+1. Mr. Zhao is very tall, Mrs. Zhao is not tall.
+
+47
+00:05:52,500 --> 00:05:58,500
+二，他们很热，我们不热。
+2. They are very hot, we are not hot.
+
+48
+00:06:00,000 --> 00:06:04,000
+张先生不太忙。
+Mr. Zhang is not too busy.
+
+49
+00:06:05,500 --> 00:06:14,000
+一，我很热，你不热吗？我不太热。
+1. I'm very hot, aren't you hot? I'm not too hot.
+
+50
+00:06:15,500 --> 00:06:22,500
+二，王小姐很高，我不太高。
+2. Miss Wang is very tall, I'm not too tall.
+
+51
+00:06:24,000 --> 00:06:30,500
+你很忙，我也很忙。
+You are very busy, I am also very busy.
+
+52
+00:06:32,000 --> 00:06:39,500
+天气不冷也不热。
+The weather is neither cold nor hot.
+
+53
+00:06:41,000 --> 00:06:46,500
+一，她不热，我也不热。
+1. She is not hot, I am not hot either.
+
+54
+00:06:47,500 --> 00:06:52,500
+二，她很忙，也很累。
+2. She is very busy and also very tired.
+
+55
+00:06:53,500 --> 00:06:58,000
+二，你热不热？
+2. Are you hot or not?
+
+56
+00:06:59,500 --> 00:07:09,500
+一，李小姐累不累？李小姐不太累。
+1. Is Miss Li tired? Miss Li is not too tired.
+
+57
+00:07:10,500 --> 00:07:20,500
+二，赵先生忙不忙？赵先生很忙。
+2. Is Mr. Zhao busy? Mr. Zhao is very busy.
+
+58
+00:07:22,000 --> 00:07:30,500
+三，您好不好？我很好，您呢？
+3. How are you? I'm very well, and you?

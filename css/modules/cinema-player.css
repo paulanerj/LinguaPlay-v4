@@ -43,18 +43,70 @@
 }
 
 .cinema-stage-heading {
-  max-width: 82%;
+  max-width: 86%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.cinema-stage-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 3px 9px 3px 6px;
+  margin-left: -6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.96);
+  cursor: pointer;
+  pointer-events: none;
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle),
+              color var(--duration-fast) var(--ease-settle);
+}
+
+#video-surface.hud-visible .cinema-stage-switcher,
+#video-surface.is-paused .cinema-stage-switcher {
+  pointer-events: auto;
+}
+
+.cinema-stage-switcher:hover,
+.cinema-stage-switcher:focus-visible {
+  background: rgba(11, 15, 23, 0.58);
+  border-color: rgba(255, 255, 255, 0.22);
+  outline: none;
+}
+
+.cinema-stage-switcher:active {
+  background: rgba(11, 15, 23, 0.78);
 }
 
 .cinema-stage-title {
   font-family: var(--font-display);
   font-size: 0.875rem;
   font-weight: 600;
-  color: rgba(248, 250, 252, 0.96);
+  color: inherit;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  min-width: 0;
+}
+
+.cinema-stage-chevron {
+  flex-shrink: 0;
+  opacity: 0.8;
+  transition: transform var(--duration-fast) var(--ease-settle),
+              opacity var(--duration-fast) var(--ease-settle);
+}
+
+.cinema-stage-switcher:hover .cinema-stage-chevron {
+  opacity: 1;
+  transform: translateY(1px);
 }
 
 .cinema-stage-meta {
@@ -64,6 +116,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 /* Frosted Center Play Button (Visible when paused) */

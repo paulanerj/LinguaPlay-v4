@@ -1050,5 +1050,352 @@
   }
 }
 
+/* ==========================================================================
+   v0.7.1: Above-the-Fold Classic Chinese Cinema Horizontal Poster Shelf
+   ========================================================================== */
+
+.cinema-shelf-section,
+.library-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cinema-shelf-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cinema-shelf-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cinema-shelf-count {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.cinema-shelf-hint {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cinema-poster-shelf {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding-bottom: 4px;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.cinema-poster-card {
+  flex: 0 0 222px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-settle),
+    transform var(--duration-fast) var(--ease-settle),
+    background-color var(--duration-fast) var(--ease-settle);
+}
+
+.cinema-poster-card:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--surface-hover);
+  transform: translateY(-1px);
+}
+
+.cinema-poster-card.is-active {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-primary) 40%, transparent);
+}
+
+.cinema-poster-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(135deg, #111827 0%, #1e293b 55%, #0f172a 100%);
+  overflow: hidden;
+}
+
+.cinema-poster-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(5, 8, 17, 0.78) 0%, rgba(5, 8, 17, 0.14) 55%, transparent 100%);
+  pointer-events: none;
+}
+
+.cinema-poster-cue {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.cinema-poster-cue.is-playing {
+  background: var(--accent-primary);
+  color: #0b0f17;
+}
+
+.cinema-poster-cue.is-watch {
+  background: rgba(11, 15, 23, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(248, 250, 252, 0.95);
+}
+
+.cinema-poster-card:hover .cinema-poster-cue.is-watch {
+  background: rgba(248, 250, 252, 0.94);
+  border-color: transparent;
+  color: #0b0f17;
+}
+
+.cinema-poster-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cinema-poster-title {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.1em;
+}
+
+.cinema-poster-meta {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cinema-poster-resume {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--accent-primary);
+}
+
+.cinema-poster-footer {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.library-scenes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 767px) {
+  .cinema-poster-shelf {
+    gap: 10px;
+    scrollbar-width: none;
+  }
+
+  .cinema-poster-shelf::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cinema-poster-card {
+    flex: 0 0 210px;
+  }
+
+  .library-scenes-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+/* ==========================================================================
+   Phase 58A: Study Fit Pre-Examination Card & Live YouTube Embed Status
+   ========================================================================== */
+
+.youtube-preexam-status {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.youtube-preexam-status.is-checking,
+.youtube-preexam-status.is-offline {
+  color: var(--text-muted);
+}
+
+.youtube-preexam-status.is-ok {
+  color: var(--fit-sweet-fg);
+}
+
+.youtube-preexam-status.is-blocked {
+  color: var(--fit-warn-fg);
+}
+
+.study-fit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--fit-surface);
+  border: 1px solid var(--fit-border);
+  border-left-width: 3px;
+  min-width: 0;
+}
+
+.study-fit-card.is-sweet-spot {
+  border-color: var(--fit-sweet-border);
+  border-left-color: var(--fit-sweet-fg);
+}
+
+.study-fit-card.is-review {
+  border-color: var(--fit-review-border);
+  border-left-color: var(--fit-review-fg);
+}
+
+.study-fit-card.is-stretch {
+  border-color: var(--fit-stretch-border);
+  border-left-color: var(--fit-stretch-fg);
+}
+
+.study-fit-card.is-warning {
+  border-color: var(--fit-warn-border);
+  border-left-color: var(--fit-warn-fg);
+}
+
+.study-fit-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.study-fit-verdict {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.study-fit-card.is-sweet-spot .study-fit-verdict {
+  color: var(--fit-sweet-fg);
+}
+
+.study-fit-card.is-review .study-fit-verdict {
+  color: var(--fit-review-fg);
+}
+
+.study-fit-card.is-stretch .study-fit-verdict {
+  color: var(--fit-stretch-fg);
+}
+
+.study-fit-card.is-warning .study-fit-verdict {
+  color: var(--fit-warn-fg);
+}
+
+.study-fit-match {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.study-fit-metrics {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.study-fit-warning {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--fit-warn-fg);
+}
+
+.youtube-caption-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.youtube-caption-bar.hidden {
+  display: none;
+}
+
+.youtube-caption-status {
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.youtube-caption-status.is-ok {
+  color: var(--fit-sweet-fg);
+}
+
+.youtube-caption-status.is-muted {
+  color: var(--text-muted);
+}
+
 
 
