@@ -28,6 +28,7 @@ import { matchesHskTranscriptFilter } from '../engine/hskBands.ts';
 import { seekActiveExternalAdapter } from '../engineLoop.ts';
 import { getClassicFilmById } from '../data/classicFilmsManifest.ts';
 import { subtitleSyncView } from './subtitleSyncView.ts';
+import { HANZI_RE } from '../engine/sharedUtils.ts';
 
 export type TranscriptFilter = 'all' | 'iplus1' | 'saved' | 'new' | 'bookmarked' | 'hsk12' | 'hsk34' | 'hsk56';
 
@@ -983,7 +984,7 @@ export class TranscriptController {
     const tokens = getSubtitleTokens(sub);
     const unknownUnique = new Set<string>();
     for (const tok of tokens) {
-      if (!/[\u4e00-\u9fff]/.test(tok)) continue;
+      if (!HANZI_RE.test(tok)) continue;
       const res = dictionaryEngine.getEntry(tok);
       if (res.truthStatus === 'NON_LEXICAL') continue;
       if (wordStatusStore.isKnownOrIgnored(tok) || this.savedWords.has(tok)) continue;

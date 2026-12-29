@@ -12,7 +12,7 @@ import { classifyToken } from '../frequencyHeatmap.ts';
 import { getSubtitleTokens } from '../subtitleRenderer.ts';
 import { analyzeComprehension } from './comprehensibleInput.ts';
 import { convertLrcToSrt, isLrcText } from './lrcParser.ts';
-import { formatSrtTimestamp, readStorageJson, writeStorageJson } from './sharedUtils.ts';
+import { formatSrtTimestamp, HANZI_RE, readStorageJson, writeStorageJson } from './sharedUtils.ts';
 import { buildYouTubeThumbnailUrl, isValidYouTubeVideoId } from './youtubeUrlParser.ts';
 
 const STORAGE_KEY = 'linguaplay_custom_lessons_v1';
@@ -345,7 +345,7 @@ export function extractSceneVocabBriefing(
     for (const token of tokens) {
       const res = dictionaryEngine.getEntry(token);
       if (res.truthStatus === 'NON_LEXICAL') continue;
-      if (!/[\u4e00-\u9fff]/.test(token)) continue;
+      if (!HANZI_RE.test(token)) continue;
       counts.set(token, (counts.get(token) || 0) + 1);
     }
   }

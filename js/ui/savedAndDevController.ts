@@ -29,8 +29,7 @@ import { extractChineseCharacters } from '../engine/characterBreakdown.ts';
 import { prefetchHanziStrokes } from '../engine/hanziStrokeLoader.ts';
 import { WritingLabUpdate, WritingLabWidget } from './writingLabWidget.ts';
 import { getSentenceTranslation } from './translationService.ts';
-import { ankiExportView } from './ankiExportView.ts';
-import { escapeHtml } from '../engine/sharedUtils.ts';
+import { escapeHtml, HANZI_RE } from '../engine/sharedUtils.ts';
 import { seekActiveExternalAdapter } from '../engineLoop.ts';
 import { soundEffects } from './soundEffects.ts';
 
@@ -590,7 +589,7 @@ export class SavedAndDevController {
       const trans = getSentenceTranslation(sub);
       for (const tok of tokens) {
         if (mined >= 5) break;
-        if (!tok || savedSet.has(tok) || !/[\u4e00-\u9fff]/.test(tok)) continue;
+        if (!tok || savedSet.has(tok) || !HANZI_RE.test(tok)) continue;
         if (wordStatusStore.isKnownOrIgnored(tok)) continue;
         const lookup = dictionaryEngine.getEntry(tok);
         if (!lookup.entry || lookup.truthStatus === 'NON_LEXICAL') continue;
@@ -684,12 +683,14 @@ export class SavedAndDevController {
     if (mediaCardStore.getAllCards().length === 0) return;
     const currentLessonTitle =
       document.getElementById('cinema-stage-title')?.textContent?.trim() || '';
-    ankiExportView.open({
-      currentLessonTitle,
-      onExported: (note) => {
-        this.lastExportNote = note;
-        this.rerenderSaved();
-      }
+    void import('./ankiExportView.ts').then(({ ankiExportView }) => {
+      ankiExportView.open({
+        currentLessonTitle,
+        onExported: (note) => {
+          this.lastExportNote = note;
+          this.rerenderSaved();
+        }
+      });
     });
   }
 

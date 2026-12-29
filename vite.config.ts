@@ -226,6 +226,24 @@ export default defineConfig(() => {
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase/') || id.includes('node_modules/@firebase/')) {
+              return 'vendor-firebase';
+            }
+            if (id.includes('node_modules/pdfjs-dist/')) {
+              return 'vendor-pdfjs';
+            }
+            if (id.includes('node_modules/tesseract.js/') || id.includes('node_modules/tesseract.js-core/')) {
+              return 'vendor-tesseract';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

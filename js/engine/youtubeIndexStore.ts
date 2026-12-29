@@ -1,10 +1,16 @@
 /**
- * PURPOSE: Phase 59 — Verified YouTube Index Schema, Lazy Loader & Instant Filter Engine (Zero DOM).
+ * PURPOSE: Phase 59 + 60 — Verified YouTube Index Schema, Lazy Loader, Transcript Upgrade & Instant Filter Engine (Zero DOM).
  * WHY THIS EXISTS: Keeps public/data/youtube-index.json completely out of the initial client JS
  *                  bundle (0.00 kB startup bloat), validates every entry strictly against schema,
- *                  caches in memory + IndexedDB (linguaplay_yt_index_cache_v1), and executes
- *                  sub-millisecond search and multi-facet filtering strictly inside the verified index.
+ *                  tracks honest fingerprint provenance (transcript vs metadata_estimated), upgrades
+ *                  metadata-estimated entries with real client-side transcript profiles in IndexedDB,
+ *                  and executes sub-millisecond search and multi-facet filtering.
  */
+
+import { tokenTrie } from '../tokenTrie.ts';
+import { resolveTokenHskLevel } from './hskBands.ts';
+import { HANZI_RE } from './sharedUtils.ts';
+import { isValidYouTubeVideoId } from './youtubeUrlParser.ts';
 
 export const YOUTUBE_INDEX_TOPICS = [
   'daily-life',
@@ -40,6 +46,7 @@ export type YouTubeHskBand = (typeof YOUTUBE_HSK_BANDS)[number];
 export type YouTubeCaptionTrackType = 'manual_zh' | 'auto_zh';
 export type YouTubeCaptionLang = 'zh-Hans' | 'zh-Hant' | 'zh';
 export type YouTubeIndexVerdict = 'excellent' | 'good' | 'stretch';
+export type YouTubeFingerprintSource = 'transcript' | 'metadata_estimated';
 export type YouTubeHskFilterRange = 'all' | '1-2' | '3-4' | '5-6';
 export type YouTubeDurationBucket = 'all' | 'under10' | '10to20' | 'over20';
 export type YouTubeCaptionQualityFilter = 'all' | 'manual_zh';
@@ -49,6 +56,16 @@ export interface YouTubeVocabFingerprint {
   topLemmas: string[];
   uniqueWordCount: number;
   hskCounts: Record<'1' | '2' | '3' | '4' | '5' | '6' | 'other', number>;
+}
+
+export interface YouTubeTranscriptUpgrade {
+  videoId: string;
+  fingerprintSource: 'transcript';
+  hanziPurity: number;
+  cueCount: number;
+  speechPaceCpm?: number;
+  vocabFingerprint: YouTubeVocabFingerprint;
+  upgradedAt: string;
 }
 
 export interface YouTubeIndexEntry {
@@ -67,6 +84,7 @@ export interface YouTubeIndexEntry {
   topics: YouTubeIndexTopic[];
   pg13Verified: true;
   verdict: YouTubeIndexVerdict;
+  fingerprintSource: YouTubeFingerprintSource;
   vocabFingerprint: YouTubeVocabFingerprint;
   lastVerifiedAt: string;
 }
@@ -98,16 +116,18 @@ export interface LoadYouTubeIndexOptions {
   forceRefresh?: boolean;
 }
 
-const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const VALID_TOPIC_SET = new Set<string>(YOUTUBE_INDEX_TOPICS);
 const VALID_HSK_SET = new Set<string>(YOUTUBE_HSK_BANDS);
 const VALID_VERDICT_SET = new Set<string>(['excellent', 'good', 'stretch']);
 const VALID_CAPTION_TYPE_SET = new Set<string>(['manual_zh', 'auto_zh']);
 const VALID_CAPTION_LANG_SET = new Set<string>(['zh-Hans', 'zh-Hant', 'zh']);
+const VALID_FP_SOURCE_SET = new Set<string>(['transcript', 'metadata_estimated']);
+const NON_WS_RE = /\S/;
 
 const IDB_NAME = 'linguaplay_yt_index_cache_v1';
-const IDB_VERSION = 1;
+const IDB_VERSION = 2;
 const IDB_STORE = 'manifests';
+const IDB_UPGRADES_STORE = 'upgrades';
 const IDB_KEY = 'youtube_index_v1';
 const IDB_TIMEOUT_MS = 1600;
 
@@ -127,6 +147,127 @@ export function hskBandToNumber(band: YouTubeHskBand): number {
   return Number.isFinite(n) && n >= 1 && n <= 6 ? n : 3;
 }
 
+/**
+ * Pure deterministic client-side transcript fingerprint builder used when real captions
+ * arrive from /api/youtube-inspect or local curated SRT, upgrading a metadata_estimated
+ * entry to an exact transcript-backed profile.
+ */
+export function buildTranscriptUpgradeFromCues(
+  videoId: string,
+  cues: ReadonlyArray<{ text: string; start?: number; end?: number }>,
+  durationSec?: number
+): YouTubeTranscriptUpgrade | null {
+  if (!isValidYouTubeVideoId(videoId) || !Array.isArray(cues) || cues.length === 0) {
+    return null;
+  }
+
+  const hskCounts: YouTubeVocabFingerprint['hskCounts'] = {
+    '1': 0,
+    '2': 0,
+    '3': 0,
+    '4': 0,
+    '5': 0,
+    '6': 0,
+    other: 0
+  };
+
+  let hanziChars = 0;
+  let totalNonWs = 0;
+  const freq = new Map<string, number>();
+  const uniqueTokens = new Set<string>();
+  let lastEndSec = 0;
+
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    const line = String(cue?.text || '');
+    if (typeof cue?.end === 'number' && Number.isFinite(cue.end) && cue.end > lastEndSec) {
+      lastEndSec = cue.end;
+    }
+    for (const ch of line) {
+      if (NON_WS_RE.test(ch)) {
+        totalNonWs += 1;
+        if (HANZI_RE.test(ch)) hanziChars += 1;
+      }
+    }
+    const tokens = tokenTrie.segment(line);
+    for (let j = 0; j < tokens.length; j++) {
+      const tok = tokens[j];
+      if (!tok || !HANZI_RE.test(tok)) continue;
+      uniqueTokens.add(tok);
+      freq.set(tok, (freq.get(tok) || 0) + 1);
+    }
+  }
+
+  if (uniqueTokens.size === 0 || totalNonWs === 0) {
+    return null;
+  }
+
+  const hanziPurity = Number((hanziChars / totalNonWs).toFixed(4));
+  if (hanziPurity < 0.7) {
+    return null;
+  }
+
+  for (const tok of uniqueTokens) {
+    const lvl = resolveTokenHskLevel(tok);
+    if (lvl) {
+      hskCounts[String(lvl) as '1' | '2' | '3' | '4' | '5' | '6'] += 1;
+    } else {
+      hskCounts.other += 1;
+    }
+  }
+
+  const topLemmas = Array.from(freq.entries())
+    .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))
+    .map(([word]) => word)
+    .slice(0, 48);
+
+  if (topLemmas.length === 0) {
+    return null;
+  }
+
+  const effectiveDur = Math.max(durationSec && durationSec > 0 ? durationSec : 0, lastEndSec);
+  const speechPaceCpm =
+    effectiveDur >= 30
+      ? Math.max(40, Math.min(360, Math.round((hanziChars / effectiveDur) * 60)))
+      : undefined;
+
+  return {
+    videoId,
+    fingerprintSource: 'transcript',
+    hanziPurity,
+    cueCount: cues.length,
+    ...(speechPaceCpm !== undefined ? { speechPaceCpm } : {}),
+    vocabFingerprint: {
+      topLemmas,
+      uniqueWordCount: uniqueTokens.size,
+      hskCounts
+    },
+    upgradedAt: new Date().toISOString()
+  };
+}
+
+export function applyTranscriptUpgradeToEntry(
+  entry: YouTubeIndexEntry,
+  upgrade: YouTubeTranscriptUpgrade
+): YouTubeIndexEntry {
+  if (entry.videoId !== upgrade.videoId) return entry;
+  return {
+    ...entry,
+    fingerprintSource: 'transcript',
+    hanziPurity: upgrade.hanziPurity,
+    cueCount: upgrade.cueCount,
+    speechPaceCpm:
+      typeof upgrade.speechPaceCpm === 'number' && Number.isFinite(upgrade.speechPaceCpm)
+        ? upgrade.speechPaceCpm
+        : entry.speechPaceCpm,
+    vocabFingerprint: {
+      topLemmas: [...upgrade.vocabFingerprint.topLemmas],
+      uniqueWordCount: upgrade.vocabFingerprint.uniqueWordCount,
+      hskCounts: { ...upgrade.vocabFingerprint.hskCounts }
+    }
+  };
+}
+
 export function validateYouTubeIndexEntry(raw: unknown): YouTubeIndexEntry | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -136,7 +277,7 @@ export function validateYouTubeIndexEntry(raw: unknown): YouTubeIndexEntry | nul
   const channel = typeof r.channel === 'string' ? r.channel.trim() : '';
   const thumbnailUrl = typeof r.thumbnailUrl === 'string' ? r.thumbnailUrl.trim() : '';
 
-  if (!YOUTUBE_ID_RE.test(videoId) || !title || !channel) return null;
+  if (!isValidYouTubeVideoId(videoId) || !title || !channel) return null;
   if (r.pg13Verified !== true) return null;
 
   const durationSec = Number(r.durationSec);
@@ -158,6 +299,11 @@ export function validateYouTubeIndexEntry(raw: unknown): YouTubeIndexEntry | nul
   if (!VALID_CAPTION_TYPE_SET.has(captionTrackType)) return null;
   if (!VALID_CAPTION_LANG_SET.has(captionLang)) return null;
   if (!VALID_VERDICT_SET.has(verdict)) return null;
+
+  const fingerprintSource: YouTubeFingerprintSource =
+    typeof r.fingerprintSource === 'string' && VALID_FP_SOURCE_SET.has(r.fingerprintSource)
+      ? (r.fingerprintSource as YouTubeFingerprintSource)
+      : 'metadata_estimated';
 
   const rawTopics = Array.isArray(r.topics) ? r.topics : [];
   const topics = Array.from(
@@ -211,6 +357,7 @@ export function validateYouTubeIndexEntry(raw: unknown): YouTubeIndexEntry | nul
     topics,
     pg13Verified: true,
     verdict: verdict as YouTubeIndexVerdict,
+    fingerprintSource,
     vocabFingerprint: {
       topLemmas,
       uniqueWordCount: Math.round(uniqueWordCount),
@@ -328,6 +475,9 @@ function openIndexDb(): Promise<IDBDatabase | null> {
         if (!db.objectStoreNames.contains(IDB_STORE)) {
           db.createObjectStore(IDB_STORE, { keyPath: 'key' });
         }
+        if (!db.objectStoreNames.contains(IDB_UPGRADES_STORE)) {
+          db.createObjectStore(IDB_UPGRADES_STORE, { keyPath: 'videoId' });
+        }
       };
       req.onsuccess = () => finish(req.result);
       req.onerror = () => finish(null);
@@ -356,6 +506,10 @@ async function readManifestFromIdb(): Promise<YouTubeIndexManifest | null> {
     };
     const timer = setTimeout(() => finish(null), IDB_TIMEOUT_MS);
     try {
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        finish(null);
+        return;
+      }
       const tx = db.transaction(IDB_STORE, 'readonly');
       const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
       req.onsuccess = () => {
@@ -371,12 +525,12 @@ async function readManifestFromIdb(): Promise<YouTubeIndexManifest | null> {
   });
 }
 
-async function writeManifestToIdb(manifest: YouTubeIndexManifest): Promise<void> {
+async function writeManifestToIdb(manifest: YouTubeIndexManifest): Promise<boolean> {
   const db = await openIndexDb();
-  if (!db) return;
+  if (!db) return false;
   return new Promise((resolve) => {
     let settled = false;
-    const finish = () => {
+    const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -385,23 +539,111 @@ async function writeManifestToIdb(manifest: YouTubeIndexManifest): Promise<void>
       } catch {
         // Ignore
       }
-      resolve();
+      resolve(ok);
     };
-    const timer = setTimeout(finish, IDB_TIMEOUT_MS);
+    const timer = setTimeout(() => finish(false), IDB_TIMEOUT_MS);
     try {
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        finish(false);
+        return;
+      }
       const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).put({ key: IDB_KEY, manifest, cachedAt: Date.now() });
-      tx.oncomplete = finish;
-      tx.onerror = finish;
-      tx.onabort = finish;
+      const putReq = tx.objectStore(IDB_STORE).put({ key: IDB_KEY, manifest, cachedAt: Date.now() });
+      putReq.onerror = () => finish(false);
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
     } catch {
-      finish();
+      finish(false);
+    }
+  });
+}
+
+async function readUpgradesFromIdb(): Promise<YouTubeTranscriptUpgrade[]> {
+  const db = await openIndexDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (rows: YouTubeTranscriptUpgrade[]) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        db.close();
+      } catch {
+        // Ignore
+      }
+      resolve(rows);
+    };
+    const timer = setTimeout(() => finish([]), IDB_TIMEOUT_MS);
+    try {
+      if (!db.objectStoreNames.contains(IDB_UPGRADES_STORE)) {
+        finish([]);
+        return;
+      }
+      const tx = db.transaction(IDB_UPGRADES_STORE, 'readonly');
+      const req = tx.objectStore(IDB_UPGRADES_STORE).getAll();
+      req.onsuccess = () => {
+        const rawList = Array.isArray(req.result) ? req.result : [];
+        const valid = rawList.filter(
+          (item): item is YouTubeTranscriptUpgrade =>
+            Boolean(
+              item &&
+                typeof item === 'object' &&
+                isValidYouTubeVideoId((item as YouTubeTranscriptUpgrade).videoId) &&
+                (item as YouTubeTranscriptUpgrade).fingerprintSource === 'transcript' &&
+                Array.isArray((item as YouTubeTranscriptUpgrade).vocabFingerprint?.topLemmas)
+            )
+        );
+        finish(valid);
+      };
+      req.onerror = () => finish([]);
+      tx.onerror = () => finish([]);
+      tx.onabort = () => finish([]);
+    } catch {
+      finish([]);
+    }
+  });
+}
+
+async function writeUpgradeToIdb(upgrade: YouTubeTranscriptUpgrade): Promise<boolean> {
+  const db = await openIndexDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        db.close();
+      } catch {
+        // Ignore
+      }
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), IDB_TIMEOUT_MS);
+    try {
+      if (!db.objectStoreNames.contains(IDB_UPGRADES_STORE)) {
+        finish(false);
+        return;
+      }
+      const tx = db.transaction(IDB_UPGRADES_STORE, 'readwrite');
+      const req = tx.objectStore(IDB_UPGRADES_STORE).put(upgrade);
+      req.onerror = () => finish(false);
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch {
+      finish(false);
     }
   });
 }
 
 export class YouTubeIndexStore {
   private memoryManifest: YouTubeIndexManifest | null = null;
+  private memoryUpgrades = new Map<string, YouTubeTranscriptUpgrade>();
+  private upgradesHydrated = false;
   private inflight: Promise<LoadYouTubeIndexResult> | null = null;
 
   public getCachedEntries(): YouTubeIndexEntry[] {
@@ -415,7 +657,61 @@ export class YouTubeIndexStore {
 
   public clearMemoryCache(): void {
     this.memoryManifest = null;
+    this.memoryUpgrades.clear();
+    this.upgradesHydrated = false;
     this.inflight = null;
+  }
+
+  private async ensureUpgradesHydrated(): Promise<void> {
+    if (this.upgradesHydrated) return;
+    this.upgradesHydrated = true;
+    const persisted = await readUpgradesFromIdb();
+    for (let i = 0; i < persisted.length; i++) {
+      const u = persisted[i];
+      if (!this.memoryUpgrades.has(u.videoId)) {
+        this.memoryUpgrades.set(u.videoId, u);
+      }
+    }
+  }
+
+  private applyAllUpgradesToManifest(manifest: YouTubeIndexManifest): YouTubeIndexManifest {
+    if (this.memoryUpgrades.size === 0) return manifest;
+    return {
+      ...manifest,
+      entries: manifest.entries.map((entry) => {
+        const upg = this.memoryUpgrades.get(entry.videoId);
+        return upg ? applyTranscriptUpgradeToEntry(entry, upg) : entry;
+      })
+    };
+  }
+
+  /**
+   * Computes a real transcript fingerprint when live captions are loaded for an indexed
+   * YouTube video, upgrades the in-memory index entry immediately, and persists the
+   * transcript profile in IndexedDB so future Finder views display exact % Known.
+   */
+  public async upgradeEntryFromTranscript(
+    videoId: string,
+    cues: ReadonlyArray<{ text: string; start?: number; end?: number }>,
+    durationSec?: number
+  ): Promise<YouTubeIndexEntry | null> {
+    const upgrade = buildTranscriptUpgradeFromCues(videoId, cues, durationSec);
+    if (!upgrade) return null;
+
+    this.memoryUpgrades.set(videoId, upgrade);
+    void writeUpgradeToIdb(upgrade);
+
+    if (!this.memoryManifest) return null;
+    let updatedEntry: YouTubeIndexEntry | null = null;
+    this.memoryManifest = {
+      ...this.memoryManifest,
+      entries: this.memoryManifest.entries.map((entry) => {
+        if (entry.videoId !== videoId) return entry;
+        updatedEntry = applyTranscriptUpgradeToEntry(entry, upgrade);
+        return updatedEntry;
+      })
+    };
+    return updatedEntry;
   }
 
   public async loadIndex(options: LoadYouTubeIndexOptions = {}): Promise<LoadYouTubeIndexResult> {
@@ -446,6 +742,8 @@ export class YouTubeIndexStore {
     const indexUrl = options.indexUrl || '/data/youtube-index.json';
     const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch : undefined);
 
+    await this.ensureUpgradesHydrated();
+
     if (fetchImpl) {
       try {
         const res = await fetchImpl(indexUrl, {
@@ -458,12 +756,13 @@ export class YouTubeIndexStore {
           if (!ct || /application\/json|\+json/i.test(ct)) {
             const parsed = validateYouTubeIndexManifest(await res.json());
             if (parsed && parsed.entries.length > 0) {
-              this.memoryManifest = parsed;
+              const merged = this.applyAllUpgradesToManifest(parsed);
+              this.memoryManifest = merged;
               void writeManifestToIdb(parsed);
               return {
-                entries: [...parsed.entries],
+                entries: [...merged.entries],
                 source: 'network',
-                updatedAt: parsed.updatedAt || null
+                updatedAt: merged.updatedAt || null
               };
             }
           }
@@ -475,11 +774,12 @@ export class YouTubeIndexStore {
 
     const idbManifest = await readManifestFromIdb();
     if (idbManifest && idbManifest.entries.length > 0) {
-      this.memoryManifest = idbManifest;
+      const merged = this.applyAllUpgradesToManifest(idbManifest);
+      this.memoryManifest = merged;
       return {
-        entries: [...idbManifest.entries],
+        entries: [...merged.entries],
         source: 'indexeddb',
-        updatedAt: idbManifest.updatedAt || null
+        updatedAt: merged.updatedAt || null
       };
     }
 

@@ -13,6 +13,7 @@ export interface ParsedYouTubeUrl {
 }
 
 export const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+export const YOUTUBE_ID_RE = YOUTUBE_VIDEO_ID_RE;
 
 const ALLOWED_YOUTUBE_HOSTS = new Set([
   'youtube.com',
@@ -28,9 +29,14 @@ const ALLOWED_YOUTUBE_HOSTS = new Set([
 const SCHEMELESS_HOST_RE =
   /^(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)(?:\/|\?|$)/i;
 
-export function isValidYouTubeVideoId(candidate: string | null | undefined): candidate is string {
+/**
+ * Canonical strict 11-character YouTube video ID validator.
+ */
+export function isValidYouTubeVideoId(candidate: unknown): candidate is string {
   return typeof candidate === 'string' && YOUTUBE_VIDEO_ID_RE.test(candidate);
 }
+
+export const isValidYouTubeId = isValidYouTubeVideoId;
 
 /**
  * Parses YouTube timestamp formats into non-negative whole seconds:

@@ -5,6 +5,7 @@
  *                  committing to wordStatusStore.
  */
 
+import { HANZI_RE } from './sharedUtils.ts';
 import { WordStatus } from './wordStatusStore.ts';
 
 export type VocabImportFormat = 'pleco' | 'tabular' | 'plain';
@@ -25,7 +26,7 @@ export interface VocabImportDiff {
   totalParsed: number;
 }
 
-const HANZI_CHAR_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
+const HANZI_CHAR_RE = HANZI_RE;
 const HANZI_SEQ_RE = /[\u4e00-\u9fff\u3400-\u4dbf]{1,12}/g;
 const HEADER_WORDS = new Set([
   'word',

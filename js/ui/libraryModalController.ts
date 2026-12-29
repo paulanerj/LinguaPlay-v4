@@ -34,12 +34,10 @@ import {
   vercelCaptionFetchProvider,
   type YouTubePreExamResult
 } from '../engine/youtubePreExam.ts';
-import { youtubeIndexStore } from '../engine/youtubeIndexStore.ts';
 import {
   evaluateYouTubePedagogyGate,
   type PedagogyGateResult
 } from '../engine/youtubePedagogyGate.ts';
-import { submitYouTubeIndexCandidate } from '../engine/youtubeCandidateSubmit.ts';
 import { cloudSyncEngine } from '../engine/cloudSyncEngine.ts';
 import { parseSRT } from '../subtitleParser.ts';
 import { tokenTrie } from '../tokenTrie.ts';
@@ -53,20 +51,19 @@ import {
   renderYouTubePreExamPreview,
   type YouTubeCaptionFetchStatus
 } from './studyFitCardView.ts';
-import { YouTubeFinderViewController } from './youtubeFinderView.ts';
+import type { YouTubeFinderViewController } from './youtubeFinderView.ts';
 import { youtubeStageView } from './youtubeStageView.ts';
 import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
-import { escapeHtml, formatClockTime } from '../engine/sharedUtils.ts';
+import { escapeHtml, formatClockTime, HANZI_RE } from '../engine/sharedUtils.ts';
 import { parseYouTubeUrl } from '../engine/youtubeUrlParser.ts';
 import { soundEffects } from './soundEffects.ts';
-import { vocabImporterModal } from './vocabImporterModal.ts';
 
 function computeLessonKnownPercent(lesson: CuratedLesson): number | null {
   const sourceText = lesson.inlineSrt || lesson.vocabSampleText;
   if (!sourceText || !wordStatusStore.hasAnyUserProgress()) return null;
   const lines = sourceText
     .split(/\r?\n/)
-    .filter((l) => /[\u4e00-\u9fff]/.test(l));
+    .filter((l) => HANZI_RE.test(l));
   if (lines.length === 0) return null;
 
   try {
@@ -76,7 +73,7 @@ function computeLessonKnownPercent(lesson: CuratedLesson): number | null {
       const tokens = tokenTrie.segment(lines[i]);
       for (let j = 0; j < tokens.length; j++) {
         const t = tokens[j];
-        if (!/[\u4e00-\u9fff]/.test(t) || uniqueTokens.has(t)) continue;
+        if (!HANZI_RE.test(t) || uniqueTokens.has(t)) continue;
         const res = dictionaryEngine.getEntry(t);
         if (res.truthStatus === 'NON_LEXICAL') continue;
         uniqueTokens.add(t);
@@ -261,7 +258,10 @@ export class LibraryModalController {
     videoId: '',
     status: 'idle'
   };
-  private youtubeFinderView: YouTubeFinderViewController;
+  private youtubeFinderView: YouTubeFinderViewController | null = null;
+  private youtubeFinderPromise: Promise<YouTubeFinderViewController> | null = null;
+  private indexedYouTubeIds = new Set<string>();
+  private indexPrimeStarted = false;
   private onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void;
 
   constructor(onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void) {
@@ -272,23 +272,6 @@ export class LibraryModalController {
     this.listEl = document.getElementById('library-list');
     this.filterHostEl = document.getElementById('catalog-filter-bar-host');
     this.footerHost = document.getElementById('library-offline-footer-host');
-
-    this.youtubeFinderView = new YouTubeFinderViewController({
-      onLaunchYouTubeLesson: async (lesson) => {
-        await this.launchLesson(lesson);
-      },
-      onFallbackToCreate: (videoId, title) => {
-        this.activeView = 'create';
-        this.createMediaKind = 'youtube';
-        this.pendingYouTubeUrl = `https://www.youtube.com/watch?v=${videoId}`;
-        this.pendingTranscriptText = '';
-        this.renderView();
-        const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
-        if (titleEl && title) titleEl.value = title;
-      },
-      resolveCuratedYouTubeLesson: (videoId) =>
-        this.curatedLessons.find((l) => l.youtubeVideoId === videoId)
-    });
 
     audioStageView.mount();
     youtubeStageView.mount();
@@ -312,6 +295,14 @@ export class LibraryModalController {
     });
 
     document.getElementById('btn-open-library')?.addEventListener('click', () => this.open());
+    const openReadingStudioLazy = () => {
+      if (this.isOpen) this.close();
+      void import('./readingStudioView.ts').then(({ readingStudioView }) => {
+        void readingStudioView.open();
+      });
+    };
+    document.getElementById('btn-open-reading-studio')?.addEventListener('click', openReadingStudioLazy);
+    document.getElementById('btn-open-reading-studio-mobile')?.addEventListener('click', openReadingStudioLazy);
     document.getElementById('btn-cinema-switch-film')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.openClassicFilmsShowcase();
@@ -488,7 +479,9 @@ export class LibraryModalController {
       }
 
       if (target.closest('#btn-library-import-vocab')) {
-        vocabImporterModal.open('hsk');
+        void import('./vocabImporterModal.ts').then(({ vocabImporterModal }) => {
+          vocabImporterModal.open('hsk');
+        });
         return;
       }
 
@@ -614,7 +607,7 @@ export class LibraryModalController {
     wordStatusStore.subscribe(() => {
       if (!this.isOpen) return;
       if (this.activeView === 'youtube') {
-        this.youtubeFinderView.refreshIfVisible();
+        this.youtubeFinderView?.refreshIfVisible();
       } else {
         this.renderView();
       }
@@ -870,13 +863,17 @@ export class LibraryModalController {
         this.syncPromoteSeamUi();
       });
 
-      // Quietly prime verified index cache so Paste & Promote knows whether videoId is already indexed
-      if (youtubeIndexStore.getCachedEntries().length === 0) {
-        void youtubeIndexStore.loadIndex().then(() => {
-          if (this.isOpen && this.activeView === 'create' && this.createMediaKind === 'youtube') {
-            this.syncPromoteSeamUi();
-          }
-        });
+      // Quietly prime verified index cache (lazy chunk) so Paste & Promote knows whether videoId is already indexed
+      if (!this.indexPrimeStarted) {
+        this.indexPrimeStarted = true;
+        void import('../engine/youtubeIndexStore.ts').then(({ youtubeIndexStore }) =>
+          youtubeIndexStore.loadIndex().then((res) => {
+            this.indexedYouTubeIds = new Set(res.entries.map((e) => e.videoId));
+            if (this.isOpen && this.activeView === 'create' && this.createMediaKind === 'youtube') {
+              this.syncPromoteSeamUi();
+            }
+          })
+        );
       }
 
       // Phase 58B: Auto-fetch Mandarin captions only when transcript box is empty and online
@@ -1037,7 +1034,7 @@ export class LibraryModalController {
     if (this.lastYouTubePreExam.embeddable !== 'ok') return null;
     if (!this.lastStudyFitReport || this.lastStudyFitReport.verdict === 'Not Mandarin') return null;
     if (!this.lastPedagogyGate || !this.lastPedagogyGate.passed) return null;
-    if (youtubeIndexStore.hasVideoId(parsed.videoId)) return null;
+    if (this.indexedYouTubeIds.has(parsed.videoId)) return null;
 
     const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
     const title = (titleEl?.value.trim() || this.lastYouTubePreExam.title || '').trim();
@@ -1083,7 +1080,7 @@ export class LibraryModalController {
     const isSubmitting = sameState.status === 'submitting';
 
     const noteText = isSubmitted
-      ? 'Submitted for verification. Thank you for growing the Mandarin index.'
+      ? sameState.message || 'Submitted for verification. Thank you for growing the Mandarin index.'
       : sameState.status === 'error' && sameState.message
         ? sameState.message
         : isSignedIn
@@ -1118,9 +1115,14 @@ export class LibraryModalController {
     this.promoteState = { videoId: candidate.videoId, status: 'submitting' };
     this.syncPromoteSeamUi();
 
+    const { submitYouTubeIndexCandidate } = await import('../engine/youtubeCandidateSubmit.ts');
     const res = await submitYouTubeIndexCandidate(candidate);
     if (res.ok) {
-      this.promoteState = { videoId: candidate.videoId, status: 'submitted' };
+      this.promoteState = {
+        videoId: candidate.videoId,
+        status: 'submitted',
+        message: res.message
+      };
       soundEffects.play('success', true);
     } else {
       const errMsg = (res as { ok: false; error: string }).error;
@@ -1170,7 +1172,7 @@ export class LibraryModalController {
         if (parsed.metadata.title) suggestedTitle = parsed.metadata.title;
         cueSummary = `${parsed.cues.length} synced LRC lines ready`;
       } else {
-        const zhLineCount = content.split(/\r?\n/).filter((l) => /[\u4e00-\u9fff]/.test(l)).length;
+        const zhLineCount = content.split(/\r?\n/).filter((l) => HANZI_RE.test(l)).length;
         cueSummary = `${zhLineCount} Chinese lines ready`;
       }
 
@@ -1480,7 +1482,46 @@ export class LibraryModalController {
     if (!this.listEl) return;
 
     if (this.activeView === 'youtube') {
-      this.youtubeFinderView.mountAndRender(this.listEl);
+      const targetListEl = this.listEl;
+      if (this.youtubeFinderView) {
+        this.youtubeFinderView.mountAndRender(targetListEl);
+      } else {
+        targetListEl.className = 'yt-finder-shell';
+        targetListEl.innerHTML = `
+          <div class="yt-finder-empty">
+            <p class="text-sm font-medium text-[var(--text-primary)] m-0">Loading verified Mandarin YouTube Finder...</p>
+          </div>
+        `;
+        if (!this.youtubeFinderPromise) {
+          this.youtubeFinderPromise = import('./youtubeFinderView.ts').then(
+            ({ YouTubeFinderViewController: FinderView }) => {
+              const instance = new FinderView({
+                onLaunchYouTubeLesson: async (lesson) => {
+                  await this.launchLesson(lesson);
+                },
+                onFallbackToCreate: (videoId, title) => {
+                  this.activeView = 'create';
+                  this.createMediaKind = 'youtube';
+                  this.pendingYouTubeUrl = `https://www.youtube.com/watch?v=${videoId}`;
+                  this.pendingTranscriptText = '';
+                  this.renderView();
+                  const titleEl = document.getElementById('custom-lesson-title') as HTMLInputElement | null;
+                  if (titleEl && title) titleEl.value = title;
+                },
+                resolveCuratedYouTubeLesson: (videoId) =>
+                  this.curatedLessons.find((l) => l.youtubeVideoId === videoId)
+              });
+              this.youtubeFinderView = instance;
+              return instance;
+            }
+          );
+        }
+        void this.youtubeFinderPromise.then((finder) => {
+          if (this.isOpen && this.activeView === 'youtube' && this.listEl === targetListEl) {
+            finder.mountAndRender(targetListEl);
+          }
+        });
+      }
       return;
     }
 

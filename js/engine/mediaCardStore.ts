@@ -13,6 +13,7 @@ import {
 } from './fsrsEngine.ts';
 import { wordNotesStore } from './wordNotesStore.ts';
 import { getActiveMediaAdapter } from './mediaPlaybackAdapter.ts';
+import { readStorageJson, writeStorageJson } from './sharedUtils.ts';
 
 export interface MediaFlashcard {
   token: string;
@@ -71,41 +72,28 @@ class MediaCardStore {
   }
 
   private load() {
-    if (typeof localStorage === 'undefined') return;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as MediaFlashcard[];
-      if (Array.isArray(parsed)) {
-        parsed.forEach((c) => {
-          if (c && c.token) {
-            this.cards.set(c.token, {
-              ...c,
-              fsrs: c.fsrs || createNewFSRSCard(c.createdAt || Date.now())
-            });
-          }
-        });
-      }
-    } catch {
-      // Ignore corrupted local cache
+    const parsed = readStorageJson<MediaFlashcard[] | null>(STORAGE_KEY, null);
+    if (Array.isArray(parsed)) {
+      parsed.forEach((c) => {
+        if (c && c.token) {
+          this.cards.set(c.token, {
+            ...c,
+            fsrs: c.fsrs || createNewFSRSCard(c.createdAt || Date.now())
+          });
+        }
+      });
     }
   }
 
   private save() {
-    if (typeof localStorage === 'undefined') return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(this.cards.values())));
-    } catch {
-      // Quota or private mode fallback: drop thumbnails and retry
-      try {
-        const lean = Array.from(this.cards.values()).map((c) => ({
-          ...c,
-          thumbnailDataUrl: undefined
-        }));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(lean));
-      } catch {
-        // Ignore
-      }
+    const allCards = Array.from(this.cards.values());
+    if (!writeStorageJson(STORAGE_KEY, allCards)) {
+      // QuotaExceededError or private mode fallback: drop thumbnails and retry safely
+      const lean = allCards.map((c) => ({
+        ...c,
+        thumbnailDataUrl: undefined
+      }));
+      writeStorageJson(STORAGE_KEY, lean);
     }
     this.listeners.forEach((fn) => fn());
   }

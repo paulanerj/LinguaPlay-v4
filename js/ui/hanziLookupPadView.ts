@@ -45,13 +45,16 @@ export class HanziLookupPadView {
   constructor(
     host: HTMLElement | null,
     triggerBtn: HTMLElement | null,
-    callbacks: HanziLookupPadCallbacks
+    callbacks: HanziLookupPadCallbacks,
+    options?: { bindTriggerClick?: boolean }
   ) {
     this.host = host;
     this.triggerBtn = triggerBtn;
     this.callbacks = callbacks;
 
-    this.triggerBtn?.addEventListener('click', () => this.toggle());
+    if (options?.bindTriggerClick !== false) {
+      this.triggerBtn?.addEventListener('click', () => this.toggle());
+    }
 
     this.host?.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
@@ -228,6 +231,8 @@ export class HanziLookupPadView {
   }
 
   private bindCanvasEvents(canvas: HTMLCanvasElement) {
+    if (canvas.dataset.padCanvasBound === 'true') return;
+    canvas.dataset.padCanvasBound = 'true';
     const getNormPoint = (e: PointerEvent): StrokePoint => {
       const rect = canvas.getBoundingClientRect();
       const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));

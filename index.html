@@ -54,6 +54,14 @@
             <span>Library</span>
           </button>
 
+          <button id="btn-open-reading-studio" type="button" class="studio-btn whitespace-nowrap shrink-0" aria-label="Open Reading and OCR Studio">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            </svg>
+            <span>Read</span>
+          </button>
+
           <button id="btn-load-video" type="button" class="studio-btn">
             <span>Load Video</span>
           </button>
@@ -79,6 +87,14 @@
               <path d="M3 12h18" />
             </svg>
             <span>Library</span>
+          </button>
+
+          <button id="btn-open-reading-studio-mobile" type="button" class="studio-btn tablet-compact-only text-xs px-2.5 min-h-[38px] whitespace-nowrap shrink-0" aria-label="Open Reading and OCR Studio">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            </svg>
+            <span>Read</span>
           </button>
 
           <button id="btn-slow-mode" type="button" class="studio-btn desktop-tablet-only tabular-nums min-h-[38px]" aria-label="Playback speed" title="Cycle playback speed">
@@ -1099,6 +1115,10 @@
     <!-- Phase 46: Rich Anki Media Package Export Modal -->
     <div id="anki-export-backdrop" aria-hidden="true"></div>
     <div id="anki-export-modal" role="dialog" aria-modal="true" aria-labelledby="anki-export-title" aria-hidden="true"></div>
+
+    <!-- Phase 61: Reading & OCR Studio Modal -->
+    <div id="reading-studio-backdrop" aria-hidden="true"></div>
+    <div id="reading-studio-modal" role="dialog" aria-modal="true" aria-labelledby="reading-studio-title" aria-hidden="true"></div>
 
     <!-- Token Quick Preview Tooltip -->
     <div id="quick-preview-tooltip" class="hidden" role="tooltip"></div>

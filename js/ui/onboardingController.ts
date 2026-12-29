@@ -12,7 +12,6 @@ import { progressStore } from '../engine/progressStore.ts';
 import { mediaCardStore } from '../engine/mediaCardStore.ts';
 import { readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
-import { vocabImporterModal } from './vocabImporterModal.ts';
 
 const ONBOARDING_KEY = 'linguaplay_onboarding_done_v1';
 
@@ -166,7 +165,9 @@ export class OnboardingController {
       }
 
       if (target.closest('#btn-onb-import-vocab')) {
-        vocabImporterModal.open('paste');
+        void import('./vocabImporterModal.ts').then(({ vocabImporterModal }) => {
+          vocabImporterModal.open('paste');
+        });
         return;
       }
 

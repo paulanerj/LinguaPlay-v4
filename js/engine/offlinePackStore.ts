@@ -8,6 +8,7 @@
 
 import type { CuratedLesson } from '../data/lessonCatalog.ts';
 import { loadHanziStrokeData } from './hanziStrokeLoader.ts';
+import { extractHanziChars } from './sharedUtils.ts';
 
 export const OFFLINE_PACK_CACHE_NAME = 'linguaplay-lesson-packs-v1';
 export const OFFLINE_PACK_MANIFEST_KEY = 'linguaplay_offline_packs_v1';
@@ -61,8 +62,6 @@ export interface OfflinePackDeps {
   isOnline?: () => boolean;
 }
 
-const HANZI_RE = /[\u4e00-\u9fff]/g;
-
 export function buildPackSrtKey(lessonId: string): string {
   return `https://linguaplay.offline/packs/${encodeURIComponent(lessonId)}/subtitles.srt`;
 }
@@ -74,8 +73,7 @@ export function buildPackMediaKey(lessonId: string): string {
 export function extractUniqueHanziChars(text: string, limit = MAX_STROKES_TO_PREWARM): string[] {
   if (!text) return [];
   const unique = new Set<string>();
-  const matches = text.match(HANZI_RE);
-  if (!matches) return [];
+  const matches = extractHanziChars(text);
   for (let i = 0; i < matches.length; i++) {
     unique.add(matches[i]);
     if (unique.size >= limit) break;
@@ -358,14 +356,20 @@ export class OfflinePackStore {
       if (srtText) {
         bytesEstimate += utf8ByteLength(srtText);
         if (cache) {
-          await cache.put(
-            buildPackSrtKey(lesson.id),
-            new Response(srtText, {
-              status: 200,
-              headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-            })
-          );
-          if (lesson.srtUrl && lesson.srtUrl.startsWith('/')) {
+          try {
+            await cache.put(
+              buildPackSrtKey(lesson.id),
+              new Response(srtText, {
+                status: 200,
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+              })
+            );
+            srtCached = true;
+          } catch {
+            // QuotaExceededError or private-browsing rejection — fall back gracefully
+            note = 'Device storage quota reached — transcript available online only';
+          }
+          if (srtCached && lesson.srtUrl && lesson.srtUrl.startsWith('/')) {
             try {
               await cache.put(
                 lesson.srtUrl,
@@ -378,32 +382,38 @@ export class OfflinePackStore {
               // Ignore relative-URL put failures in non-browser test environments
             }
           }
+        } else {
+          srtCached = true;
         }
-        srtCached = true;
       }
 
       if (controller.signal.aborted) {
         throw new Error('Offline save cancelled.');
       }
 
-      // 2. Cache media asset (skip stream fetch for YouTube lessons; graceful fallback on CORS/opaque)
+      // 2. Cache media asset (skip stream fetch for YouTube lessons; graceful fallback on CORS/opaque/quota)
       const isYouTubeLesson = lesson.mediaKind === 'youtube' || Boolean(lesson.youtubeVideoId);
       if (isYouTubeLesson) {
         mediaCached = false;
         note = YOUTUBE_PARTIAL_STREAM_NOTE;
       } else if (options.localMediaFile && cache) {
-        await cache.put(
-          buildPackMediaKey(lesson.id),
-          new Response(options.localMediaFile, {
-            status: 200,
-            headers: {
-              'Content-Type': options.localMediaFile.type || 'audio/mpeg',
-              'Content-Length': String(options.localMediaFile.size)
-            }
-          })
-        );
-        mediaCached = true;
-        bytesEstimate += options.localMediaFile.size;
+        try {
+          await cache.put(
+            buildPackMediaKey(lesson.id),
+            new Response(options.localMediaFile, {
+              status: 200,
+              headers: {
+                'Content-Type': options.localMediaFile.type || 'audio/mpeg',
+                'Content-Length': String(options.localMediaFile.size)
+              }
+            })
+          );
+          mediaCached = true;
+          bytesEstimate += options.localMediaFile.size;
+        } catch {
+          mediaCached = false;
+          note = 'Device storage full — local media kept for current session only';
+        }
       } else if (cache) {
         // Check if media was already cached (e.g. uploaded local MP3 lesson)
         const existingMedia = await cache.match(buildPackMediaKey(lesson.id));
@@ -494,7 +504,7 @@ export class OfflinePackStore {
         srtCached,
         mediaCached,
         strokesWarmed,
-        note: finalStatus === 'partial' ? note || PARTIAL_STREAM_NOTE : undefined,
+        note: finalStatus === 'saved' ? undefined : note || PARTIAL_STREAM_NOTE,
         savedAt: new Date().toISOString()
       };
 

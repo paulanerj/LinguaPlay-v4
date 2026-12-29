@@ -9,6 +9,7 @@ import { Subtitle } from '../state.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
 import { getSubtitleTokens } from '../subtitleRenderer.ts';
 import { MandarinTone, parsePinyinTones } from './toneContour.ts';
+import { HANZI_RE } from './sharedUtils.ts';
 
 export type DictationMatchStatus = 'exact' | 'tone-mismatch' | 'missing';
 
@@ -112,7 +113,7 @@ export function gradeDictation(subtitle: Subtitle, rawInput: string): DictationG
   );
 
   const normalizedInput = rawInput.trim();
-  const inputHasHanzi = /[\u4e00-\u9fff]/.test(normalizedInput);
+  const inputHasHanzi = HANZI_RE.test(normalizedInput);
   const inputSyllables = parsePinyinList(normalizedInput);
   const inputCompactBase = inputSyllables.map((s) => s.base).join('');
   const inputNormalizedHanzi = normalizedInput.replace(/[\s，。！？、；：“”‘’,.!?;:'"-]/g, '');

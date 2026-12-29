@@ -37,6 +37,7 @@ function makeEntry(overrides: Partial<YouTubeIndexEntry> = {}): YouTubeIndexEntr
     cueCount: 64,
     captionTrackType: 'manual_zh',
     captionLang: 'zh-Hans',
+    fingerprintSource: 'transcript',
     topics: ['daily-life', 'comprehensible-input'],
     pg13Verified: true,
     verdict: 'excellent',

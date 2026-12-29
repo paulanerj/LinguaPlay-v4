@@ -175,7 +175,8 @@ export class SubtitleCacheStore {
           cachedAt: Date.now(),
           byteLength: srtText.length
         };
-        store.put(record);
+        const putReq = store.put(record);
+        putReq.onerror = () => finish(false);
         tx.oncomplete = () => finish(true);
         tx.onerror = () => finish(false);
         tx.onabort = () => finish(false);

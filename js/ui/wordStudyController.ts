@@ -35,8 +35,8 @@ import { WritingLabUpdate, WritingLabWidget } from './writingLabWidget.ts';
 import { WORD_STATUS_LIST, WordStatus, wordStatusStore } from '../engine/wordStatusStore.ts';
 import { wordNotesStore } from '../engine/wordNotesStore.ts';
 import { mediaCardStore } from '../engine/mediaCardStore.ts';
-import { HanziLookupPadView } from './hanziLookupPadView.ts';
-import { escapeHtml } from '../engine/sharedUtils.ts';
+import type { HanziLookupPadView } from './hanziLookupPadView.ts';
+import { escapeHtml, HANZI_RE } from '../engine/sharedUtils.ts';
 import { soundEffects } from './soundEffects.ts';
 
 export interface WordStudyActions {
@@ -99,6 +99,8 @@ export class WordStudyController {
   private abCompareTimer: ReturnType<typeof setTimeout> | null = null;
 
   private exampleTranslationMode: 'natural' | 'literal' = 'natural';
+  private hanziLookupPad: HanziLookupPadView | null = null;
+  private hanziLookupPadPromise: Promise<HanziLookupPadView> | null = null;
 
   constructor(actions: WordStudyActions) {
     this.actions = {
@@ -135,25 +137,42 @@ export class WordStudyController {
       this.explorerEl?.classList.add('hidden');
     });
 
-    // Phase 49: Isolated Handwriting Canvas & Radical Lookup Pad
-    new HanziLookupPadView(
-      document.getElementById('hanzi-lookup-pad-host'),
-      document.getElementById('btn-toggle-hanzi-pad'),
-      {
-        onLookupCharacter: (ch) => {
-          void dictionaryEngine.ensureEntry(ch).then(() => {
-            this.actions.onSelectToken(ch);
-            this.clearGlobalDictSearch();
-          });
-        },
-        onAppendToSearch: (ch) => {
-          if (!this.dictSearchInput) return;
-          this.dictSearchInput.value = `${this.dictSearchInput.value}${ch}`;
-          this.dictSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
-          this.dictSearchInput.focus();
-        }
+    // Phase 49 + 60: Lazy-loaded Handwriting Canvas & Radical Lookup Pad (single trigger listener)
+    const hanziPadTrigger = document.getElementById('btn-toggle-hanzi-pad');
+    hanziPadTrigger?.addEventListener('click', () => {
+      if (this.hanziLookupPad) {
+        this.hanziLookupPad.toggle();
+        return;
       }
-    );
+      if (!this.hanziLookupPadPromise) {
+        this.hanziLookupPadPromise = import('./hanziLookupPadView.ts').then(
+          ({ HanziLookupPadView: PadView }) => {
+            const instance = new PadView(
+              document.getElementById('hanzi-lookup-pad-host'),
+              hanziPadTrigger,
+              {
+                onLookupCharacter: (ch) => {
+                  void dictionaryEngine.ensureEntry(ch).then(() => {
+                    this.actions.onSelectToken(ch);
+                    this.clearGlobalDictSearch();
+                  });
+                },
+                onAppendToSearch: (ch) => {
+                  if (!this.dictSearchInput) return;
+                  this.dictSearchInput.value = `${this.dictSearchInput.value}${ch}`;
+                  this.dictSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  this.dictSearchInput.focus();
+                }
+              },
+              { bindTriggerClick: false }
+            );
+            this.hanziLookupPad = instance;
+            return instance;
+          }
+        );
+      }
+      void this.hanziLookupPadPromise.then((pad) => pad.toggle());
+    });
 
     this.bindGlobalDictionarySearch();
     this.bindDelegatedEvents();
@@ -728,7 +747,7 @@ export class WordStudyController {
     for (const sub of subtitles) {
       const toks = sub.tokens && sub.tokens.length > 0 ? sub.tokens : [sub.text];
       for (const t of toks) {
-        if (t && /[\u4e00-\u9fff]/.test(t)) lessonTokenSet.add(t);
+        if (t && HANZI_RE.test(t)) lessonTokenSet.add(t);
       }
     }
 

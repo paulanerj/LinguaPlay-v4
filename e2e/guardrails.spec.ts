@@ -1519,7 +1519,357 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await page.locator('#btn-close-library').click();
     assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 59 Paste & Promote check');
   });
+
+  test('Phase 60 (v1.0.0): Lazy Feature Chunks, Honest Est.->Transcript Upgrade & Repeated Modal Cycles (Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    const autoUpgradeSrt = Array.from({ length: 10 }, (_, i) => {
+      const startSec = i * 5 + 1;
+      const endSec = startSec + 4;
+      const fmt = (s: number) =>
+        `00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')},000`;
+      return `${i + 1}\n${fmt(startSec)} --> ${fmt(endSec)}\n今天天气非常好，我和朋友一起去北京公园散步聊天第${i + 1}句。\nGreat weather today for a walk in Beijing.`;
+    }).join('\n\n');
+
+    await page.addInitScript(() => {
+      class MockYTPlayer {
+        private hostEl: HTMLElement | null;
+        private currentTime = 0;
+        private state = 2;
+        constructor(
+          host: string | HTMLElement,
+          opts: { videoId: string; events?: { onReady?: () => void } }
+        ) {
+          this.hostEl = typeof host === 'string' ? document.getElementById(host) : host;
+          if (this.hostEl) {
+            this.hostEl.innerHTML = `<div data-mock-youtube-iframe="${opts.videoId}" style="width:100%;height:100%;">Mock YouTube</div>`;
+          }
+          setTimeout(() => opts.events?.onReady?.(), 10);
+        }
+        playVideo() { this.state = 1; }
+        pauseVideo() { this.state = 2; }
+        seekTo(sec: number) { this.currentTime = sec; }
+        getCurrentTime() { return this.currentTime; }
+        getDuration() { return 180; }
+        getPlayerState() { return this.state; }
+        setPlaybackRate() {}
+        getPlaybackRate() { return 1; }
+        mute() {}
+        unMute() {}
+        isMuted() { return false; }
+        setVolume() {}
+        getVolume() { return 100; }
+        destroy() { if (this.hostEl) this.hostEl.innerHTML = ''; }
+      }
+      (window as unknown as Record<string, unknown>).YT = { Player: MockYTPlayer };
+    });
+
+    await page.route('**/api/youtube-inspect**', async (route) => {
+      const reqUrl = new URL(route.request().url());
+      const vid = reqUrl.searchParams.get('v') || '';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          ok: true,
+          videoId: vid,
+          title: 'Phase 60 Upgrade Test Video',
+          authorName: 'Mandarin Studio',
+          embeddable: true,
+          captionSource: 'auto-zh',
+          hasEnglishTrack: true,
+          srt: autoUpgradeSrt,
+          availableLanguages: ['zh-Hans', 'en']
+        })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+    const openLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
+
+    // 1. Lazy-load YouTube Finder, confirm honest "~XX% Est." badge on metadata_estimated cards,
+    //    launch an estimated card, then re-open YouTube Finder to verify it upgraded to "transcript"
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await page.locator('[data-library-view="youtube"]').click();
+    await expect(page.locator('.yt-finder-card').first()).toBeVisible();
+
+    const estCard = page.locator('.yt-finder-card[data-fingerprint-source="metadata_estimated"]').first();
+    await expect(estCard).toBeVisible();
+    await expect(estCard.locator('.yt-finder-card-meta')).toContainText('Est.');
+    const upgradedVideoId = (await estCard.getAttribute('data-yt-finder-id')) || '';
+    expect(upgradedVideoId).toMatch(/^[A-Za-z0-9_-]{11}$/);
+
+    await estCard.click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#transcript-panel .subtitle-row')).toHaveCount(10);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 60 lazy YouTube Finder launch');
+
+    // Re-open YouTube Finder -> same card should now be upgraded from metadata_estimated -> transcript
+    await openLibBtn.click();
+    await page.locator('[data-library-view="youtube"]').click();
+    const upgradedCard = page.locator(`.yt-finder-card[data-yt-finder-id="${upgradedVideoId}"]`);
+    await expect(upgradedCard).toHaveAttribute('data-fingerprint-source', 'transcript');
+    await expect(upgradedCard.locator('.yt-finder-card-meta')).toContainText('% Known');
+    await page.locator('#btn-close-library').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+
+    // 2. Exercise lazy-loaded Vocab Importer modal twice from Progress tab (verifies idempotent listener binding)
+    await selectLearnerTab(page, 'progress', isMobile);
+    await page.locator('#btn-open-vocab-importer').click();
+    await expect(page.locator('#vocab-import-modal')).toHaveClass(/is-open/);
+    await page.locator('#btn-close-vocab-import').click();
+    await expect(page.locator('#vocab-import-modal')).not.toHaveClass(/is-open/);
+    await page.locator('#btn-open-vocab-importer').click();
+    await expect(page.locator('#vocab-import-modal')).toHaveClass(/is-open/);
+    await page.locator('#btn-close-vocab-import').click();
+    await expect(page.locator('#vocab-import-modal')).not.toHaveClass(/is-open/);
+    if (!isMobile) {
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 60 lazy Vocab Importer cycle');
+    }
+
+    // 3. Exercise lazy-loaded Handwriting Lookup Pad in Word Study tab (open -> close -> reopen cleanly)
+    await selectLearnerTab(page, 'word', isMobile);
+    const padToggle = page.locator('#btn-toggle-hanzi-pad');
+    await expect(padToggle).toBeVisible();
+    await padToggle.click();
+    await expect(page.locator('#hanzi-lookup-pad-host')).toBeVisible();
+    await padToggle.click();
+    await expect(page.locator('#hanzi-lookup-pad-host')).toBeHidden();
+    await padToggle.click();
+    await expect(page.locator('#hanzi-lookup-pad-host')).toBeVisible();
+    if (!isMobile) {
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 60 lazy Hanzi Pad cycle');
+    }
+
+    // 4. Mine scene cards in Saved tab then exercise lazy-loaded Anki Export modal twice
+    await selectLearnerTab(page, 'saved', isMobile);
+    const exportBtn = page.locator('#btn-export-anki');
+    await expect(async () => {
+      if (!(await exportBtn.isVisible())) {
+        await page.locator('#btn-mine-scene-cards').first().click();
+      }
+      await expect(exportBtn).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 15_000 });
+    await exportBtn.click();
+    await expect(page.locator('#anki-export-modal')).toHaveClass(/is-open/);
+    await page.locator('#btn-close-anki-export').click();
+    await expect(page.locator('#anki-export-modal')).not.toHaveClass(/is-open/);
+    if (!isMobile) {
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 60 lazy Anki Export cycle');
+    }
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Phase 61: Reading Studio Reader — Starter Text, Ruby Pinyin for Unknowns, Word Inspector, Live Known Update & FSRS Save (Zero Overflow & Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    // 1. Open Reading Studio from top-level Read button (lazy-loaded chunk)
+    const openReadBtn = isMobile
+      ? page.locator('#btn-open-reading-studio-mobile')
+      : page.locator('#btn-open-reading-studio');
+    await expect(openReadBtn).toBeVisible();
+    await openReadBtn.click();
+
+    await expect(page.locator('#reading-studio-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('[data-rs-doc-card="starter_weekend_teahouse"]')).toBeVisible();
+    await expect(page.locator('[data-rs-doc-card="starter_hutong_morning"]')).toBeVisible();
+
+    // 2. Open starter text -> verify interactive Hanzi tokens render cleanly with zero horizontal overflow
+    await page.locator('[data-rs-open-doc="starter_weekend_teahouse"]').first().click();
+    await expect(page.locator('#rs-prose')).toBeVisible();
+    const firstToken = page.locator('#rs-prose [data-rs-token]').first();
+    await expect(firstToken).toBeVisible();
+
+    // 3. Toggle Display Controls (Aa) -> Ruby Pinyin (Unknown Only) & Warm Sepia theme
+    await page.locator('#btn-rs-toggle-display').click();
+    await expect(page.locator('#rs-display-controls')).toBeVisible();
+    await page.locator('[data-rs-ruby="unknown"]').click();
+    await page.locator('#rs-display-controls button[data-rs-theme="daylight"]').click();
+    await expect(page.locator('#reading-studio-modal')).toHaveAttribute('data-rs-theme', 'daylight');
+    await page.locator('#rs-display-controls button[data-rs-theme="sepia"]').click();
+    await expect(page.locator('#reading-studio-modal')).toHaveAttribute('data-rs-theme', 'sepia');
+    await expect(page.locator('#rs-prose rt.rs-rt').first()).toBeVisible();
+
+    // Check zero horizontal overflow inside Reading Studio
+    const readerOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      readerOverflow.scrollWidth,
+      `Reading Studio reader must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(readerOverflow.innerWidth);
+
+    // 4. Tap an unknown Hanzi token -> Word Inspector opens -> Mark Known -> ruby hides on known word -> Save to FSRS Review
+    const unknownToken = page.locator('#rs-prose [data-rs-token].is-unknown').first();
+    const tappedWord = (await unknownToken.getAttribute('data-rs-token')) || '';
+    expect(tappedWord.length).toBeGreaterThan(0);
+
+    await unknownToken.click();
+    await expect(page.locator('#rs-word-inspector')).toBeVisible();
+    await expect(page.locator('#rs-word-inspector')).toContainText(tappedWord);
+
+    await page.locator('#rs-word-inspector [data-rs-set-status="3"]').click();
+    await expect(
+      page.locator(`#rs-prose [data-rs-token="${tappedWord}"]`).first()
+    ).toHaveClass(/is-known/);
+    await expect(
+      page.locator(`#rs-prose [data-rs-token="${tappedWord}"] rt.rs-rt`)
+    ).toHaveCount(0);
+
+    await page.locator('#btn-rs-save-fsrs').click();
+    await expect(page.locator('#btn-rs-save-fsrs')).toContainText('Saved in FSRS');
+
+    // Mark a second unknown word Known -> live personal % Known strictly increases
+    const knownAfterFirstText = (await page.locator('#rs-reader-live-stats').textContent()) || '0% Known';
+    const secondUnknown = page.locator('#rs-prose [data-rs-token].is-unknown').first();
+    await secondUnknown.click();
+    await page.locator('#rs-word-inspector [data-rs-set-status="3"]').click();
+    const knownAfterSecondText = (await page.locator('#rs-reader-live-stats').textContent()) || '0% Known';
+    expect(parseInt(knownAfterSecondText, 10)).toBeGreaterThan(parseInt(knownAfterFirstText, 10));
+
+    // 5. Close Reading Studio & verify Zero Video Jump (<= 1px) and zero uncaught errors
+    await page.locator('#btn-close-reading-studio').click();
+    await expect(page.locator('#reading-studio-modal')).not.toHaveClass(/is-open/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 61 Reading Studio reader flow');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Phase 61: Universal Reading Importer — Pasted Text, Mocked Web Article, Mocked Photo/Manga OCR Review & Reload Persistence (Zero Overflow & Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // Inject fast deterministic OCR provider via the Phase 61 OcrProvider seam
+    await page.addInitScript(() => {
+      (window as unknown as Record<string, unknown>).__linguaPlayOcrProvider = {
+        name: 'e2e-mock-ocr',
+        async runOcr(
+          _image: Blob,
+          opts: { lang: 'chi_sim' | 'chi_tra'; onProgress?: (pct: number, status: string) => void }
+        ) {
+          opts.onProgress?.(50, 'Recognizing characters...');
+          opts.onProgress?.(100, 'Complete');
+          return {
+            text: '漫 画 书 店 ： 今 天 新 到 了 一 批 中 文 故 事 书 。\n\n我 们 一 起 去 看 看 吧 ！',
+            confidence: 96,
+            hanziCount: 24,
+            lang: opts.lang || 'chi_sim',
+            providerName: 'e2e-mock-ocr'
+          };
+        }
+      };
+    });
+
+    // Mock /api/article-extract hermetically
+    await page.route('**/api/article-extract**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          ok: true,
+          title: '西湖慢步笔记',
+          sourceUrl: 'https://example.org/west-lake',
+          paragraphs: [
+            '清晨的西湖水面上飘着一层薄雾，远处的山峰若隐若现。',
+            '沿着苏堤慢慢散步，听着鸟鸣，心情变得格外平静。'
+          ],
+          hanziCount: 44
+        })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openReadBtn = isMobile
+      ? page.locator('#btn-open-reading-studio-mobile')
+      : page.locator('#btn-open-reading-studio');
+    await openReadBtn.click();
+    await expect(page.locator('#reading-studio-modal')).toHaveClass(/is-open/);
+
+    // 1. Import pasted Mandarin text -> live Study Fit preview -> Save & Open in Reader
+    await page.locator('#btn-rs-open-import').click();
+    await page.locator('#input-rs-title').fill('咖啡馆随笔');
+    await page
+      .locator('#input-rs-paste-text')
+      .fill('今天下午我在街角咖啡馆点了一杯拿铁。窗外下着小雨，非常适合安静地读中文。');
+    await expect(page.locator('#rs-import-study-fit')).toBeVisible();
+    await expect(page.locator('#rs-import-study-fit')).toContainText('% Known');
+    await page.locator('#btn-rs-save-open').click();
+
+    await expect(page.locator('#rs-prose')).toBeVisible();
+    await expect(page.locator('#reading-studio-title')).toContainText('咖啡馆随笔');
+
+    // 2. Import mocked Web Article -> Fetch -> Study Fit preview -> Save & Open
+    await page.locator('#btn-rs-back-library').click();
+    await page.locator('#btn-rs-open-import').click();
+    await page.locator('[data-rs-import-tab="article"]').click();
+    await page.locator('#input-rs-article-url').fill('https://example.org/west-lake');
+    await page.locator('#btn-rs-fetch-article').click();
+    await expect(page.locator('#rs-import-study-fit')).toBeVisible();
+    await page.locator('#btn-rs-save-open').click();
+    await expect(page.locator('#reading-studio-title')).toContainText('西湖慢步笔记');
+
+    // 3. Import Photo / Manga OCR -> upload PNG -> Run OCR -> review text -> Save & Open
+    await page.locator('#btn-rs-back-library').click();
+    await page.locator('#btn-rs-open-import').click();
+    await page.locator('[data-rs-import-tab="ocr"]').click();
+
+    const tinyPngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    await page.locator('#input-rs-ocr-file').setInputFiles({
+      name: 'manga-page-1.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(tinyPngBase64, 'base64')
+    });
+    await page.locator('#btn-rs-run-ocr').click();
+    await expect(page.locator('#input-rs-ocr-text')).toHaveValue(/漫画书店：今天新到了一批中文故事书。/);
+    await expect(page.locator('#rs-import-study-fit')).toBeVisible();
+    await page.locator('#btn-rs-save-open').click();
+    await expect(page.locator('#rs-prose')).toContainText('漫画书店');
+
+    // Check zero horizontal overflow
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Reading Studio importer must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // 4. Reload page & verify imported documents persist in Reading Library
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#transcript-panel .transcript-row', { timeout: 15_000 });
+    await openReadBtn.click();
+    await expect(page.locator('#reading-studio-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('#rs-doc-list')).toContainText('咖啡馆随笔');
+    await expect(page.locator('#rs-doc-list')).toContainText('西湖慢步笔记');
+
+    await page.locator('#btn-close-reading-studio').click();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 61 Universal Importer & Persistence');
+    expect(pageErrors).toEqual([]);
+  });
 });
+
+
 
 
 

@@ -420,22 +420,32 @@ export default async function handler(
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  if (req.method && req.method.toUpperCase() !== 'GET') {
-    res.setHeader('Allow', 'GET');
-    res.status(405).json({ ok: false, error: 'Method not allowed. Use GET.' });
-    return;
-  }
+  try {
+    if (req.method && req.method.toUpperCase() !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(405).json({ ok: false, error: 'Method not allowed. Use GET.' });
+      return;
+    }
 
-  const videoId = extractQueryVideoId(req);
-  if (!isValidYouTubeId(videoId)) {
-    res.status(400).json({
+    const videoId = extractQueryVideoId(req);
+    if (!isValidYouTubeId(videoId)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(400).json({
+        ok: false,
+        error: 'Invalid or missing YouTube video ID. Expected 11-character alphanumeric ID in ?v=.'
+      });
+      return;
+    }
+
+    const payload = await inspectYouTubeVideo(videoId);
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+    res.status(200).json(payload);
+  } catch {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(502).json({
       ok: false,
-      error: 'Invalid or missing YouTube video ID. Expected 11-character alphanumeric ID in ?v=.'
+      error: 'Unable to inspect YouTube video right now. Paste subtitles manually to continue.'
     });
-    return;
   }
-
-  const payload = await inspectYouTubeVideo(videoId);
-  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
-  res.status(200).json(payload);
 }

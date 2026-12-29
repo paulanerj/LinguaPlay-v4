@@ -10,6 +10,7 @@ import { TokenTrie } from '../tokenTrie.ts';
 import { SegmentationPostProcessor } from '../segmentationPostProcessor.ts';
 import { decodeLexiconBinary, encodeLexiconBinary, PackedDictEntry } from './lexiconCodec.ts';
 import { readCachedLexicon, writeCachedLexicon } from './lexiconCache.ts';
+import { HANZI_RE } from './sharedUtils.ts';
 
 export interface WorkerReadyInfo {
   source: 'indexeddb' | 'network';
@@ -494,7 +495,7 @@ export class LexiconWorkerClient {
     if (!query) return [];
 
     const maxResults = Math.max(1, Math.min(40, limit || 24));
-    const hasCjk = /[\u4e00-\u9fff]/.test(query);
+    const hasCjk = HANZI_RE.test(query);
     const qLower = query.toLowerCase();
     const qPinyin = stripPinyinMarks(query);
     const escapedEn = qLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

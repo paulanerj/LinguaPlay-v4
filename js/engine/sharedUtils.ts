@@ -5,6 +5,23 @@
  *                  into a single tested source of truth.
  */
 
+export const HANZI_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
+export const HANZI_GLOBAL_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/g;
+export const SINGLE_HANZI_RE = /^[\u4e00-\u9fff\u3400-\u4dbf]$/;
+
+export function isHanziChar(ch: string): boolean {
+  return typeof ch === 'string' && SINGLE_HANZI_RE.test(ch);
+}
+
+export function containsHanzi(text: string): boolean {
+  return typeof text === 'string' && HANZI_RE.test(text);
+}
+
+export function extractHanziChars(text: string): string[] {
+  if (typeof text !== 'string' || !text) return [];
+  return text.match(HANZI_GLOBAL_RE) || [];
+}
+
 export function escapeHtml(input: string): string {
   return String(input)
     .replace(/&/g, '&amp;')
@@ -91,6 +108,16 @@ export function writeStorageString(key: string, value: string): boolean {
   if (typeof window === 'undefined' || !window.localStorage) return false;
   try {
     window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeStorageKey(key: string): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    window.localStorage.removeItem(key);
     return true;
   } catch {
     return false;

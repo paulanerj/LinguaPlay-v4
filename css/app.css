@@ -19,5 +19,6 @@
 @import "./modules/cloud-sync.css";
 @import "./modules/demo-startup.css";
 @import "./modules/catalog-filter.css";
-@import "./youtube-finder.css";
+@import "./modules/youtube-finder.css";
+@import "./modules/reading-studio.css";
 @import "./modules/responsive.css";

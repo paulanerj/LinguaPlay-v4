@@ -7,6 +7,7 @@
 
 import { getAllAnalyzedCharacters } from './characterBreakdown.ts';
 import { resolveTokenHskLevel } from './hskBands.ts';
+import { isHanziChar } from './sharedUtils.ts';
 
 export type StrokePoint = [number, number];
 export type StrokePolyline = StrokePoint[];
@@ -940,7 +941,7 @@ export class HanziLookupEngine {
       const pairs = rawList.trim().split(/\s+/);
       for (let i = 0; i < pairs.length; i++) {
         const [ch, strokeStr] = pairs[i].split(':');
-        if (!ch || !/^[\u4e00-\u9fff]$/.test(ch)) continue;
+        if (!ch || !isHanziChar(ch)) continue;
         const strokesCount = Number(strokeStr) || 0;
         const hsk = resolveTokenHskLevel(ch);
         this.addCharEntry({ char: ch, radical, strokesCount, hsk });
@@ -951,7 +952,7 @@ export class HanziLookupEngine {
     const analyzed = getAllAnalyzedCharacters();
     for (let i = 0; i < analyzed.length; i++) {
       const item = analyzed[i];
-      if (!/^[\u4e00-\u9fff]$/.test(item.char)) continue;
+      if (!isHanziChar(item.char)) continue;
       const hsk = resolveTokenHskLevel(item.char);
       this.addCharEntry({
         char: item.char,
@@ -1009,7 +1010,7 @@ export class HanziLookupEngine {
     let added = 0;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (!item?.char || !/^[\u4e00-\u9fff]$/.test(item.char)) continue;
+      if (!item?.char || !isHanziChar(item.char)) continue;
       if (!Array.isArray(item.medians) || item.medians.length === 0) continue;
       if (this.templates.has(item.char)) continue;
 

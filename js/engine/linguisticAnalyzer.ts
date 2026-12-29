@@ -4,6 +4,8 @@
  *                  annotations (3rd-tone, 一, 不), and 20+ structural grammar pattern detectors.
  */
 
+import { extractHanziChars } from './sharedUtils.ts';
+
 export type ScriptMode = 'simplified' | 'traditional';
 
 // High-frequency Simplified -> Traditional character map covering core HSK 1–4 & studio lessons
@@ -80,9 +82,7 @@ function raiseThirdToSecond(syllable: string): string {
     .replace('ǚ', 'ǘ');
 }
 
-function extractHanziChars(text: string): string[] {
-  return Array.from(text).filter((ch) => /[\u4e00-\u9fff]/.test(ch));
-}
+
 
 /**
  * Detects spoken Mandarin tone sandhi rules for a word or compound:

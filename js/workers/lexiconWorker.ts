@@ -9,6 +9,7 @@ import { TokenTrie } from '../tokenTrie.ts';
 import { SegmentationPostProcessor } from '../segmentationPostProcessor.ts';
 import { decodeLexiconBinary, encodeLexiconBinary, PackedDictEntry } from '../engine/lexiconCodec.ts';
 import { readCachedLexicon, writeCachedLexicon } from '../engine/lexiconCache.ts';
+import { HANZI_RE } from '../engine/sharedUtils.ts';
 
 type WorkerRequest =
   | { type: 'INIT'; url: string; curatedWords: Array<[string, PackedDictEntry]> }
@@ -264,7 +265,7 @@ function handleSearch(requestId: number, rawQuery: string, limit: number) {
   }
 
   const maxResults = Math.max(1, Math.min(40, limit || 24));
-  const hasCjk = /[\u4e00-\u9fff]/.test(query);
+  const hasCjk = HANZI_RE.test(query);
   const qLower = query.toLowerCase();
   const qPinyin = stripPinyinMarks(query);
   const escapedEn = qLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

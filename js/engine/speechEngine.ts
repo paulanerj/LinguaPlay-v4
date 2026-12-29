@@ -151,8 +151,11 @@ class SpeechEngine {
     return null;
   }
 
-  speak(text: string, rateOverride?: number) {
-    if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  speak(text: string, rateOverride?: number, onEnd?: () => void) {
+    if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onEnd?.();
+      return;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const chosenVoice = this.resolveVoice();
@@ -163,7 +166,16 @@ class SpeechEngine {
       utterance.lang = 'zh-CN';
     }
     utterance.rate = rateOverride !== undefined ? rateOverride : this.prefs.rate;
+    if (onEnd) {
+      utterance.onend = () => onEnd();
+      utterance.onerror = () => onEnd();
+    }
     window.speechSynthesis.speak(utterance);
+  }
+
+  stop() {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
   }
 }
 

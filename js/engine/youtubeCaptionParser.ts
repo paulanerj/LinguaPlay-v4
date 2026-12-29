@@ -6,7 +6,14 @@
  *                  monotonic UTF-8 .srt, and aligns optional English gloss tracks.
  */
 
-export const YOUTUBE_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+import {
+  isValidYouTubeId,
+  isValidYouTubeVideoId,
+  YOUTUBE_ID_RE,
+  YOUTUBE_VIDEO_ID_RE
+} from './youtubeUrlParser.ts';
+
+export { isValidYouTubeId, isValidYouTubeVideoId, YOUTUBE_ID_RE, YOUTUBE_VIDEO_ID_RE };
 
 const ALLOWED_CAPTION_HOSTS = new Set([
   'www.youtube.com',
@@ -39,13 +46,6 @@ export interface YouTubeCaptionTrackMeta {
 export interface SelectedMandarinTrack {
   track: YouTubeCaptionTrackMeta;
   source: 'manual-zh' | 'auto-zh';
-}
-
-/**
- * Strict 11-character YouTube video ID validator preventing SSRF/injection.
- */
-export function isValidYouTubeId(id: unknown): id is string {
-  return typeof id === 'string' && YOUTUBE_ID_RE.test(id);
 }
 
 /**

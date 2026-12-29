@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "samples": [
+    {
+      "id": "starter_weekend_teahouse",
+      "title": "周末的茶馆 · Weekend at the Teahouse",
+      "author": "LinguaPlay Graded Reader",
+      "sourceKind": "text",
+      "createdAt": "2026-12-29T08:00:00.000Z",
+      "updatedAt": "2026-12-29T08:00:00.000Z",
+      "chapters": [
+        {
+          "id": "ch_1",
+          "title": "第一章：下雨的下午",
+          "paragraphs": [
+            "今天是星期六，外面的天气有一点冷，还下着小雨。我和朋友小明一起去公园旁边的一家小茶馆喝茶。",
+            "这家茶馆不大，但是非常安静。桌子上放着一杯热茶和两本书。茶馆的老板笑着问我们：“你们今天想喝什么茶？”",
+            "小明说他喜欢喝绿茶，我点了一壶乌龙茶。我们一边喝茶，一边聊天，说了很多关于工作和学习中文的事情。",
+            "窗外的雨越下越小，太阳慢慢出来了。喝完茶以后，我们决定沿着小路散步回家，觉得这个周末非常舒服。"
+          ]
+        }
+      ],
+      "progress": {
+        "chapterIndex": 0,
+        "paragraphIndex": 0,
+        "scrollRatio": 0,
+        "lastReadAt": "2026-12-29T08:00:00.000Z"
+      },
+      "stats": {
+        "totalChars": 195,
+        "hanziCount": 168,
+        "uniqueWords": 72,
+        "hskBand": "HSK 1–2",
+        "estimatedMinutes": 1
+      }
+    },
+    {
+      "id": "starter_hutong_morning",
+      "title": "胡同里的早晨 · Morning in the Hutong",
+      "author": "LinguaPlay Cultural Reader",
+      "sourceKind": "article",
+      "createdAt": "2026-12-29T08:00:00.000Z",
+      "updatedAt": "2026-12-29T08:00:00.000Z",
+      "chapters": [
+        {
+          "id": "ch_1",
+          "title": "清晨的豆浆与油条",
+          "paragraphs": [
+            "每天早上六点半，北京老胡同里的生活就已经热闹起来了。空气里飘着热豆浆和新鲜油条的香味，吸引着准备上班的年轻人。",
+            "街角的小早餐店开了二十多年，虽然地方很小，但是每天都有很多老邻居来排队。老板娘记性特别好，常常不用客人开口，就知道他们习惯喝甜豆浆还是咸豆浆。",
+            "吃完早饭，几位老人带着鸟笼慢慢走向公园，骑自行车的学生从他们身边经过，清脆的铃声在安静的巷子里回荡。"
+          ]
+        },
+        {
+          "id": "ch_2",
+          "title": "变化中的老街区",
+          "paragraphs": [
+            "最近几年，这条胡同里新开了不少咖啡馆和独立书店。古老的灰砖墙和现代的玻璃窗放在一起，竟然显得十分和谐。",
+            "无论城市发展得多快，人们对邻里之间那份温暖的问候却一直没有改变。也许这就是老胡同最让人怀念的味道。"
+          ]
+        }
+      ],
+      "progress": {
+        "chapterIndex": 0,
+        "paragraphIndex": 0,
+        "scrollRatio": 0,
+        "lastReadAt": "2026-12-29T08:00:00.000Z"
+      },
+      "stats": {
+        "totalChars": 298,
+        "hanziCount": 265,
+        "uniqueWords": 118,
+        "hskBand": "HSK 3–4",
+        "estimatedMinutes": 2
+      }
+    },
+    {
+      "id": "starter_slow_city_life",
+      "title": "数字时代的慢阅读 · Slow Reading in a Digital Era",
+      "author": "LinguaPlay Modern Essay",
+      "sourceKind": "article",
+      "createdAt": "2026-12-29T08:00:00.000Z",
+      "updatedAt": "2026-12-29T08:00:00.000Z",
+      "chapters": [
+        {
+          "id": "ch_1",
+          "title": "碎片信息之外的专注",
+          "paragraphs": [
+            "在智能手机和短视频普及的今天，我们每天都会浏览大量碎片化的信息，却越来越难静下心来读完一篇完整的文章。",
+            "对于学习外语的人来说，深度阅读其实是最稳定的积累方式。当你沉浸在一个真实的故事或观点里，陌生词汇不再是孤立的记忆任务，而是推动情节发展的关键线索。",
+            "每天抽出十五分钟，挑选难度恰好比自己水平高一点点的材料，遇到不认识的词语随手查阅并加入复习卡片，坚持几个月之后，语感和阅读速度都会带来意想不到的飞跃。"
+          ]
+        }
+      ],
+      "progress": {
+        "chapterIndex": 0,
+        "paragraphIndex": 0,
+        "scrollRatio": 0,
+        "lastReadAt": "2026-12-29T08:00:00.000Z"
+      },
+      "stats": {
+        "totalChars": 226,
+        "hanziCount": 203,
+        "uniqueWords": 98,
+        "hskBand": "HSK 3–4",
+        "estimatedMinutes": 2
+      }
+    }
+  ]
+}

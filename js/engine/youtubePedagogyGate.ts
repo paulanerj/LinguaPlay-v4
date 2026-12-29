@@ -6,6 +6,8 @@
  *                  non-study clips (< 60s), and explicit/unsafe metadata or transcripts.
  */
 
+import { HANZI_RE } from './sharedUtils.ts';
+
 export interface PedagogyCueInput {
   startSec?: number;
   endSec?: number;
@@ -37,7 +39,7 @@ export interface PedagogyGateResult {
   reasons: string[];
 }
 
-const HANZI_CHAR_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
+const HANZI_CHAR_RE = HANZI_RE;
 const LATIN_OR_CYRILLIC_RE = /[A-Za-z\u00c0-\u024f\u0400-\u04ff]/;
 
 // Explicit PG-13 content safety patterns (sexual content, graphic violence/gore, hate, spam/gambling)

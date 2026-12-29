@@ -19,6 +19,7 @@ import { isValidYouTubeId } from '../../js/engine/youtubeCaptionParser.ts';
 import { evaluateYouTubePedagogyGate } from '../../js/engine/youtubePedagogyGate.ts';
 import { validateYouTubeIndexEntry, YOUTUBE_INDEX_TOPICS } from '../../js/engine/youtubeIndexStore.ts';
 import { CORE_HSK_WORDS, resolveTokenHskLevel } from '../../js/engine/hskBands.ts';
+import { HANZI_RE } from '../../js/engine/sharedUtils.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +29,6 @@ const SEEDS_PATH = path.join(__dirname, 'youtube-seeds.json');
 const INDEX_PATH = path.join(ROOT, 'public/data/youtube-index.json');
 const LEXICON_PATH = path.join(ROOT, 'public/data/cn_lexicon_large.json');
 
-const HANZI_RE = /[\u3400-\u4dbf\u4e00-\u9fff]/;
 const NON_WHITESPACE_RE = /\S/;
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
@@ -542,6 +542,7 @@ function buildLinguisticProfile({ cues, durationSec, title, description, default
       speechPaceCpm,
       hanziPurity,
       cueCount: cues.length,
+      fingerprintSource: 'transcript',
       vocabFingerprint: {
         topLemmas: rankedLemmas,
         uniqueWordCount: seenUnique.size,
@@ -606,6 +607,7 @@ function buildLinguisticProfile({ cues, durationSec, title, description, default
     speechPaceCpm,
     hanziPurity: 0.92,
     cueCount: estCues,
+    fingerprintSource: 'metadata_estimated',
     vocabFingerprint: {
       topLemmas,
       uniqueWordCount: estUnique,
@@ -778,6 +780,7 @@ async function harvestCandidate(candidate, lexicon) {
     topics,
     pg13Verified: true,
     verdict,
+    fingerprintSource: profile.fingerprintSource,
     vocabFingerprint: profile.vocabFingerprint,
     lastVerifiedAt: new Date().toISOString()
   };
@@ -938,10 +941,12 @@ async function main() {
   // Summary breakdown
   const hskCounts = {};
   const trackCounts = { manual_zh: 0, auto_zh: 0 };
+  const fpCounts = { transcript: 0, metadata_estimated: 0 };
   const topicCounts = {};
   for (const e of entries) {
     hskCounts[e.hskBand] = (hskCounts[e.hskBand] || 0) + 1;
     trackCounts[e.captionTrackType] = (trackCounts[e.captionTrackType] || 0) + 1;
+    fpCounts[e.fingerprintSource] = (fpCounts[e.fingerprintSource] || 0) + 1;
     for (const t of e.topics) topicCounts[t] = (topicCounts[t] || 0) + 1;
   }
 
@@ -949,6 +954,7 @@ async function main() {
   console.log(`📊 Harvest Complete${args.dryRun ? ' (DRY RUN)' : ''}: ${entries.length} verified entries (scanned ${processed})`);
   console.log(`   HSK Breakdown:   ${['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].map((h) => `${h}=${hskCounts[h] || 0}`).join(' | ')}`);
   console.log(`   Caption Tracks:  manual_zh=${trackCounts.manual_zh} | auto_zh=${trackCounts.auto_zh}`);
+  console.log(`   Fingerprints:    transcript=${fpCounts.transcript} | metadata_estimated=${fpCounts.metadata_estimated}`);
   console.log(`   Topics:          ${Object.entries(topicCounts).map(([k, v]) => `${k}=${v}`).join(' | ')}`);
   if (rejectStats.size > 0) {
     console.log(`   Reject Reasons:`);

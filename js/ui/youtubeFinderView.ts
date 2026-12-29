@@ -262,6 +262,19 @@ export class YouTubeFinderViewController {
       }
 
       const parsedCues = parseSRT(srtText);
+
+      // Phase 60: Automatically upgrade metadata_estimated index entries with exact client-side transcript profile
+      if (parsedCues.length > 0 && entry.fingerprintSource !== 'transcript') {
+        const upgraded = await youtubeIndexStore.upgradeEntryFromTranscript(
+          entry.videoId,
+          parsedCues,
+          entry.durationSec
+        );
+        if (upgraded) {
+          this.entries = youtubeIndexStore.getCachedEntries();
+        }
+      }
+
       const lesson: CuratedLesson = {
         id: `yt_finder_${entry.videoId}`,
         title: entry.title,
@@ -309,10 +322,18 @@ export class YouTubeFinderViewController {
           ? 'yt-finder-fit-good'
           : 'yt-finder-fit-stretch';
 
+    const isEstimated = entry.fingerprintSource === 'metadata_estimated';
+    const fitBadgeText = isLaunching
+      ? 'Loading captions...'
+      : isEstimated
+        ? `~${knownPercent}% Est. · ${fitLabel}`
+        : `${knownPercent}% Known · ${fitLabel}`;
+
     return `
       <div
         class="yt-finder-card ${isLaunching ? 'is-loading' : ''}"
         data-yt-finder-id="${escapeHtml(entry.videoId)}"
+        data-fingerprint-source="${escapeHtml(entry.fingerprintSource)}"
         role="button"
         tabindex="0"
         aria-label="Study ${escapeHtml(entry.title)} by ${escapeHtml(entry.channel)}"
@@ -338,7 +359,7 @@ export class YouTubeFinderViewController {
             <span aria-hidden="true">·</span>
             <span class="${capClass}">${capLabel}</span>
             <span aria-hidden="true">·</span>
-            <span class="${fitClass} tabular-nums">${isLaunching ? 'Loading captions...' : `${knownPercent}% Known · ${fitLabel}`}</span>
+            <span class="${fitClass} tabular-nums">${fitBadgeText}</span>
           </div>
         </div>
       </div>

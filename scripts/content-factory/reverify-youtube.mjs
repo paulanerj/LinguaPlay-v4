@@ -94,10 +94,12 @@ async function main() {
 
   const hskCounts = {};
   const trackCounts = { manual_zh: 0, auto_zh: 0 };
+  const fpCounts = { transcript: 0, metadata_estimated: 0 };
   const topicCounts = {};
   for (const e of passed) {
     hskCounts[e.hskBand] = (hskCounts[e.hskBand] || 0) + 1;
     trackCounts[e.captionTrackType] = (trackCounts[e.captionTrackType] || 0) + 1;
+    fpCounts[e.fingerprintSource] = (fpCounts[e.fingerprintSource] || 0) + 1;
     for (const t of e.topics) topicCounts[t] = (topicCounts[t] || 0) + 1;
   }
 
@@ -105,6 +107,7 @@ async function main() {
   console.log(`✅ Live oEmbed HTTP 200: ${passed.length}/${entries.length} passed (${failed.length} failed)`);
   console.log(`   HSK Breakdown:   ${['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].map((h) => `${h}=${hskCounts[h] || 0}`).join(' | ')}`);
   console.log(`   Caption Tracks:  manual_zh=${trackCounts.manual_zh} | auto_zh=${trackCounts.auto_zh}`);
+  console.log(`   Fingerprints:    transcript=${fpCounts.transcript} | metadata_estimated=${fpCounts.metadata_estimated}`);
   console.log(`   Topics:          ${Object.entries(topicCounts).map(([k, v]) => `${k}=${v}`).join(' | ')}`);
   console.log(`══════════════════════════════════════════════════════════════\n`);
 

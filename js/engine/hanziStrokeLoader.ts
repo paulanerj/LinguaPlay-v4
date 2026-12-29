@@ -6,6 +6,7 @@
  */
 
 import { analyzeCharacter } from './characterBreakdown.ts';
+import { isHanziChar } from './sharedUtils.ts';
 
 export interface HanziStrokeData {
   char: string;
@@ -164,7 +165,7 @@ function buildLocalFallback(char: string): HanziStrokeData | null {
 }
 
 export function isCjkCharacter(char: string): boolean {
-  return /^[\u4e00-\u9fff]$/.test(char.trim());
+  return isHanziChar(char.trim());
 }
 
 /**

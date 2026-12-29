@@ -4,6 +4,8 @@
  *                  and normalized stroke polylines for interactive Tianzige writing practice.
  */
 
+import { extractHanziChars, HANZI_RE, isHanziChar } from './sharedUtils.ts';
+
 export interface CharacterComponent {
   glyph: string;
   role: 'radical' | 'semantic' | 'phonetic' | 'component';
@@ -1217,7 +1219,7 @@ export function getComponentDetails(glyph: string): ComponentDetail {
   const clean = glyph.trim().slice(0, 1);
   const meta = COMPONENT_DETAILS[clean];
   const charEntry = CHARACTER_DB[clean];
-  const isTraceableHanzi = /^[\u4e00-\u9fff]$/.test(clean);
+  const isTraceableHanzi = isHanziChar(clean);
 
   if (meta) {
     return {
@@ -1258,8 +1260,7 @@ export interface SharedCharacterWord {
 }
 
 export function extractChineseCharacters(text: string): string[] {
-  const matches = text.match(/[\u4e00-\u9fff]/g) || [];
-  return Array.from(new Set(matches));
+  return Array.from(new Set(extractHanziChars(text)));
 }
 
 export function analyzeCharacter(char: string): CharacterAnalysis {
@@ -1325,7 +1326,7 @@ export function findWordsSharingCharacter(
   const seen = new Set<string>([currentToken]);
 
   const matchesTarget = (word: string): boolean => {
-    if (!word || seen.has(word) || !/[\u4e00-\u9fff]/.test(word)) return false;
+    if (!word || seen.has(word) || !HANZI_RE.test(word)) return false;
     if (word.includes(clean)) return true;
     // Also check if any character inside `word` has `clean` as its known radical or component
     for (const ch of word) {

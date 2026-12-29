@@ -13,9 +13,10 @@ import {
   type YouTubeCaptionTrackType,
   type YouTubeHskBand
 } from './youtubeIndexStore.ts';
+import { YOUTUBE_VIDEO_ID_RE } from './youtubeUrlParser.ts';
 
 export const CANDIDATE_LIMITS = {
-  VIDEO_ID_RE: /^[A-Za-z0-9_-]{11}$/,
+  VIDEO_ID_RE: YOUTUBE_VIDEO_ID_RE,
   UID_RE: /^[a-zA-Z0-9_-]{1,128}$/,
   TITLE_MAX: 160,
   CHANNEL_MAX: 120,
@@ -166,13 +167,38 @@ export function validateYouTubeCandidatePayload(payload: unknown): payload is Yo
   );
 }
 
+export interface SubmitYouTubeCandidateDeps {
+  user?: { uid?: string | null; emailVerified?: boolean } | null;
+  writeDoc?: (videoId: string, data: Record<string, unknown>) => Promise<void>;
+}
+
+export type SubmitYouTubeCandidateResult =
+  | { ok: true; videoId: string; alreadyQueued?: boolean; message?: string }
+  | { ok: false; error: string };
+
+function isFirestorePermissionDenied(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === 'object' && 'code' in err) {
+    const code = String((err as { code?: unknown }).code || '');
+    if (code === 'permission-denied' || code === 'firestore/permission-denied') {
+      return true;
+    }
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return /permission[-_\s]?denied|missing or insufficient permissions/i.test(msg);
+}
+
 /**
  * Submits a verified YouTube video candidate to Firestore `youtube_index_candidates/{videoId}`.
+ * Because Firestore rules allow create-only (update: if false) to prevent overwriting existing
+ * submissions, a duplicate video ID triggers `permission-denied` — caught and surfaced as a
+ * friendly non-error confirmation.
  */
 export async function submitYouTubeIndexCandidate(
-  input: Omit<YouTubeIndexCandidateInput, 'submittedBy'>
-): Promise<{ ok: true; videoId: string } | { ok: false; error: string }> {
-  const user = auth.currentUser;
+  input: Omit<YouTubeIndexCandidateInput, 'submittedBy'>,
+  deps: SubmitYouTubeCandidateDeps = {}
+): Promise<SubmitYouTubeCandidateResult> {
+  const user = deps.user !== undefined ? deps.user : auth.currentUser;
   if (!user || !user.uid) {
     return { ok: false, error: 'Sign in with Google to suggest videos for the shared index.' };
   }
@@ -190,15 +216,23 @@ export async function submitYouTubeIndexCandidate(
 
   const path = `youtube_index_candidates/${built.payload.videoId}`;
   try {
-    await setDoc(doc(db, 'youtube_index_candidates', built.payload.videoId), {
-      ...built.payload,
-      submittedAt: serverTimestamp()
-    });
+    if (deps.writeDoc) {
+      await deps.writeDoc(built.payload.videoId, { ...built.payload });
+    } else {
+      await setDoc(doc(db, 'youtube_index_candidates', built.payload.videoId), {
+        ...built.payload,
+        submittedAt: serverTimestamp()
+      });
+    }
     return { ok: true, videoId: built.payload.videoId };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (/permission|insufficient/i.test(msg)) {
-      return { ok: false, error: 'Unable to submit suggestion right now (permission check).' };
+    if (isFirestorePermissionDenied(err)) {
+      return {
+        ok: true,
+        videoId: built.payload.videoId,
+        alreadyQueued: true,
+        message: 'Already in the review queue — thanks!'
+      };
     }
     try {
       handleFirestoreError(err, OperationType.WRITE, path);

@@ -16,7 +16,6 @@ import { getRendererScriptMode } from '../subtitleRenderer.ts';
 import { TranscriptFilter } from './transcriptController.ts';
 import { CuratedLesson, LESSON_CATALOG } from '../data/lessonCatalog.ts';
 import { soundEffects } from './soundEffects.ts';
-import { vocabImporterModal } from './vocabImporterModal.ts';
 import { HskSystem } from '../engine/hskBands.ts';
 import { escapeHtml } from '../engine/sharedUtils.ts';
 import { renderHskBandsCard } from './hskBandsView.ts';
@@ -123,7 +122,9 @@ export class ProgressController {
       }
 
       if (target.closest('#btn-open-vocab-importer')) {
-        vocabImporterModal.open('hsk');
+        void import('./vocabImporterModal.ts').then(({ vocabImporterModal }) => {
+          vocabImporterModal.open('hsk');
+        });
         return;
       }
 

@@ -5,7 +5,7 @@
  *                  so audio podcasts get 100% parity with video lessons without touching RC-1 core.
  */
 
-import { formatSrtTimestamp } from './sharedUtils.ts';
+import { formatSrtTimestamp, HANZI_RE } from './sharedUtils.ts';
 
 export interface LrcCue {
   id: number;
@@ -177,8 +177,8 @@ export function parseLrcToCues(rawLrc: string): LrcParseResult {
       Math.abs(prev.start - cur.start) < 0.001 &&
       !prev.translation &&
       !cur.translation &&
-      /[\u4e00-\u9fff]/.test(prev.text) &&
-      !/[\u4e00-\u9fff]/.test(cur.text)
+      HANZI_RE.test(prev.text) &&
+      !HANZI_RE.test(cur.text)
     ) {
       prev.translation = cur.text;
       continue;
