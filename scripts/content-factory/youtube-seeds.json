@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "description": "Curated PG-13 Mandarin learning YouTube seed channels and verified local-SRT videos for Phase 59 harvester.",
+  "videos": [
+    {
+      "videoId": "PcergOJuC1M",
+      "topics": ["daily-life", "comprehensible-input"],
+      "hskHint": "HSK 1",
+      "localSrt": "public/data/subtitles/yt_a_week_in_the_life.srt"
+    },
+    {
+      "videoId": "o51Dsn7YTjw",
+      "topics": ["daily-life", "comprehensible-input"],
+      "hskHint": "HSK 2",
+      "localSrt": "public/data/subtitles/yt_marys_daily_life.srt"
+    },
+    {
+      "videoId": "iamQclBCfoY",
+      "topics": ["daily-life", "comprehensible-input"],
+      "hskHint": "HSK 2",
+      "localSrt": "public/data/subtitles/yt_i_caught_a_cold.srt"
+    },
+    {
+      "videoId": "WzP128eXnZU",
+      "topics": ["culture-food", "comprehensible-input"],
+      "hskHint": "HSK 3",
+      "localSrt": "public/data/subtitles/yt_mike_in_china.srt"
+    }
+  ],
+  "channels": [
+    {
+      "handle": "@MandarinClick",
+      "name": "Mandarin Click",
+      "defaultTopics": ["comprehensible-input", "daily-life"],
+      "defaultHskBand": "HSK 2",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@ComprehensibleChinese",
+      "name": "Tingting Comprehensible Chinese",
+      "defaultTopics": ["comprehensible-input", "daily-life"],
+      "defaultHskBand": "HSK 1",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@GraceMandarinChinese",
+      "name": "Grace Mandarin Chinese",
+      "defaultTopics": ["daily-life", "vlogs"],
+      "defaultHskBand": "HSK 3",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@TeaTimeChinese",
+      "name": "TeaTime Chinese 茶歇中文",
+      "defaultTopics": ["culture-food", "vlogs"],
+      "defaultHskBand": "HSK 4",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@ShuoshuoChinese",
+      "name": "ShuoshuoChinese说说中文",
+      "defaultTopics": ["daily-life", "culture-food"],
+      "defaultHskBand": "HSK 3",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@MandarinCorner2",
+      "name": "Mandarin Corner",
+      "defaultTopics": ["news-interviews", "culture-food"],
+      "defaultHskBand": "HSK 4",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@DashuMandarin",
+      "name": "Dashu Mandarin 大叔中文",
+      "defaultTopics": ["culture-food", "vlogs"],
+      "defaultHskBand": "HSK 5",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@MandarinWithMissLin",
+      "name": "Taiwanese Mandarin With Miss Lin",
+      "defaultTopics": ["vlogs", "daily-life"],
+      "defaultHskBand": "HSK 4",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@SlowChinesePodcast",
+      "name": "Slow Chinese Podcast",
+      "defaultTopics": ["comprehensible-input", "daily-life"],
+      "defaultHskBand": "HSK 2",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@LittleFoxChinese",
+      "name": "Little Fox Chinese",
+      "defaultTopics": ["drama-skits", "comprehensible-input"],
+      "defaultHskBand": "HSK 1",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@EverydayChinese",
+      "name": "Everyday Chinese",
+      "defaultTopics": ["daily-life", "drama-skits"],
+      "defaultHskBand": "HSK 2",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@LearnChineseWithEmma",
+      "name": "LearnChineseWithEmma",
+      "defaultTopics": ["daily-life", "vlogs"],
+      "defaultHskBand": "HSK 2",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@ChineseWithJessie",
+      "name": "Chinese with Jessie",
+      "defaultTopics": ["daily-life", "comprehensible-input"],
+      "defaultHskBand": "HSK 2",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@LitaoChinese",
+      "name": "Learn Chinese with Litao",
+      "defaultTopics": ["daily-life", "comprehensible-input"],
+      "defaultHskBand": "HSK 1",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@PeggyTeachesChinese",
+      "name": "PeggyTeachesChinese",
+      "defaultTopics": ["daily-life", "culture-food"],
+      "defaultHskBand": "HSK 3",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@Maayot",
+      "name": "maayot Chinese",
+      "defaultTopics": ["comprehensible-input", "culture-food"],
+      "defaultHskBand": "HSK 3",
+      "maxVideos": 20
+    },
+    {
+      "handle": "@RichardChineseLanguage",
+      "name": "Richard Chinese Language",
+      "defaultTopics": ["daily-life", "culture-food"],
+      "defaultHskBand": "HSK 4",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@ChineseZeroToHero",
+      "name": "Chinese Zero to Hero",
+      "defaultTopics": ["daily-life", "drama-skits"],
+      "defaultHskBand": "HSK 3",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@DianxiXiaoge",
+      "name": "Dianxi Xiaoge",
+      "defaultTopics": ["culture-food", "vlogs"],
+      "defaultHskBand": "HSK 4",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@DWChinese",
+      "name": "DW Chinese",
+      "defaultTopics": ["news-interviews"],
+      "defaultHskBand": "HSK 6",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@BBCNewsChinese",
+      "name": "BBC News 中文",
+      "defaultTopics": ["news-interviews"],
+      "defaultHskBand": "HSK 6",
+      "maxVideos": 30
+    },
+    {
+      "handle": "@VOAChinese",
+      "name": "美国之音中文网",
+      "defaultTopics": ["news-interviews"],
+      "defaultHskBand": "HSK 5",
+      "maxVideos": 30
+    }
+  ]
+}

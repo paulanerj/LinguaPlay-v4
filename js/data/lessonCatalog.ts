@@ -52,6 +52,7 @@ export interface CuratedLesson {
   durationSec?: number;
   youtubeVideoId?: string;
   youtubeStartSec?: number;
+  youtubeCaptionType?: 'manual_zh' | 'auto_zh';
   isStarterSubtitles?: boolean;
   subtitleCoverageLabel?: string;
   vocabSampleText?: string;

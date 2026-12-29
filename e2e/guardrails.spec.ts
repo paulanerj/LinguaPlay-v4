@@ -1341,7 +1341,186 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await expect(page.locator('#transcript-panel .subtitle-row')).toHaveCount(3);
     assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 58B launch auto-captioned YouTube lesson');
   });
+
+  test('Phase 59: Internal YouTube Finder, IndexedDB Caption Cache, Auto-Caption Sync Shortcut & Paste/Promote (Zero Overflow & Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+
+    const longAutoSrt = Array.from({ length: 12 }, (_, i) => {
+      const startSec = i * 6 + 1;
+      const endSec = startSec + 4;
+      const fmt = (s: number) =>
+        `00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')},000`;
+      return `${i + 1}\n${fmt(startSec)} --> ${fmt(endSec)}\n今天天气真舒服，我们一起去北京公园散步聊天第${i + 1}段。\nThe weather is nice today, let us walk in the park.`;
+    }).join('\n\n');
+
+    // Hermetic mock YouTube IFrame API
+    await page.addInitScript(() => {
+      class MockYTPlayer {
+        private hostEl: HTMLElement | null;
+        private currentTime = 0;
+        private state = 2;
+        constructor(
+          host: string | HTMLElement,
+          opts: { videoId: string; events?: { onReady?: () => void } }
+        ) {
+          this.hostEl = typeof host === 'string' ? document.getElementById(host) : host;
+          if (this.hostEl) {
+            this.hostEl.innerHTML = `<div data-mock-youtube-iframe="${opts.videoId}" style="width:100%;height:100%;">Mock YouTube</div>`;
+          }
+          setTimeout(() => opts.events?.onReady?.(), 10);
+        }
+        playVideo() { this.state = 1; }
+        pauseVideo() { this.state = 2; }
+        seekTo(sec: number) { this.currentTime = sec; }
+        getCurrentTime() { return this.currentTime; }
+        getDuration() { return 180; }
+        getPlayerState() { return this.state; }
+        setPlaybackRate() {}
+        getPlaybackRate() { return 1; }
+        mute() {}
+        unMute() {}
+        isMuted() { return false; }
+        setVolume() {}
+        getVolume() { return 100; }
+        destroy() { if (this.hostEl) this.hostEl.innerHTML = ''; }
+      }
+      (window as unknown as Record<string, unknown>).YT = { Player: MockYTPlayer };
+    });
+
+    const inspectHitsByVideoId: Record<string, number> = {};
+    await page.route('**/api/youtube-inspect**', async (route) => {
+      const reqUrl = new URL(route.request().url());
+      const vid = reqUrl.searchParams.get('v') || '';
+      inspectHitsByVideoId[vid] = (inspectHitsByVideoId[vid] || 0) + 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          ok: true,
+          videoId: vid,
+          title: 'Verified Auto-Caption Mandarin Lesson',
+          authorName: 'Mandarin Studio',
+          embeddable: true,
+          captionSource: 'auto-zh',
+          hasEnglishTrack: true,
+          srt: longAutoSrt,
+          availableLanguages: ['zh-Hans', 'en']
+        })
+      });
+    });
+
+    await page.route('https://www.youtube.com/oembed**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          title: '全新北京胡同散步故事',
+          author_name: 'New Mandarin Creator',
+          thumbnail_url: 'https://i.ytimg.com/vi/NewUnidx123/hqdefault.jpg'
+        })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    // 1. Switch to first-class YouTube Finder tab & verify live verified index (>= 50 videos)
+    await page.locator('[data-library-view="youtube"]').click();
+    await expect(page.locator('#youtube-finder-search')).toBeVisible();
+    await expect(page.locator('.yt-finder-card').first()).toBeVisible();
+    await expect(page.locator('#yt-finder-count')).toContainText(/verified videos/);
+    const totalCards = await page.locator('.yt-finder-card').count();
+    expect(totalCards).toBeGreaterThanOrEqual(50);
+
+    // 2. Exercise filter-within-a-filter (HSK 1-2, Under 10 min, Manual Captions, Topic, Search)
+    await page.locator('[data-yt-preset="1-2"]').click();
+    const hsk12Cards = await page.locator('.yt-finder-card').count();
+    expect(hsk12Cards).toBeGreaterThan(0);
+    expect(hsk12Cards).toBeLessThan(totalCards);
+
+    await page.locator('[data-yt-preset="under10"]').click();
+    await page.locator('[data-yt-preset="manual_zh"]').click();
+    await expect(page.locator('.yt-finder-card').first()).toBeVisible();
+
+    await page.locator('#youtube-finder-search').fill('zzzz_no_such_mandarin_video');
+    await expect(page.locator('#btn-yt-finder-reset')).toBeVisible();
+    await page.locator('#btn-yt-finder-reset').click();
+    await expect(page.locator('.yt-finder-card').first()).toBeVisible();
+
+    // Check zero horizontal page overflow in YouTube Finder
+    const finderOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      finderOverflow.scrollWidth,
+      `Phase 59 YouTube Finder must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(finderOverflow.innerWidth);
+
+    // 3. One-tap launch a non-curated verified index video (triggers /api/youtube-inspect once + caches under yt:<id>)
+    // Filter to HSK 5-6 so we pick a video outside the 4 local-SRT curated items
+    await page.locator('[data-yt-preset="5-6"]').click();
+    const targetCard = page.locator('.yt-finder-card').first();
+    const targetVideoId = (await targetCard.getAttribute('data-yt-finder-id')) || '';
+    expect(targetVideoId).toMatch(/^[A-Za-z0-9_-]{11}$/);
+
+    await targetCard.click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#video-surface')).toHaveClass(/is-youtube-stage/);
+    await expect(page.locator('#transcript-panel .subtitle-row')).toHaveCount(12);
+    expect(inspectHitsByVideoId[targetVideoId]).toBe(1);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 59 one-tap YouTube Finder launch');
+
+    // 4. Auto-caption sync shortcut appears inside #youtube-stage-overlay, opens Subtitle Sync, and dismisses cleanly
+    const syncShortcut = page.locator('#youtube-autosync-shortcut');
+    await expect(syncShortcut).toBeVisible();
+    await expect(syncShortcut).toContainText('Auto-captions');
+    await expect(syncShortcut).toContainText('Adjust sync');
+
+    await page.locator('#btn-youtube-adjust-sync').click();
+    await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+    await expect(page.locator('#subtitle-sync-sheet-host')).toBeVisible();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 59 auto-caption Adjust sync shortcut');
+
+    await page.locator('#btn-close-sheet').click();
+    await expect(page.locator('#mobile-sheet')).not.toHaveClass(/is-open/);
+
+    await page.locator('#btn-youtube-dismiss-sync').click();
+    await expect(syncShortcut).toBeHidden();
+
+    // 5. Repeat launch of the SAME video uses IndexedDB yt:<videoId> cache (no 2nd /api/youtube-inspect call!)
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await page.locator('[data-library-view="youtube"]').click();
+    await page.locator(`.yt-finder-card[data-yt-finder-id="${targetVideoId}"]`).click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    expect(inspectHitsByVideoId[targetVideoId]).toBe(1);
+
+    // 6. Paste & Promote seam inside Library -> + Create -> YouTube (signed-out clean state)
+    await openLibBtn.click();
+    await page.locator('[data-library-view="create"]').click();
+    await page.locator('[data-create-media-kind="youtube"]').click();
+    await page.locator('#custom-lesson-youtube-url').fill('https://www.youtube.com/watch?v=NewUnidx123');
+    await expect(page.locator('[data-youtube-embed-status="ok"]')).toBeVisible();
+    await expect(page.locator('#study-fit-card')).toBeVisible();
+    await expect(page.locator('#btn-create-custom-lesson')).toContainText('Play & Save to My Library');
+    await expect(page.locator('#youtube-promote-bar-host')).toBeVisible();
+    await expect(page.locator('#youtube-promote-bar-host')).toContainText(
+      'Sign in to suggest for the shared index'
+    );
+    await expect(page.locator('#btn-suggest-youtube-index')).toBeDisabled();
+
+    await page.locator('#btn-close-library').click();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 59 Paste & Promote check');
+  });
 });
+
 
 
 

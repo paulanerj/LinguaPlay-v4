@@ -369,6 +369,54 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // YOUTUBE INDEX CANDIDATE VALIDATORS (/youtube_index_candidates/{videoId})
+    // =========================================================================
+    function isValidYouTubeVideoId(videoId) {
+      return videoId is string
+        && videoId.size() == 11
+        && videoId.matches('^[A-Za-z0-9_-]{11}$');
+    }
+
+    function isValidYouTubeCandidateFields(videoId) {
+      return incoming().keys().hasAll([
+          'videoId', 'title', 'channel', 'hskBand', 'captionTrackType',
+          'hanziPurity', 'speechPaceCpm', 'submittedBy', 'submittedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'videoId', 'title', 'channel', 'hskBand', 'captionTrackType',
+          'hanziPurity', 'speechPaceCpm', 'submittedBy', 'submittedAt'
+        ])
+        && incoming().videoId == videoId
+        && isValidYouTubeVideoId(incoming().videoId)
+        && isValidString(incoming().title, 1, 160)
+        && isValidString(incoming().channel, 1, 120)
+        && incoming().hskBand in ['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6']
+        && incoming().captionTrackType in ['manual_zh', 'auto_zh']
+        && incoming().hanziPurity is number
+        && incoming().hanziPurity >= 0.7 && incoming().hanziPurity <= 1.0
+        && incoming().speechPaceCpm is int
+        && incoming().speechPaceCpm >= 0 && incoming().speechPaceCpm <= 600
+        && isValidId(incoming().submittedBy)
+        && incoming().submittedBy == request.auth.uid
+        && incoming().submittedAt is timestamp
+        && incoming().submittedAt == request.time;
+    }
+
+    function isValidYouTubeCandidateCreate(videoId) {
+      return isValidYouTubeCandidateFields(videoId);
+    }
+
+    function isValidYouTubeCandidateUpdate(videoId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'channel', 'hskBand', 'captionTrackType',
+          'hanziPurity', 'speechPaceCpm', 'submittedAt'
+        ])
+        && incoming().videoId == existing().videoId
+        && incoming().submittedBy == existing().submittedBy
+        && isValidYouTubeCandidateFields(videoId);
+    }
+
+    // =========================================================================
     // COLLECTION MATCH BLOCKS (ORDERED: AUTH -> STATIC -> RELATIONAL)
     // =========================================================================
     match /users/{userId} {
@@ -409,6 +457,14 @@ service cloud.firestore {
         allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(lessonId) && isValidCustomLessonUpdate(userId, lessonId) && userExists(userId);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(lessonId) && userExists(userId);
       }
+    }
+
+    match /youtube_index_candidates/{videoId} {
+      allow get: if isVerifiedOwner(existing().submittedBy) && isValidYouTubeVideoId(videoId);
+      allow list: if false;
+      allow create: if isEmailVerified() && isValidYouTubeVideoId(videoId) && isValidYouTubeCandidateCreate(videoId);
+      allow update: if isVerifiedOwner(existing().submittedBy) && isValidYouTubeVideoId(videoId) && isValidYouTubeCandidateUpdate(videoId);
+      allow delete: if false;
     }
   }
 }

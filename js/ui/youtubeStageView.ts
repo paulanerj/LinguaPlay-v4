@@ -35,12 +35,14 @@ class YouTubeStageViewController {
   private overlayEl: HTMLElement | null = null;
   private hostEl: HTMLElement | null = null;
   private fallbackEl: HTMLElement | null = null;
+  private autoSyncShortcutEl: HTMLElement | null = null;
   private videoEl: HTMLVideoElement | null = null;
 
   private isYouTubeMode = false;
   private activeLesson: CuratedLesson | null = null;
   private activeAdapter: YouTubePlaybackAdapter | null = null;
   private activeError: YouTubePlaybackError | null = null;
+  private autoSyncDismissedForLessonId = '';
   private sessionSeq = 0;
 
   mount() {
@@ -59,6 +61,13 @@ class YouTubeStageViewController {
       existing.setAttribute('aria-hidden', 'true');
       existing.innerHTML = `
         <div id="youtube-stage-player-host" class="youtube-stage-player-host"></div>
+        <div id="youtube-autosync-shortcut" class="youtube-autosync-shortcut hidden" role="region" aria-label="Auto-caption sync shortcut">
+          <button type="button" class="youtube-autosync-action" id="btn-youtube-adjust-sync">
+            <span>Auto-captions ·</span>
+            <strong>Adjust sync</strong>
+          </button>
+          <button type="button" class="youtube-autosync-dismiss" id="btn-youtube-dismiss-sync" aria-label="Dismiss auto-caption sync hint">×</button>
+        </div>
         <div id="youtube-stage-fallback" class="youtube-stage-fallback hidden" role="status" aria-live="polite"></div>
       `;
       this.surfaceEl.appendChild(existing);
@@ -67,12 +76,29 @@ class YouTubeStageViewController {
     this.overlayEl = existing;
     this.hostEl = existing.querySelector<HTMLElement>('#youtube-stage-player-host');
     this.fallbackEl = existing.querySelector<HTMLElement>('#youtube-stage-fallback');
+    this.autoSyncShortcutEl = existing.querySelector<HTMLElement>('#youtube-autosync-shortcut');
 
     this.fallbackEl?.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       if (target.closest('[data-youtube-retry]')) {
         e.stopPropagation();
         this.retry();
+      }
+    });
+
+    this.autoSyncShortcutEl?.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('#btn-youtube-dismiss-sync')) {
+        e.stopPropagation();
+        if (this.activeLesson) {
+          this.autoSyncDismissedForLessonId = this.activeLesson.id;
+        }
+        this.hideAutoSyncShortcut();
+        return;
+      }
+      if (target.closest('#btn-youtube-adjust-sync')) {
+        e.stopPropagation();
+        this.openSubtitleSyncControl();
       }
     });
 
@@ -208,6 +234,7 @@ class YouTubeStageViewController {
       this.overlayEl.setAttribute('aria-hidden', 'false');
     }
     this.hideFallback();
+    this.syncAutoSyncShortcut(lesson);
 
     const videoId = lesson.youtubeVideoId;
     const initialStart =
@@ -348,6 +375,7 @@ class YouTubeStageViewController {
       this.hostEl.innerHTML = '';
     }
     this.hideFallback();
+    this.hideAutoSyncShortcut();
     this.activeError = null;
     this.isYouTubeMode = false;
     this.activeLesson = null;
@@ -397,6 +425,31 @@ class YouTubeStageViewController {
     if (!this.fallbackEl) return;
     this.fallbackEl.innerHTML = '';
     this.fallbackEl.classList.add('hidden');
+  }
+
+  private syncAutoSyncShortcut(lesson: CuratedLesson) {
+    if (!this.autoSyncShortcutEl) return;
+    const shouldShow =
+      lesson.youtubeCaptionType === 'auto_zh' &&
+      this.autoSyncDismissedForLessonId !== lesson.id;
+    this.autoSyncShortcutEl.classList.toggle('hidden', !shouldShow);
+  }
+
+  private hideAutoSyncShortcut() {
+    this.autoSyncShortcutEl?.classList.add('hidden');
+  }
+
+  private openSubtitleSyncControl() {
+    const sheet = document.getElementById('mobile-sheet');
+    if (sheet && !sheet.classList.contains('is-open')) {
+      document.getElementById('btn-open-sheet')?.click();
+    }
+    const playbackTab = document.querySelector<HTMLButtonElement>('[data-settings-tab="playback"]');
+    playbackTab?.click();
+    const syncHost = document.getElementById('subtitle-sync-sheet-host');
+    if (syncHost && typeof syncHost.scrollIntoView === 'function') {
+      syncHost.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   private syncMiniPlayIcons(paused: boolean) {

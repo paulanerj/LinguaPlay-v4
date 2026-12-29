@@ -177,6 +177,21 @@ export default defineConfig(() => {
               },
             },
             {
+              urlPattern: /\/data\/youtube-index\.json$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'linguaplay-yt-index-cache',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 4,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /\/data\/.*\.(json|srt)$/i,
               handler: 'CacheFirst',
               options: {

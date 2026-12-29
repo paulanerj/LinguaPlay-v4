@@ -1,7 +1,7 @@
 {
   "name": "linguaplay-core",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.9.5",
   "type": "module",
   "scripts": {
     "predev": "node build_lexicon.cjs",
@@ -15,6 +15,8 @@
     "test:e2e": "playwright test",
     "curate:verify": "node scripts/content-factory/verify-streams.mjs",
     "curate:verify-youtube": "node scripts/content-factory/verify-youtube.mjs",
+    "curate:harvest-youtube": "node --experimental-strip-types scripts/content-factory/youtube-harvester.mjs",
+    "curate:reverify-youtube": "node --experimental-strip-types scripts/content-factory/reverify-youtube.mjs",
     "curate:media": "node scripts/content-factory/transcribe-media.mjs"
   },
   "dependencies": {

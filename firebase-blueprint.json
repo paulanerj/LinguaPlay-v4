@@ -536,6 +536,68 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "YouTubeIndexCandidate": {
+      "title": "YouTubeIndexCandidate",
+      "description": "Learner-suggested Mandarin YouTube video candidate for the shared verified index (strictly validated metadata only; zero raw transcripts or blobs).",
+      "type": "object",
+      "properties": {
+        "videoId": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 11,
+          "pattern": "^[A-Za-z0-9_-]{11}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "hskBand": {
+          "type": "string",
+          "enum": ["HSK 1", "HSK 2", "HSK 3", "HSK 4", "HSK 5", "HSK 6"]
+        },
+        "captionTrackType": {
+          "type": "string",
+          "enum": ["manual_zh", "auto_zh"]
+        },
+        "hanziPurity": {
+          "type": "number",
+          "minimum": 0.7,
+          "maximum": 1
+        },
+        "speechPaceCpm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600
+        },
+        "submittedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "videoId",
+        "title",
+        "channel",
+        "hskBand",
+        "captionTrackType",
+        "hanziPurity",
+        "speechPaceCpm",
+        "submittedBy",
+        "submittedAt"
+      ]
     }
   },
   "firestore": {
@@ -558,6 +620,10 @@
     "/users/{userId}/customLessons/{lessonId}": {
       "schema": "CustomLessonDoc",
       "description": "Learner's private custom imported lessons including YouTube paired-SRT lessons (bounded list queries require ownerId filter)."
+    },
+    "/youtube_index_candidates/{videoId}": {
+      "schema": "YouTubeIndexCandidate",
+      "description": "Verified learner submissions suggesting Mandarin YouTube videos for the shared index (create/update by verified submitter only; list and delete disabled)."
     }
   }
 }
