@@ -679,9 +679,11 @@
           </svg>
         </button>
       </div>
-      <div class="segmented-control w-full grid grid-cols-4 mb-3" role="group" aria-label="Lesson library view">
+      <div class="segmented-control library-view-tabs w-full mb-3" role="group" aria-label="Lesson library view">
         <button type="button" class="segmented-btn py-2 is-active" data-library-view="curated" aria-pressed="true">Curated</button>
         <button type="button" class="segmented-btn py-2" data-library-view="youtube" aria-pressed="false">YouTube</button>
+        <button type="button" class="segmented-btn py-2" data-library-view="audio" aria-pressed="false">Podcasts &amp; Music</button>
+        <button type="button" class="segmented-btn py-2" data-library-view="ai-studio" aria-pressed="false">AI Studio</button>
         <button type="button" class="segmented-btn py-2" data-library-view="custom" aria-pressed="false">My Lessons (0)</button>
         <button type="button" class="segmented-btn py-2" data-library-view="create" aria-pressed="false">+ Create</button>
       </div>
@@ -1003,6 +1005,21 @@
           </p>
         </div>
 
+        <!-- Phase 64: Streaming Companion Browser Extension Info Card -->
+        <div id="streaming-extension-info-card" class="pt-3 border-t border-[var(--border-subtle)]">
+          <div class="ext-info-card">
+            <div class="ext-info-title">Streaming Extension (Chrome &amp; Edge)</div>
+            <p class="ext-info-sub">
+              Study Netflix, Disney+, Viki, iQIYI, Bilibili, and 20+ streaming sites with a read-only Shadow-DOM Mandarin overlay and 1-tap FSRS sync.
+            </p>
+            <ol class="ext-info-steps">
+              <li>Run <span class="ext-info-code">npm run build:extension</span> to build <span class="ext-info-code">dist-extension/</span>.</li>
+              <li>Open <span class="ext-info-code">chrome://extensions</span> or <span class="ext-info-code">edge://extensions</span> and enable Developer mode.</li>
+              <li>Click <strong>Load unpacked</strong> and choose <span class="ext-info-code">dist-extension/</span>.</li>
+            </ol>
+          </div>
+        </div>
+
         <!-- Developer Inspector Toggle -->
         <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-2.5">
           <div class="settings-row">
@@ -1119,6 +1136,10 @@
     <!-- Phase 61: Reading & OCR Studio Modal -->
     <div id="reading-studio-backdrop" aria-hidden="true"></div>
     <div id="reading-studio-modal" role="dialog" aria-modal="true" aria-labelledby="reading-studio-title" aria-hidden="true"></div>
+
+    <!-- Phase 62: Tap-to-Sync Lyrics (.lrc) Studio Modal -->
+    <div id="lyric-sync-backdrop" aria-hidden="true"></div>
+    <div id="lyric-sync-modal" role="dialog" aria-modal="true" aria-labelledby="lyric-sync-title" aria-hidden="true"></div>
 
     <!-- Token Quick Preview Tooltip -->
     <div id="quick-preview-tooltip" class="hidden" role="tooltip"></div>

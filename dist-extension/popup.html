@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LinguaPlay Companion</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="lp-popup">
+      <header class="lp-header">
+        <div>
+          <h1 class="lp-title">LinguaPlay Companion</h1>
+          <p class="lp-subtitle">Read-only Mandarin subtitle overlay</p>
+        </div>
+        <span id="lp-platform-badge" class="lp-platform-status">Checking tab…</span>
+      </header>
+
+      <section class="lp-card" aria-label="Overlay controls">
+        <label class="lp-toggle-row">
+          <div>
+            <div class="lp-row-title">Interactive Overlay</div>
+            <div class="lp-row-sub">Tokenize Chinese captions in Shadow DOM</div>
+          </div>
+          <input id="toggle-enabled" type="checkbox" checked />
+        </label>
+
+        <label class="lp-toggle-row">
+          <div>
+            <div class="lp-row-title">Auto-Pause on Hover</div>
+            <div class="lp-row-sub">Pause video while inspecting a word</div>
+          </div>
+          <input id="toggle-autopause" type="checkbox" checked />
+        </label>
+
+        <div class="lp-field">
+          <div class="lp-field-label">Pinyin Display</div>
+          <div class="lp-segmented" role="group" aria-label="Pinyin display mode">
+            <button type="button" class="lp-seg-btn" data-pinyin-mode="off" aria-pressed="false">Off</button>
+            <button type="button" class="lp-seg-btn is-active" data-pinyin-mode="hover" aria-pressed="true">Hover</button>
+            <button type="button" class="lp-seg-btn" data-pinyin-mode="always" aria-pressed="false">Always</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="lp-card" aria-label="LinguaPlay PWA sync">
+        <div class="lp-field">
+          <label for="input-app-origin" class="lp-field-label">LinguaPlay App URL</label>
+          <input
+            id="input-app-origin"
+            type="url"
+            class="lp-input"
+            placeholder="https://your-linguaplay.vercel.app"
+            value="http://localhost:3000"
+          />
+        </div>
+
+        <div class="lp-queue-summary">
+          <span id="lp-queue-count" class="lp-queue-count">0 cards ready to sync</span>
+          <button id="btn-clear-queue" type="button" class="lp-link-btn" hidden>Clear</button>
+        </div>
+
+        <div class="lp-actions">
+          <button id="btn-sync-app" type="button" class="lp-btn lp-btn-primary" disabled>
+            Sync to LinguaPlay App
+          </button>
+          <button id="btn-export-json" type="button" class="lp-btn" disabled>
+            Export JSON
+          </button>
+        </div>
+
+        <p id="lp-popup-status" class="lp-status-note" role="status" aria-live="polite"></p>
+      </section>
+
+      <footer class="lp-footer">
+        Shortcuts on video: <strong>A</strong> repeat · <strong>S</strong> pinyin · <strong>E</strong> save word
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

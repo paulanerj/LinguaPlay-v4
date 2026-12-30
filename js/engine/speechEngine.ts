@@ -151,7 +151,7 @@ class SpeechEngine {
     return null;
   }
 
-  speak(text: string, rateOverride?: number, onEnd?: () => void) {
+  speak(text: string, rateOverride?: number, onEnd?: () => void, pitchOverride?: number) {
     if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) {
       onEnd?.();
       return;
@@ -166,6 +166,9 @@ class SpeechEngine {
       utterance.lang = 'zh-CN';
     }
     utterance.rate = rateOverride !== undefined ? rateOverride : this.prefs.rate;
+    if (typeof pitchOverride === 'number' && Number.isFinite(pitchOverride)) {
+      utterance.pitch = Math.max(0.5, Math.min(2.0, pitchOverride));
+    }
     if (onEnd) {
       utterance.onend = () => onEnd();
       utterance.onerror = () => onEnd();

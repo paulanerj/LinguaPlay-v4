@@ -62,6 +62,17 @@ export class MobileSheetController {
       }
     });
 
+    // Phase 64: Lazy Companion Extension import bridge (0.00 kB executed unless #lp-import= is present)
+    const checkExtensionImportHash = () => {
+      if (typeof window !== 'undefined' && window.location.hash.startsWith('#lp-import=')) {
+        void import('./extensionImportToast.ts').then(({ processExtensionImportHashIfPresent }) => {
+          processExtensionImportHashIfPresent();
+        });
+      }
+    };
+    checkExtensionImportHash();
+    window.addEventListener('hashchange', checkExtensionImportHash);
+
     this.selectTab('playback');
   }
 

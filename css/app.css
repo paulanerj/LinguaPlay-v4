@@ -21,4 +21,7 @@
 @import "./modules/catalog-filter.css";
 @import "./modules/youtube-finder.css";
 @import "./modules/reading-studio.css";
+@import "./modules/audio-studio.css";
+@import "./modules/content-studio.css";
+@import "./modules/extension-bridge.css";
 @import "./modules/responsive.css";

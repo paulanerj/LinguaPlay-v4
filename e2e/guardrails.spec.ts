@@ -1867,7 +1867,450 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 61 Universal Importer & Persistence');
     expect(pageErrors).toEqual([]);
   });
+
+  test('Phase 62: Podcast RSS Subscriber, 3-Tier Transcript Launch & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    const mockVtt = [
+      'WEBVTT',
+      '',
+      '00:01.000 --> 00:05.000',
+      '大家好，欢迎收听今天的慢速中文播客。',
+      '',
+      '00:05.500 --> 00:10.000',
+      '今天我们聊聊在北京咖啡馆点单的常用句子。'
+    ].join('\n');
+
+    await page.route('**/api/rss-proxy**', async (route) => {
+      const reqUrl = new URL(route.request().url());
+      if (reqUrl.searchParams.get('transcriptUrl')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: JSON.stringify({
+            ok: true,
+            transcriptUrl: reqUrl.searchParams.get('transcriptUrl'),
+            contentType: 'text/vtt',
+            content: mockVtt
+          })
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          ok: true,
+          feedUrl: reqUrl.searchParams.get('url') || 'https://anchor.fm/s/b76efc0/podcast/rss',
+          title: 'Yoyo Mo Slow Chinese',
+          author: 'Yoyo Mo',
+          description: 'Slow Mandarin stories with built-in transcripts.',
+          language: 'zh',
+          episodes: [
+            {
+              guid: 'pod-ep-transcript-1',
+              title: '第一集：在北京喝咖啡',
+              audioUrl: 'https://cdn.example.org/ep1.mp3',
+              durationSec: 600,
+              pubDate: 'Mon, 10 Nov 2025 08:00:00 GMT',
+              description: '北京咖啡馆对话练习。',
+              transcriptUrl: 'https://cdn.example.org/ep1.vtt',
+              transcriptType: 'text/vtt'
+            },
+            {
+              guid: 'pod-ep-notes-2',
+              title: '第二集：周末去公园散步',
+              audioUrl: 'https://cdn.example.org/ep2.mp3',
+              durationSec: 420,
+              pubDate: 'Mon, 03 Nov 2025 08:00:00 GMT',
+              description:
+                '周末天气非常好，我跟朋友一起去公园散步，一边聊天一边喝热茶，感觉非常放松和开心。'
+            }
+          ]
+        })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile
+      ? page.locator('#btn-open-library-mobile')
+      : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    // Switch to Podcasts & Music tab
+    await page.locator('[data-library-view="audio"]').click();
+    await expect(page.locator('.podcast-directory-grid .podcast-dir-card').first()).toBeVisible({
+      timeout: 10_000
+    });
+
+    // Open & subscribe to the first directory podcast with transcript tag
+    await page.locator('[data-open-podcast-feed][data-auto-subscribe="true"]').first().click();
+    await expect(page.locator('.podcast-detail-title')).toContainText('Yoyo Mo Slow Chinese');
+    await expect(page.locator('.podcast-episode-row')).toHaveCount(2);
+    await expect(page.locator('.podcast-episode-row').first()).toContainText('Transcript Ready');
+    await expect(page.locator('.podcast-episode-row').nth(1)).toContainText('Show Notes');
+
+    // Verify zero horizontal overflow inside Library Podcasts Studio
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Phase 62 Podcasts Studio must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // Launch Episode 1 into Audio Stage with synced VTT transcript
+    await page.locator('[data-study-episode-guid="pod-ep-transcript-1"]').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#video-surface')).toHaveClass(/is-audio-stage/);
+    await expect(page.locator('#transcript-panel .transcript-row')).toHaveCount(2);
+    await expect(page.locator('#transcript-panel')).toContainText('播客');
+    await expect(page.locator('#transcript-panel')).toContainText('咖啡馆');
+
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 62 Podcast RSS Episode Launch');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Phase 62: Music-to-Lyrics LRCLIB Lookup, Tap-to-Sync (.lrc), Persistence & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.route('**/api/lyrics-lookup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          ok: true,
+          candidates: [
+            {
+              id: 8801,
+              trackName: '稻香',
+              artistName: '周杰伦',
+              albumName: '魔杰座',
+              durationSec: 223,
+              syncedLyrics:
+                '[00:12.40]对这个世界如果你有太多的抱怨\n[00:16.20]跌倒了就不敢继续往前走\n[00:20.50]为什么人要这么的脆弱堕落',
+              plainLyrics:
+                '对这个世界如果你有太多的抱怨\n跌倒了就不敢继续往前走\n为什么人要这么的脆弱堕落',
+              hasSynced: true,
+              hanziCount: 37,
+              isMandarin: true
+            },
+            {
+              id: 8802,
+              trackName: '稻香 (Plain)',
+              artistName: '周杰伦',
+              albumName: '魔杰座',
+              durationSec: 223,
+              syncedLyrics: null,
+              plainLyrics:
+                '[Verse 1]\n对这个世界如果你有太多的抱怨\n跌倒了就不敢继续往前走\n为什么人要这么的脆弱堕落',
+              hasSynced: false,
+              hanziCount: 37,
+              isMandarin: true
+            }
+          ]
+        })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile
+      ? page.locator('#btn-open-library-mobile')
+      : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    // Switch to Podcasts & Music -> Music & Lyrics mode
+    await page.locator('[data-library-view="audio"]').click();
+    await page.locator('[data-audio-studio-mode="music"]').click();
+    await expect(page.locator('#music-track-input')).toBeVisible();
+
+    // Search LRCLIB mock
+    await page.locator('#music-track-input').fill('稻香');
+    await page.locator('#music-artist-input').fill('周杰伦');
+    await page.locator('#btn-music-search-lyrics').click();
+
+    await expect(page.locator('.music-candidate-row')).toHaveCount(2);
+    await expect(page.locator('.music-candidate-row').first()).toContainText('Synced .lrc');
+    await expect(page.locator('[data-music-study-fit="true"]')).toContainText('% known');
+    await expect(page.locator('[data-music-study-fit="true"]')).toContainText('HSK');
+
+    // Select plain candidate -> open Tap-to-Sync Studio
+    await page.locator('[data-select-lyrics-idx="1"]').click();
+    await page.locator('#btn-music-open-tap-sync').click();
+    await expect(page.locator('#lyric-sync-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('.lyric-sync-row')).toHaveCount(3);
+
+    // Stamp line 1, stamp line 2, undo line 2, re-stamp line 2 & line 3
+    await page.locator('#btn-lyric-stamp').click();
+    await page.locator('#btn-lyric-stamp').click();
+    await expect(page.locator('#lyric-sync-progress')).toContainText('2 / 3');
+    await page.locator('#btn-lyric-undo').click();
+    await expect(page.locator('#lyric-sync-progress')).toContainText('1 / 3');
+    await page.locator('#btn-lyric-stamp').click();
+    await page.locator('#btn-lyric-stamp').click();
+    await expect(page.locator('#lyric-sync-progress')).toContainText('3 / 3');
+
+    // Verify zero horizontal overflow in Tap-to-Sync modal
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Phase 62 Tap-to-Sync modal must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // Save & Launch into player -> verify synced lines & persistence in My Lessons
+    await page.locator('#btn-lyric-save-launch').click();
+    await expect(page.locator('#lyric-sync-modal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#video-surface')).toHaveClass(/is-audio-stage/);
+    await expect(page.locator('#transcript-panel .transcript-row')).toHaveCount(3);
+    await expect(page.locator('#transcript-panel')).toContainText('世界');
+    await expect(page.locator('#transcript-panel')).toContainText('抱怨');
+
+    // Open My Lessons to verify song persisted cleanly
+    await openLibBtn.click();
+    await page.locator('[data-library-view="custom"]').click();
+    await expect(page.locator('#library-list')).toContainText('稻香');
+    await page.locator('#btn-close-library').click();
+
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 62 Music LRCLIB & Tap-to-Sync Launch');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Phase 63: AI Content Studio i+1 Story Generation, 4/4 Quality Gate, Reading Studio Handoff & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.route('**/api/content-generate**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({ ok: true, available: false, reason: 'no_api_key' })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile
+      ? page.locator('#btn-open-library-mobile')
+      : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    // Switch to lazy-loaded AI Studio tab
+    const aiStudioTab = page.locator('[data-library-view="ai-studio"]');
+    await aiStudioTab.scrollIntoViewIfNeeded();
+    await aiStudioTab.click();
+    await expect(page.locator('#btn-cs-generate')).toBeVisible();
+
+    // Add a custom target word and select Café setting
+    await page.locator('#input-cs-custom-word').fill('旅行');
+    await page.locator('#btn-cs-add-word').click();
+    await expect(page.locator('#cs-target-words-list')).toContainText('旅行');
+    await page.locator('[data-cs-setting="cafe"]').click();
+
+    // Generate & run 4 automated quality checks
+    await page.locator('#btn-cs-generate').click();
+    await expect(page.locator('#cs-result-card')).toBeVisible();
+    await expect(page.locator('#cs-scorecard-badge')).toContainText('4/4 Checks Passed');
+    await expect(page.locator('#cs-quality-scorecard')).toContainText('Offline Composer');
+    await expect(page.locator('#cs-lines-list .cs-target-hit').first()).toBeVisible();
+    await expect(page.locator('#cs-lines-list')).toContainText('旅行');
+
+    // Verify zero horizontal overflow in AI Studio
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Phase 63 AI Studio must not overflow horizontally (${testInfo.project.name})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    // 1-Tap handoff into Reading Studio opens directly into the Interactive Reader for the generated story
+    await page.locator('#btn-cs-open-reading').click();
+    await expect(page.locator('#reading-studio-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('#rs-prose')).toBeVisible();
+    await expect(page.locator('#rs-prose')).toContainText('旅行');
+
+    // Close Reading Studio & verify Zero Video Jump
+    await page.locator('#btn-close-reading-studio').click();
+    await expect(page.locator('#reading-studio-modal')).not.toHaveClass(/is-open/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 63 AI Story & Reading Studio Handoff');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Phase 63: AI Content Studio Vocab Song (.lrc), Audio Library Save & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.route('**/api/content-generate**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({ ok: true, available: false, reason: 'no_api_key' })
+      });
+    });
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const openLibBtn = isMobile
+      ? page.locator('#btn-open-library-mobile')
+      : page.locator('#btn-open-library');
+    await openLibBtn.click();
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+
+    const aiStudioTab = page.locator('[data-library-view="ai-studio"]');
+    await aiStudioTab.scrollIntoViewIfNeeded();
+    await aiStudioTab.click();
+    await expect(page.locator('#btn-cs-generate')).toBeVisible();
+
+    // Switch format to Vocab Song and generate
+    await page.locator('[data-cs-format="song"]').click();
+    await page.locator('#btn-cs-generate').click();
+
+    await expect(page.locator('#cs-result-card')).toBeVisible();
+    await expect(page.locator('#cs-scorecard-badge')).toContainText('4/4 Checks Passed');
+    await expect(page.locator('#cs-lrc-preview')).toBeVisible();
+    await expect(page.locator('#cs-lrc-preview')).toContainText('[00:00.00]');
+    await expect(page.locator('#btn-cs-play-song')).toBeVisible();
+
+    // Save to Audio Library -> launches directly into Audio Stage with synced lyrics
+    await page.locator('#btn-cs-save-audio').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#video-surface')).toHaveClass(/is-audio-stage/);
+    const rowCount = await page.locator('#transcript-panel .transcript-row').count();
+    expect(rowCount).toBeGreaterThanOrEqual(6);
+
+    // Verify song persisted cleanly in My Lessons
+    await openLibBtn.click();
+    await page.locator('[data-library-view="custom"]').click();
+    await expect(page.locator('#library-list')).toContainText('Vocab Song');
+    await page.locator('#btn-close-library').click();
+
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 63 Vocab Song Save & Audio Stage Launch');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Phase 64: Companion Extension #lp-import= Bridge, Toast, Hash Cleanup, Settings Card & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    // Build a UTF-8 Base64URL #lp-import= payload simulating Netflix Companion sync (including an XSS attempt)
+    const encodedPayload = Buffer.from(
+      JSON.stringify({
+        v: 1,
+        source: 'linguaplay-companion',
+        cards: [
+          {
+            token: '<b>决定</b>',
+            pinyin: 'jué dìng',
+            meaning: '<script>alert(1)</script>to decide; decision',
+            sentence: '我们决定明天去旅行。',
+            platformName: 'Netflix',
+            pageTitle: 'Three-Body · Ep 1',
+            timestampSec: 120
+          },
+          {
+            token: '旅行',
+            pinyin: 'lǚ xíng',
+            meaning: 'to travel; journey',
+            sentence: '我喜欢和朋友一起旅行。',
+            platformName: 'Netflix',
+            pageTitle: 'Three-Body · Ep 1',
+            timestampSec: 135
+          }
+        ]
+      }),
+      'utf8'
+    )
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+
+    // Trigger hashchange handoff cleanly on the active PWA session
+    await page.evaluate((h) => {
+      window.location.hash = h;
+    }, `#lp-import=${encodedPayload}`);
+
+    // 1. Calm toast confirms Netflix import and URL hash is cleared via history.replaceState
+    const toast = page.locator('#extension-import-toast');
+    await expect(toast).toHaveClass(/is-visible/, { timeout: 10_000 });
+    await expect(toast).toContainText('Imported 2 cards from Netflix into your FSRS deck');
+
+    const clearedHash = await page.evaluate(() => window.location.hash);
+    expect(clearedHash).toBe('');
+
+    // 2. Verify sanitized cards persisted in mediaCardStore (zero HTML/script tags)
+    const storedCards = await page.evaluate(() => {
+      const raw = localStorage.getItem('linguaplay_media_cards_v2') || '[]';
+      return JSON.parse(raw) as Array<{ token: string; meaning: string; lessonTitle: string }>;
+    });
+    const jueding = storedCards.find((c) => c.token === '决定');
+    const lvxing = storedCards.find((c) => c.token === '旅行');
+    expect(jueding).toBeTruthy();
+    expect(jueding!.meaning).toBe('to decide; decision');
+    expect(jueding!.meaning).not.toContain('<script>');
+    expect(jueding!.lessonTitle).toContain('Netflix');
+    expect(lvxing).toBeTruthy();
+
+    // 3. Verify Streaming Extension info card in Studio Settings -> Media & App with zero horizontal overflow
+    const sheetBtn = page.locator('#btn-open-sheet');
+    await sheetBtn.click();
+    await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+    await page.locator('[data-settings-tab="media"]').click();
+    await expect(page.locator('#streaming-extension-info-card')).toBeVisible();
+    await expect(page.locator('#streaming-extension-info-card')).toContainText('dist-extension/');
+
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(
+      overflow.scrollWidth,
+      `Phase 64 Settings & Extension toast must not overflow horizontally (${testInfo.project.name} · isMobile=${isMobile})`
+    ).toBeLessThanOrEqual(overflow.innerWidth);
+
+    await page.locator('#btn-close-sheet').click();
+    await expect(page.locator('#mobile-sheet')).not.toHaveClass(/is-open/);
+
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 64 Companion Extension Bridge & Settings Card');
+    expect(pageErrors).toEqual([]);
+  });
 });
+
 
 
 

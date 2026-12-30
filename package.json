@@ -1,13 +1,14 @@
 {
   "name": "linguaplay-core",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "predev": "node build_lexicon.cjs",
     "dev": "vite --port=3000 --host=0.0.0.0",
     "prebuild": "node build_lexicon.cjs",
     "build": "vite build",
+    "build:extension": "node scripts/build-extension.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
@@ -17,9 +18,11 @@
     "curate:verify-youtube": "node scripts/content-factory/verify-youtube.mjs",
     "curate:harvest-youtube": "node --experimental-strip-types scripts/content-factory/youtube-harvester.mjs",
     "curate:reverify-youtube": "node --experimental-strip-types scripts/content-factory/reverify-youtube.mjs",
+    "curate:verify-rss": "node scripts/content-factory/verify-rss.mjs",
     "curate:media": "node scripts/content-factory/transcribe-media.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "@tailwindcss/vite": "^4.1.14",
     "cedict-json": "^1.3.20251213",
     "fflate": "^0.8.4",
@@ -30,7 +33,6 @@
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
-    "@google/genai": "^3.12.0",
     "@playwright/test": "^1.66.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.14.0",

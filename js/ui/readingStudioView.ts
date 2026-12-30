@@ -303,7 +303,9 @@ class ReadingStudioViewController {
     });
   }
 
-  public async open(options: { initialScreen?: StudioScreen; importTab?: ReadingImportTab } = {}) {
+  public async open(
+    options: { initialScreen?: StudioScreen; importTab?: ReadingImportTab; docId?: string } = {}
+  ) {
     this.ensureBound();
     if (!this.modal) return;
 
@@ -316,6 +318,10 @@ class ReadingStudioViewController {
 
     // Hydrate IndexedDB & starter samples lazily on first open
     await readingLibraryStore.hydrate();
+    if (options.docId && readingLibraryStore.getDocumentById(options.docId)) {
+      this.openDocument(options.docId);
+      return;
+    }
     this.render(options.importTab);
   }
 

@@ -1,0 +1,156 @@
+[
+  {
+    "id": "sbs-simple-mandarin",
+    "title": "SBS Simple Mandarin — 普通话 好简单",
+    "author": "SBS Audio",
+    "hskBand": "HSK 1–2",
+    "category": "Comprehensible Input",
+    "description": "Short, clear everyday Mandarin segments with slow pacing and bilingual cultural explanations.",
+    "feedUrl": "https://feeds.sbs.com.au/simple-mandarin",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "slow-chinese-mei",
+    "title": "Slow Chinese Podcast — 慢速汉语",
+    "author": "Learn Chinese with Mei",
+    "hskBand": "HSK 1–2",
+    "category": "Comprehensible Input",
+    "description": "Gentle beginner-friendly stories and daily topics spoken clearly at an approachable Mandarin pace.",
+    "feedUrl": "https://anchor.fm/s/5669fedc/podcast/rss",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "yoyo-mo-slow-chinese",
+    "title": "Yoyo Mo Slow Chinese",
+    "author": "Yoyo Mo",
+    "hskBand": "HSK 1–3",
+    "category": "Comprehensible Input",
+    "description": "Slow, natural Mandarin stories and reflections with built-in Podcasting 2.0 transcript feeds.",
+    "feedUrl": "https://anchor.fm/s/b76efc0/podcast/rss",
+    "hasTranscriptTag": true,
+    "language": "zh"
+  },
+  {
+    "id": "chinese-around-you",
+    "title": "Chinese Around You — 分级中文播客",
+    "author": "Melissa Chen",
+    "hskBand": "HSK 1–4",
+    "category": "Graded HSK",
+    "description": "HSK-graded Mandarin episodes covering daily life, travel, and modern Chinese habits.",
+    "feedUrl": "https://feeds.redcircle.com/3b2e32f8-b4a2-4572-b48b-206b50742899",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "maomi-chinese",
+    "title": "MaoMi Chinese",
+    "author": "MaoMi Chinese",
+    "hskBand": "HSK 2–4",
+    "category": "Daily Conversation",
+    "description": "Practical intermediate Mandarin topics, everyday vocabulary, and clear natural narration.",
+    "feedUrl": "https://rss.buzzsprout.com/1426696.rss",
+    "hasTranscriptTag": true,
+    "language": "zh"
+  },
+  {
+    "id": "gushi-haohaoting",
+    "title": "故事好好聽 — Mandarin Stories",
+    "author": "故事好好聽",
+    "hskBand": "HSK 2–4",
+    "category": "Stories",
+    "description": "Expressive Mandarin storytelling and folktales read clearly for listening comprehension.",
+    "feedUrl": "https://feed.firstory.me/rss/user/ckowzs2tvui8y08314w8ebdux",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "mandarin-monkey-stories",
+    "title": "Full Mandarin Stories by Mandarin Monkey",
+    "author": "Mandarin Monkey",
+    "hskBand": "HSK 2–4",
+    "category": "Stories",
+    "description": "Immersive short stories told completely in Mandarin for active listening practice.",
+    "feedUrl": "https://feeds.acast.com/public/shows/67d190f4fa7cec3676b1cea8",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "wangyou-chinese",
+    "title": "Wangyou Chinese Podcast — 王友中文播客",
+    "author": "Wangyou Chinese",
+    "hskBand": "HSK 2–4",
+    "category": "Daily Conversation",
+    "description": "Natural Mandarin conversations and reflections on modern work, friendships, and city life.",
+    "feedUrl": "https://anchor.fm/s/eee20b28/podcast/rss",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "slow-chinese-culture",
+    "title": "慢速中文 Slow Chinese",
+    "author": "Slow Chinese",
+    "hskBand": "HSK 3–4",
+    "category": "Culture",
+    "description": "Classic slow-spoken essays exploring contemporary Chinese culture, society, and daily trends.",
+    "feedUrl": "https://kitchenknif.github.io/SlowChinese/podcast.rss",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "chinese-convo-club",
+    "title": "Chinese Language Convo Club",
+    "author": "Chinese Language Convo Club",
+    "hskBand": "HSK 3–4",
+    "category": "Daily Conversation",
+    "description": "Casual Mandarin speaking practice built around natural dialogues and real expressions.",
+    "feedUrl": "https://anchor.fm/s/fb56f79c/podcast/rss",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "convo-chinese-xiache",
+    "title": "瞎扯学中文 Convo Chinese",
+    "author": "Xinqing & Joanne",
+    "hskBand": "HSK 3–5",
+    "category": "Daily Conversation",
+    "description": "Lively unscripted chats between native Mandarin speakers about culture, travel, and life.",
+    "feedUrl": "https://feed.firstory.me/rss/user/cko0g8j5m1toy0984t6s7mqtk",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "dashu-mandarin",
+    "title": "Dashu Mandarin Podcast — 大叔中文",
+    "author": "Dashu Mandarin",
+    "hskBand": "HSK 4–5",
+    "category": "Culture",
+    "description": "Native-pace roundtable Mandarin discussions on society, idioms, and cross-cultural life.",
+    "feedUrl": "https://anchor.fm/s/88ca316c/podcast/rss",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "chinesepod-upper-int",
+    "title": "ChinesePod — Upper Intermediate",
+    "author": "ChinesePod",
+    "hskBand": "HSK 4–5",
+    "category": "Daily Conversation",
+    "description": "Upper-intermediate Mandarin dialogues unpacking nuanced expressions and workplace scenarios.",
+    "feedUrl": "https://anchor.fm/s/317bc3a8/podcast/rss",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  },
+  {
+    "id": "chinesepod-advanced",
+    "title": "ChinesePod — Advanced",
+    "author": "ChinesePod",
+    "hskBand": "HSK 5–6",
+    "category": "Native & Advanced",
+    "description": "All-Mandarin discussions covering news, business, idioms, and literary topics at native speed.",
+    "feedUrl": "https://anchor.fm/s/317e2da0/podcast/rss",
+    "hasTranscriptTag": false,
+    "language": "zh"
+  }
+]

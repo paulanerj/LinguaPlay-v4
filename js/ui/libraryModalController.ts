@@ -51,6 +51,8 @@ import {
   renderYouTubePreExamPreview,
   type YouTubeCaptionFetchStatus
 } from './studyFitCardView.ts';
+import type { ContentStudioViewController } from './contentStudioView.ts';
+import type { PodcastStudioViewController } from './podcastStudioView.ts';
 import type { YouTubeFinderViewController } from './youtubeFinderView.ts';
 import { youtubeStageView } from './youtubeStageView.ts';
 import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
@@ -164,7 +166,7 @@ function getCreateFormatCopy(kind: 'video' | 'audio' | 'youtube'): CreateFormatC
   };
 }
 
-type LibraryView = 'curated' | 'youtube' | 'custom' | 'create';
+type LibraryView = 'curated' | 'youtube' | 'audio' | 'ai-studio' | 'custom' | 'create';
 
 const SAMPLE_PASTE_SCRIPT = `你好！请问去地铁站怎么走？ | Hello! Excuse me, how do I get to the subway station?
 一直往前走，然后在第二个路口右转。 | Walk straight ahead, then turn right at the second intersection.
@@ -260,6 +262,10 @@ export class LibraryModalController {
   };
   private youtubeFinderView: YouTubeFinderViewController | null = null;
   private youtubeFinderPromise: Promise<YouTubeFinderViewController> | null = null;
+  private podcastStudioView: PodcastStudioViewController | null = null;
+  private podcastStudioPromise: Promise<PodcastStudioViewController> | null = null;
+  private contentStudioView: ContentStudioViewController | null = null;
+  private contentStudioPromise: Promise<ContentStudioViewController> | null = null;
   private indexedYouTubeIds = new Set<string>();
   private indexPrimeStarted = false;
   private onSelectLesson: (lesson: CuratedLesson, resumeAtSec?: number) => void;
@@ -319,7 +325,11 @@ export class LibraryModalController {
 
       const tabBtn = target.closest<HTMLElement>('[data-library-view]');
       if (tabBtn?.dataset.libraryView) {
-        this.activeView = tabBtn.dataset.libraryView as LibraryView;
+        const nextView = tabBtn.dataset.libraryView as LibraryView;
+        if (this.activeView === 'ai-studio' && nextView !== 'ai-studio') {
+          this.contentStudioView?.stopPlayback();
+        }
+        this.activeView = nextView;
         this.createError = '';
         this.renderView();
         return;
@@ -608,13 +618,22 @@ export class LibraryModalController {
       if (!this.isOpen) return;
       if (this.activeView === 'youtube') {
         this.youtubeFinderView?.refreshIfVisible();
+      } else if (this.activeView === 'audio') {
+        this.podcastStudioView?.refreshIfVisible();
       } else {
         this.renderView();
       }
     });
 
     offlinePackStore.subscribe(() => {
-      if (this.isOpen && this.activeView !== 'youtube') this.renderView();
+      if (
+        this.isOpen &&
+        this.activeView !== 'youtube' &&
+        this.activeView !== 'audio' &&
+        this.activeView !== 'ai-studio'
+      ) {
+        this.renderView();
+      }
     });
 
     cloudSyncEngine.subscribe(() => {
@@ -1323,6 +1342,7 @@ export class LibraryModalController {
   }
 
   close() {
+    this.contentStudioView?.stopPlayback();
     if (this.isOpen) soundEffects.play('sheetClose', true);
     this.isOpen = false;
     this.backdrop?.classList.remove('is-open');
@@ -1474,12 +1494,112 @@ export class LibraryModalController {
     if (this.footerHost) {
       const summary = offlinePackStore.getOfflineStorageSummary();
       this.footerHost.innerHTML =
-        this.activeView === 'create' || this.activeView === 'youtube'
+        this.activeView === 'create' ||
+        this.activeView === 'youtube' ||
+        this.activeView === 'audio' ||
+        this.activeView === 'ai-studio'
           ? ''
           : renderOfflineStorageFooter(summary);
     }
 
     if (!this.listEl) return;
+
+    if (this.activeView === 'ai-studio') {
+      const targetListEl = this.listEl;
+      if (this.contentStudioView) {
+        this.contentStudioView.mountAndRender(targetListEl);
+      } else {
+        targetListEl.className = 'cs-shell';
+        targetListEl.innerHTML = `
+          <div class="cs-builder-card">
+            <p class="text-sm font-medium text-[var(--text-primary)] m-0">Loading Parametric AI Content Studio...</p>
+          </div>
+        `;
+        if (!this.contentStudioPromise) {
+          this.contentStudioPromise = import('./contentStudioView.ts')
+            .then(({ ContentStudioViewController: StudioView }) => {
+              const instance = new StudioView({
+                onLaunchLesson: async (lesson, resumeAtSec) => {
+                  await this.launchLesson(lesson, resumeAtSec);
+                },
+                onOpenInReadingStudio: async (docId) => {
+                  this.close();
+                  const { readingStudioView } = await import('./readingStudioView.ts');
+                  await readingStudioView.open({ docId });
+                }
+              });
+              this.contentStudioView = instance;
+              return instance;
+            })
+            .catch((err) => {
+              this.contentStudioPromise = null;
+              throw err;
+            });
+        }
+        void this.contentStudioPromise
+          .then((studio) => {
+            if (this.isOpen && this.activeView === 'ai-studio' && this.listEl === targetListEl) {
+              studio.mountAndRender(targetListEl);
+            }
+          })
+          .catch(() => {
+            if (this.isOpen && this.activeView === 'ai-studio' && this.listEl === targetListEl) {
+              targetListEl.innerHTML = `
+                <div class="cs-builder-card">
+                  <p class="text-sm text-[var(--text-secondary)] m-0">Unable to load AI Content Studio right now. Try switching tabs again.</p>
+                </div>
+              `;
+            }
+          });
+      }
+      return;
+    }
+
+    if (this.activeView === 'audio') {
+      const targetListEl = this.listEl;
+      if (this.podcastStudioView) {
+        this.podcastStudioView.mountAndRender(targetListEl);
+      } else {
+        targetListEl.className = 'audio-studio-shell';
+        targetListEl.innerHTML = `
+          <div class="audio-studio-empty">
+            Loading Podcasts &amp; Music Studio...
+          </div>
+        `;
+        if (!this.podcastStudioPromise) {
+          this.podcastStudioPromise = import('./podcastStudioView.ts')
+            .then(({ PodcastStudioViewController: AudioStudioView }) => {
+              const instance = new AudioStudioView({
+                onLaunchLesson: async (lesson, resumeAtSec) => {
+                  await this.launchLesson(lesson, resumeAtSec);
+                }
+              });
+              this.podcastStudioView = instance;
+              return instance;
+            })
+            .catch((err) => {
+              this.podcastStudioPromise = null;
+              throw err;
+            });
+        }
+        void this.podcastStudioPromise
+          .then((studio) => {
+            if (this.isOpen && this.activeView === 'audio' && this.listEl === targetListEl) {
+              studio.mountAndRender(targetListEl);
+            }
+          })
+          .catch(() => {
+            if (this.isOpen && this.activeView === 'audio' && this.listEl === targetListEl) {
+              targetListEl.innerHTML = `
+                <div class="audio-studio-empty">
+                  Unable to load Podcasts &amp; Music Studio right now. Try switching tabs again.
+                </div>
+              `;
+            }
+          });
+      }
+      return;
+    }
 
     if (this.activeView === 'youtube') {
       const targetListEl = this.listEl;
