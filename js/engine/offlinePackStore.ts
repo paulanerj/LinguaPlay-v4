@@ -109,14 +109,22 @@ export class OfflinePackStore {
 
   private getStorage(): OfflinePackStorageLike | null {
     if (this.deps.storage !== undefined) return this.deps.storage;
-    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
-    return null;
+    if (typeof window === 'undefined') return null;
+    try {
+      return window.localStorage ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private getCacheStorage(): OfflinePackCacheStorageLike | null {
     if (this.deps.cacheStorage !== undefined) return this.deps.cacheStorage;
-    if (typeof caches !== 'undefined') {
-      return caches as unknown as OfflinePackCacheStorageLike;
+    try {
+      if (typeof caches !== 'undefined') {
+        return caches as unknown as OfflinePackCacheStorageLike;
+      }
+    } catch {
+      return null;
     }
     return null;
   }

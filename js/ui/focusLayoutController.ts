@@ -362,27 +362,43 @@ export class FocusLayoutController {
     if (this.mounted || typeof document === 'undefined') return;
     this.mounted = true;
 
+    const safeRun = (label: string, fn: () => void) => {
+      try {
+        fn();
+      } catch (err) {
+        console.warn(`[FocusLayout] ${label} failed:`, err);
+      }
+    };
+
     // Reload fresh prefs in case localStorage was seeded prior to boot (e.g., E2E tests)
-    this.prefs = normalizeFocusLayoutPrefs(
-      readStorageJson<Partial<FocusLayoutPrefs>>(FOCUS_LAYOUT_PREFS_KEY, DEFAULT_FOCUS_LAYOUT_PREFS)
-    );
-
-    const activeAdapter = getActiveMediaAdapter();
-    this.isYouTubeActive = activeAdapter?.getKind() === 'youtube';
-
-    this.applyDomState();
-    this.bindControls();
-    this.bindPlaybackSync();
-    this.bindTitleAndStatsSync();
-    this.bindWordSheetOutsideDismiss();
-
-    subscribeActiveMediaAdapter((adapter) => {
-      this.setYouTubeActive(adapter?.getKind() === 'youtube');
-      this.syncTransportPlayIcon(adapter);
+    safeRun('loadPrefs', () => {
+      this.prefs = normalizeFocusLayoutPrefs(
+        readStorageJson<Partial<FocusLayoutPrefs>>(FOCUS_LAYOUT_PREFS_KEY, DEFAULT_FOCUS_LAYOUT_PREFS)
+      );
     });
 
-    wordStatusStore.subscribe(() => {
-      this.decorateSubtitleTokens(document.getElementById('subtitle-display'));
+    safeRun('detectAdapter', () => {
+      const activeAdapter = getActiveMediaAdapter();
+      this.isYouTubeActive = activeAdapter?.getKind() === 'youtube';
+    });
+
+    safeRun('applyDomState', () => this.applyDomState());
+    safeRun('bindControls', () => this.bindControls());
+    safeRun('bindPlaybackSync', () => this.bindPlaybackSync());
+    safeRun('bindTitleAndStatsSync', () => this.bindTitleAndStatsSync());
+    safeRun('bindWordSheetOutsideDismiss', () => this.bindWordSheetOutsideDismiss());
+
+    safeRun('subscribeAdapter', () => {
+      subscribeActiveMediaAdapter((adapter) => {
+        this.setYouTubeActive(adapter?.getKind() === 'youtube');
+        this.syncTransportPlayIcon(adapter);
+      });
+    });
+
+    safeRun('subscribeWordStatus', () => {
+      wordStatusStore.subscribe(() => {
+        this.decorateSubtitleTokens(document.getElementById('subtitle-display'));
+      });
     });
   }
 

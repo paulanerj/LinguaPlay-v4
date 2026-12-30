@@ -41,28 +41,35 @@ export class PWAController {
 
   private detectEnvironment() {
     if (typeof window === 'undefined') return;
-    this.isInstalled =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    try {
+      this.isInstalled =
+        (typeof window.matchMedia === 'function' &&
+          window.matchMedia('(display-mode: standalone)').matches) ||
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    } catch {
+      this.isInstalled = false;
+    }
 
-    const ua = window.navigator.userAgent.toLowerCase();
+    const ua = (window.navigator?.userAgent || '').toLowerCase();
     this.isIOS = /iphone|ipad|ipod/.test(ua);
   }
 
   private registerServiceWorker() {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
     if (import.meta.env.DEV) {
-      // Unregister any stale dev-sw from earlier preview sessions so dev ESM & worker loads never stall
-      navigator.serviceWorker
-        .getRegistrations()
-        .then((regs) => {
-          regs.forEach((reg) => {
-            if (reg.active?.scriptURL.includes('dev-sw')) {
-              void reg.unregister();
-            }
-          });
-        })
-        .catch(() => {});
+      // Unregister ALL stale service workers (sw.js or dev-sw) on preview/dev origins so cached chunks never hijack Vite dev
+      try {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => {
+            regs.forEach((reg) => {
+              void reg.unregister().catch(() => {});
+            });
+          })
+          .catch(() => {});
+      } catch {
+        // Ignore in restricted iframe previews
+      }
       return;
     }
     try {

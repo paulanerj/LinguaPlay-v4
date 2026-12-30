@@ -27,6 +27,47 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/css/app.css" />
+    <script>
+      (function () {
+        // 1. Safe in-memory Storage shim ONLY if restricted iframe / Safari ITP throws SecurityError
+        try {
+          var testKey = '__lp_storage_probe__';
+          window.localStorage.setItem(testKey, '1');
+          window.localStorage.removeItem(testKey);
+        } catch (_err) {
+          var mem = Object.create(null);
+          var shim = {
+            get length() { return Object.keys(mem).length; },
+            clear: function () { mem = Object.create(null); },
+            getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, String(k)) ? mem[String(k)] : null; },
+            key: function (i) { var keys = Object.keys(mem); return i >= 0 && i < keys.length ? keys[i] : null; },
+            removeItem: function (k) { delete mem[String(k)]; },
+            setItem: function (k, v) { mem[String(k)] = String(v); }
+          };
+          try { Object.defineProperty(window, 'localStorage', { configurable: true, value: shim }); } catch (_e) {}
+        }
+        // 2. In Vite dev mode ONLY (detected by /@vite/client), unregister stale Service Workers so old cached bundles never hijack dev preview
+        try {
+          if (document.querySelector('script[src="/@vite/client"]') && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              if (!regs || !regs.length) return;
+              var hadController = Boolean(navigator.serviceWorker.controller);
+              Promise.all(regs.map(function (r) { return r.unregister().catch(function () {}); })).then(function () {
+                if (hadController && !window.__lpDevSwReloaded) {
+                  window.__lpDevSwReloaded = true;
+                  try {
+                    if (!sessionStorage.getItem('__lp_dev_sw_cleaned__')) {
+                      sessionStorage.setItem('__lp_dev_sw_cleaned__', '1');
+                      location.reload();
+                    }
+                  } catch (_se) {}
+                }
+              });
+            }).catch(function () {});
+          }
+        } catch (_swErr) {}
+      })();
+    </script>
   </head>
   <body class="mode-intensive">
     <div id="app-container">

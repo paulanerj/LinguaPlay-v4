@@ -188,7 +188,12 @@ export class OnboardingController {
   }
 
   private hasCompletedOnboarding(): boolean {
-    if (typeof window === 'undefined' || !window.localStorage) return true;
+    if (typeof window === 'undefined') return true;
+    try {
+      if (!window.localStorage) return true;
+    } catch {
+      return true;
+    }
     return readStorageString(ONBOARDING_KEY) === '1';
   }
 

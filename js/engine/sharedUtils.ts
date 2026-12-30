@@ -95,19 +95,30 @@ export function debounce<T extends (...args: never[]) => void>(
   return wrapped;
 }
 
-export function readStorageString(key: string): string | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
+function getSafeLocalStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
   try {
-    return window.localStorage.getItem(key);
+    return window.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function readStorageString(key: string): string | null {
+  const storage = getSafeLocalStorage();
+  if (!storage) return null;
+  try {
+    return storage.getItem(key);
   } catch {
     return null;
   }
 }
 
 export function writeStorageString(key: string, value: string): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return false;
+  const storage = getSafeLocalStorage();
+  if (!storage) return false;
   try {
-    window.localStorage.setItem(key, value);
+    storage.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -115,9 +126,10 @@ export function writeStorageString(key: string, value: string): boolean {
 }
 
 export function removeStorageKey(key: string): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return false;
+  const storage = getSafeLocalStorage();
+  if (!storage) return false;
   try {
-    window.localStorage.removeItem(key);
+    storage.removeItem(key);
     return true;
   } catch {
     return false;

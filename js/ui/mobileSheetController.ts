@@ -74,7 +74,11 @@ export class MobileSheetController {
     checkExtensionImportHash();
     window.addEventListener('hashchange', checkExtensionImportHash);
 
-    focusLayoutController.mount();
+    try {
+      focusLayoutController.mount();
+    } catch (err) {
+      console.warn('[FocusLayout] Non-fatal mount error:', err);
+    }
     this.selectTab('playback');
   }
 
