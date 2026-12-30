@@ -189,7 +189,7 @@ body.focus-dock-active #active-subtitle-dock-slot #subtitle-display {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   pointer-events: auto;
   z-index: auto;
 }
@@ -212,13 +212,13 @@ body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active {
   pointer-events: auto;
 }
 
-/* Goldilocks Docked Mandarin Hanzi (21.5px in Split — fits 1-2 lines for 95% of cues) */
+/* Goldilocks Docked Mandarin Hanzi (21px in Split — fits 2-row Chinese + Pinyin + 2-line English in 132px with zero clipping) */
 body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line {
   font-family: var(--font-cjk);
-  font-size: calc(21.5px * var(--sub-scale, 1));
+  font-size: calc(21px * var(--sub-scale, 1));
   font-weight: 600;
-  line-height: 1.25;
-  gap: 4px 4px;
+  line-height: 1.12;
+  gap: 2px 4px;
   align-items: flex-end;
   justify-content: center;
   pointer-events: auto;
@@ -229,8 +229,8 @@ body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  min-height: 40px;
-  padding: 2px 5px;
+  min-height: 37px;
+  padding: 1px 4px 1px;
   border-radius: 8px;
   background-color: var(--dock-chip-bg);
   border: 1px solid var(--dock-chip-border);
@@ -299,13 +299,13 @@ body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .
   background: transparent;
 }
 
-/* Goldilocks 12.5px Tone-Colored Pinyin (Zero Overlap or Clipping) */
+/* Goldilocks 12px Tone-Colored Pinyin (Zero Overlap or Clipping) */
 body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin {
   font-family: var(--font-body);
-  font-size: calc(12.5px * var(--sub-scale, 1));
+  font-size: calc(12px * var(--sub-scale, 1));
   font-weight: 500;
-  line-height: 1.15;
-  margin-bottom: 1px;
+  line-height: 1.08;
+  margin-bottom: 0;
   opacity: 1;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -340,7 +340,7 @@ body.focus-dock-active.focus-pinyin-unknown #active-subtitle-dock-slot .token-co
   display: none !important;
 }
 
-/* Goldilocks Unboxed 13.5px English Translation (2-line clamp, always shown unless toggled Off) */
+/* Goldilocks Unboxed 13px English Translation (2-line clamp, always shown unless toggled Off) */
 body.focus-dock-active #active-subtitle-dock-slot #subtitle-translation {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -348,8 +348,8 @@ body.focus-dock-active #active-subtitle-dock-slot #subtitle-translation {
   overflow: hidden;
   width: 100%;
   max-width: min(96%, 720px);
-  font-size: calc(13.5px * var(--sub-scale, 1));
-  line-height: 1.3;
+  font-size: calc(13px * var(--sub-scale, 1));
+  line-height: 1.24;
   color: var(--text-secondary);
   text-align: center;
   padding: 0 4px;
@@ -498,11 +498,11 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
     display: none !important;
   }
 
-  /* Row 3 (HARD-LOCKED 118px in Split Mode — ZERO Transport Bounce!) */
+  /* Row 3 (HARD-LOCKED 132px in Split Mode — Zero 2-Row English Clipping + ZERO Transport Bounce!) */
   body.focus-dock-active #active-subtitle-dock {
-    height: 118px;
-    min-height: 118px;
-    max-height: 118px;
+    height: 132px;
+    min-height: 132px;
+    max-height: 132px;
     overflow-y: auto;
     overflow-x: hidden;
     display: flex;
@@ -510,7 +510,7 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
     justify-content: center;
     justify-content: safe center;
     align-items: center;
-    padding: 6px 40px 6px 10px;
+    padding: 4px 36px 4px 8px;
   }
 
   body.focus-dock-active .dock-karaoke-btn {

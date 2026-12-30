@@ -44,6 +44,7 @@ export class LearningCoreController {
   private lastRenderedSubtitle: Subtitle | null = null;
   private lastLessonFingerprint = '';
   private lastAppState: AppState | null = null;
+  private mobileSheetOpen = false;
   private actions: LearningCoreActions;
   private adapter: MediaPlaybackAdapter | null = null;
 
@@ -64,6 +65,7 @@ export class LearningCoreController {
     this.loadOverlayTranslationPref();
     this.bindSentenceStripControls();
     this.bindTooltipDelegation();
+    this.bindExplicitWordTapGate();
     focusLayoutController.registerWordSheetDismissHandler(() => this.dismissMobileWordSheet());
 
     wordStatusStore.subscribe(() => {
@@ -79,6 +81,43 @@ export class LearningCoreController {
         this.renderQuickWordStrip(this.lastAppState);
       }
     });
+  }
+
+  private isMobileWordSheetViewport(): boolean {
+    return typeof window === 'undefined' || window.innerWidth <= 767;
+  }
+
+  /**
+   * Ensures #mobile-word-sheet ONLY opens from an explicit user tap/activation on a word token
+   * inside the subtitle dock or transcript on mobile viewports — never from subtitle cue transitions
+   * or background re-renders.
+   */
+  private bindExplicitWordTapGate() {
+    if (typeof document === 'undefined') return;
+    const armSheetFromTarget = (target: EventTarget | null) => {
+      if (!this.isMobileWordSheetViewport()) return;
+      const el = target instanceof HTMLElement ? target : null;
+      if (!el || el.closest('#mobile-word-sheet')) return;
+      const host = el.closest('#subtitle-display, #transcript-panel, #active-subtitle-dock-slot');
+      if (!host) return;
+      const tokenEl =
+        el.closest<HTMLElement>('.token[data-token]') ||
+        el.closest<HTMLElement>('.token-container')?.querySelector<HTMLElement>('.token[data-token]');
+      if (tokenEl?.dataset.token) {
+        this.mobileSheetOpen = true;
+      }
+    };
+
+    document.addEventListener('click', (e) => armSheetFromTarget(e.target), true);
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          armSheetFromTarget(e.target);
+        }
+      },
+      true
+    );
   }
 
   setAdapter(adapter: MediaPlaybackAdapter | null) {
@@ -158,6 +197,7 @@ export class LearningCoreController {
   }
 
   dismissMobileWordSheet() {
+    this.mobileSheetOpen = false;
     if (!this.mobileWordSheet) return;
     const wasOpen = this.mobileWordSheet.classList.contains('is-open');
     this.mobileWordSheet.classList.remove('is-open');
@@ -573,8 +613,9 @@ export class LearningCoreController {
       </div>
     `;
 
-    // Phase 20 & 24 + Sprint 1B: Learner-First Mobile Word Sheet (Save Card + 5-Stage Bar Primary, Deep Study Secondary)
-    if (this.mobileWordSheet) {
+    // Phase 20 & 24 + Sprint 1B + ui-focus-v2.2: Learner-First Mobile Word Sheet
+    // ONLY opens when explicitly armed by a user word token tap on mobile (never re-opens on cue transitions)
+    if (this.mobileWordSheet && this.mobileSheetOpen && this.isMobileWordSheetViewport()) {
       const mobileMetaBits: string[] = [];
       if (entry?.hsk) mobileMetaBits.push(`HSK ${entry.hsk}`);
       formatted.registerTags.forEach((tag) => {

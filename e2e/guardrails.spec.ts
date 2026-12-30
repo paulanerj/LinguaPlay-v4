@@ -2407,7 +2407,7 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     expect(['1', '2', '3', '4', '5']).toContain(dockMetrics.pinyinTone);
     expect(dockMetrics.englishVisible).toBe(true);
     expect(dockMetrics.englishFontSize).toBeGreaterThanOrEqual(13);
-    expect(dockMetrics.chipHeight).toBeGreaterThanOrEqual(39);
+    expect(dockMetrics.chipHeight).toBeGreaterThanOrEqual(37);
 
     // 3. Tapping a word in the Active Subtitle Dock opens Lower-Third Word Sheet strictly below dock on mobile
     await page.locator('#active-subtitle-dock-slot .token').first().click();
@@ -2581,7 +2581,7 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     const transportTopEmpty = await measureTransportTop();
     const dockHeightEmpty = await measureDockHeight();
     if (isMobile) {
-      expect(Math.abs(dockHeightEmpty - 118)).toBeLessThanOrEqual(1);
+      expect(Math.abs(dockHeightEmpty - 132)).toBeLessThanOrEqual(1);
     } else {
       expect(Math.abs(dockHeightEmpty - 115)).toBeLessThanOrEqual(1);
     }
@@ -2637,7 +2637,7 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     expect(Math.abs(transportTopLong - transportTopEmpty)).toBeLessThanOrEqual(1);
     expect(Math.abs(transportTopLong - transportTopShort)).toBeLessThanOrEqual(1);
     if (isMobile) {
-      expect(Math.abs(dockHeightLong - 118)).toBeLessThanOrEqual(1);
+      expect(Math.abs(dockHeightLong - 132)).toBeLessThanOrEqual(1);
     } else {
       expect(Math.abs(dockHeightLong - 115)).toBeLessThanOrEqual(1);
     }
@@ -2737,6 +2737,85 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
       innerWidth: window.innerWidth
     }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('ui-focus-v2.2: Dismissed Word Card Never Ghost-Reopens on Cue Change & 2-Row English Fits Cleanly in 132px Dock', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    await page.waitForSelector('#transcript-panel .pinyin-line', { timeout: 15_000 });
+
+    const videoBaseline = await measureVideoSurface(page);
+    const transportBaseline = await page.evaluate(
+      () => document.getElementById('immersion-bar')!.getBoundingClientRect().top
+    );
+
+    // 1. Activate cue 1 -> tap a word token to open Word Card bottom sheet
+    await page.locator('#transcript-panel .transcript-row .replay-btn').first().click();
+    await page.waitForSelector('#active-subtitle-dock-slot #subtitle-display .token', { timeout: 10_000 });
+
+    const firstDockToken = page.locator('#active-subtitle-dock-slot .token').first();
+    await firstDockToken.click();
+    await page.waitForTimeout(140);
+
+    const sheet = page.locator('#mobile-word-sheet');
+    if (isMobile) {
+      await expect(sheet).toHaveClass(/is-open/);
+      await expect(sheet).toHaveAttribute('aria-hidden', 'false');
+
+      // 2. Click × to dismiss Word Card
+      await page.locator('#mobile-word-sheet [data-quick-dismiss]').click();
+      await expect(sheet).not.toHaveClass(/is-open/);
+      await expect(sheet).toHaveAttribute('aria-hidden', 'true');
+    }
+
+    // 3. Advance / activate the next 2 subtitle cues -> assert Word Card stays CLOSED on every transition
+    await page.locator('#btn-next-line').click();
+    await page.waitForTimeout(180);
+    await expect(sheet).not.toHaveClass(/is-open/);
+    await expect(sheet).toHaveAttribute('aria-hidden', 'true');
+
+    // Verify 2-row wrapped Chinese cue + English fits inside locked 132px mobile dock without bottom clipping
+    if (isMobile) {
+      const dockClipCheck = await page.evaluate(() => {
+        const dock = document.getElementById('active-subtitle-dock')!;
+        const en = document.querySelector<HTMLElement>('#active-subtitle-dock-slot #subtitle-translation');
+        const dockRect = dock.getBoundingClientRect();
+        const enRect = en ? en.getBoundingClientRect() : null;
+        return {
+          dockHeight: dockRect.height,
+          dockBottom: dockRect.bottom,
+          enBottom: enRect ? enRect.bottom : 0,
+          transportTop: document.getElementById('immersion-bar')!.getBoundingClientRect().top
+        };
+      });
+      expect(Math.abs(dockClipCheck.dockHeight - 132)).toBeLessThanOrEqual(1);
+      expect(dockClipCheck.enBottom).toBeLessThanOrEqual(dockClipCheck.dockBottom + 1);
+      expect(Math.abs(dockClipCheck.transportTop - transportBaseline)).toBeLessThanOrEqual(1);
+    }
+
+    // Cue 3 transition via Next button
+    await page.locator('#btn-next-line').click();
+    await page.waitForTimeout(180);
+    await expect(sheet).not.toHaveClass(/is-open/);
+    await expect(sheet).toHaveAttribute('aria-hidden', 'true');
+
+    // 4. Verify explicit re-tap on a word token DOES cleanly re-open Word Card on mobile
+    if (isMobile) {
+      await page.locator('#active-subtitle-dock-slot .token').first().click();
+      await page.waitForTimeout(140);
+      await expect(sheet).toHaveClass(/is-open/);
+      await expect(sheet).toHaveAttribute('aria-hidden', 'false');
+      await page.locator('#mobile-word-sheet [data-quick-dismiss]').click();
+      await expect(sheet).not.toHaveClass(/is-open/);
+    }
+
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'ui-focus-v2.2 ghost card regression');
     expect(pageErrors).toEqual([]);
   });
 });
