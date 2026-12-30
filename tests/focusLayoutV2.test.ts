@@ -3,6 +3,8 @@ import {
   detectPinyinTone,
   FOCUS_LAYOUT_PREFS_KEY,
   FocusLayoutController,
+  isLongSubtitleCue,
+  nextViewLock,
   normalizeFocusLayoutPrefs,
   shouldDockSubtitles
 } from '../js/ui/focusLayoutController';
@@ -89,6 +91,7 @@ describe('Branch ui-focus-v2 — FocusLayoutController & helpers', () => {
     const def = normalizeFocusLayoutPrefs(null);
     expect(def).toEqual(DEFAULT_FOCUS_LAYOUT_PREFS);
     expect(def.layout).toBe('focus-v2');
+    expect(def.viewLock).toBe('split');
     expect(def.pinyinMode).toBe('unknown');
     expect(def.englishVisible).toBe(true);
     expect(def.subtitleStyle).toBe('chips');
@@ -97,6 +100,7 @@ describe('Branch ui-focus-v2 — FocusLayoutController & helpers', () => {
 
     const sanitized = normalizeFocusLayoutPrefs({
       layout: 'invalid',
+      viewLock: 'unknown-view',
       pinyinMode: 'bogus',
       englishVisible: 'nope',
       subtitleStyle: 'chips',
@@ -104,11 +108,22 @@ describe('Branch ui-focus-v2 — FocusLayoutController & helpers', () => {
       zenMode: 'bad'
     });
     expect(sanitized.layout).toBe('focus-v2');
+    expect(sanitized.viewLock).toBe('split');
     expect(sanitized.pinyinMode).toBe('unknown');
     expect(sanitized.englishVisible).toBe(true);
     expect(sanitized.subtitleStyle).toBe('chips');
     expect(sanitized.karaokeMode).toBe(true);
     expect(sanitized.zenMode).toBe(false);
+  });
+
+  test('nextViewLock cycles Split -> Focus -> Lines -> Split cleanly and isLongSubtitleCue detects long lines', () => {
+    expect(nextViewLock('split')).toBe('focus');
+    expect(nextViewLock('focus')).toBe('lines');
+    expect(nextViewLock('lines')).toBe('split');
+
+    expect(isLongSubtitleCue('你好吗？')).toBe(false);
+    expect(isLongSubtitleCue('片名：铁扇公主')).toBe(false);
+    expect(isLongSubtitleCue('今天天气真舒服，我们一起去北京公园散步聊天看风景吧！')).toBe(true);
   });
 
   test('detectPinyinTone identifies tones 1 through 5 accurately', () => {
@@ -132,11 +147,14 @@ describe('Branch ui-focus-v2 — FocusLayoutController & helpers', () => {
     expect(shouldDockSubtitles('classic', false)).toBe(false);
   });
 
-  test('FocusLayoutController persists layout, pinyin, English, chips/clean, karaoke & zen toggles', () => {
+  test('FocusLayoutController persists layout, viewLock, pinyin, English, chips/clean, karaoke & zen toggles', () => {
     const ctrl = new FocusLayoutController();
     expect(ctrl.isFocusV2()).toBe(true);
     expect(ctrl.isDocked()).toBe(true);
+    expect(ctrl.getPrefs().viewLock).toBe('split');
 
+    expect(ctrl.cycleViewLock()).toBe('focus');
+    expect(ctrl.cycleViewLock()).toBe('lines');
     ctrl.setPinyinMode('all');
     ctrl.setEnglishVisible(false);
     ctrl.setSubtitleStyle('clean');
@@ -155,13 +173,14 @@ describe('Branch ui-focus-v2 — FocusLayoutController & helpers', () => {
     const reloaded = new FocusLayoutController();
     expect(reloaded.getPrefs()).toEqual({
       layout: 'classic',
+      viewLock: 'lines',
       pinyinMode: 'all',
       englishVisible: false,
       subtitleStyle: 'clean',
       karaokeMode: true,
       zenMode: true
     });
-    expect(localStorage.getItem(FOCUS_LAYOUT_PREFS_KEY)).toContain('"layout":"classic"');
+    expect(localStorage.getItem(FOCUS_LAYOUT_PREFS_KEY)).toContain('"viewLock":"lines"');
   });
 
   test('Lower-third Word Sheet auto-pauses playing video and auto-resumes on close', () => {

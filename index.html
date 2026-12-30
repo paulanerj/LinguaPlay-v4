@@ -334,6 +334,20 @@
                   <path d="m9 18 6-6-6-6" />
                 </svg>
               </button>
+              <button
+                id="btn-view-lock-cycle"
+                type="button"
+                class="immersion-btn focus-view-lock-btn"
+                data-view-lock="split"
+                title="View Lock: Split (tap to cycle Focus / Lines)"
+                aria-label="View Lock: Split. Tap for Focus"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="18" height="18" x="3" y="3" rx="2" />
+                  <line x1="3" x2="21" y1="12" y2="12" />
+                </svg>
+                <span id="view-lock-cycle-label" class="view-lock-cycle-label">Split</span>
+              </button>
               <button id="btn-quick-options" type="button" class="immersion-btn relative" title="Playback &amp; study options" aria-label="Open study options">
                 <svg class="classic-options-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <line x1="21" x2="14" y1="4" y2="4" /><line x1="10" x2="3" y1="4" y2="4" />
@@ -902,6 +916,15 @@
             <button type="button" class="segmented-btn py-2 text-xs" data-focus-pinyin="all" aria-pressed="false">On</button>
             <button type="button" class="segmented-btn py-2 text-xs is-active" data-focus-pinyin="unknown" aria-pressed="true">Unknown Only</button>
             <button type="button" class="segmented-btn py-2 text-xs" data-focus-pinyin="off" aria-pressed="false">Off</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <div class="text-xs font-medium text-[var(--text-muted)]">View Lock</div>
+          <div class="segmented-control w-full grid grid-cols-3" role="group" aria-label="Study view lock mode">
+            <button type="button" class="segmented-btn py-2 text-xs is-active" data-focus-view-lock="split" aria-pressed="true">Split</button>
+            <button type="button" class="segmented-btn py-2 text-xs" data-focus-view-lock="focus" aria-pressed="false">Focus</button>
+            <button type="button" class="segmented-btn py-2 text-xs" data-focus-view-lock="lines" aria-pressed="false">Lines</button>
           </div>
         </div>
 

@@ -2400,12 +2400,14 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     });
 
     expect(dockMetrics.dockTop).toBeGreaterThanOrEqual(dockMetrics.videoBottom - 1);
-    expect(dockMetrics.hanziFontSize).toBeGreaterThanOrEqual(24);
-    expect(dockMetrics.pinyinFontSize).toBeGreaterThanOrEqual(14);
+    expect(dockMetrics.hanziFontSize).toBeGreaterThanOrEqual(21);
+    expect(dockMetrics.hanziFontSize).toBeLessThanOrEqual(23);
+    expect(dockMetrics.pinyinFontSize).toBeGreaterThanOrEqual(12);
+    expect(dockMetrics.pinyinFontSize).toBeLessThanOrEqual(14);
     expect(['1', '2', '3', '4', '5']).toContain(dockMetrics.pinyinTone);
     expect(dockMetrics.englishVisible).toBe(true);
-    expect(dockMetrics.englishFontSize).toBeGreaterThanOrEqual(14);
-    expect(dockMetrics.chipHeight).toBeGreaterThanOrEqual(43);
+    expect(dockMetrics.englishFontSize).toBeGreaterThanOrEqual(13);
+    expect(dockMetrics.chipHeight).toBeGreaterThanOrEqual(39);
 
     // 3. Tapping a word in the Active Subtitle Dock opens Lower-Third Word Sheet strictly below dock on mobile
     await page.locator('#active-subtitle-dock-slot .token').first().click();
@@ -2556,6 +2558,185 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
       await assertNoTranscriptRowOverlap(`Classic scrollTop=${scrollY}`);
     }
 
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('ui-focus-v2.1: Locked 118px Dock, Zero-Transport-Jump Across 0/Short/Long Cues, Dimmed Gap Hold & 3-State View Lock', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    await page.waitForSelector('#transcript-panel .pinyin-line', { timeout: 15_000 });
+
+    const videoBaseline = await measureVideoSurface(page);
+    const measureTransportTop = async () =>
+      page.evaluate(() => document.getElementById('immersion-bar')!.getBoundingClientRect().top);
+    const measureDockHeight = async () =>
+      page.evaluate(() => document.getElementById('active-subtitle-dock')!.getBoundingClientRect().height);
+
+    // 1. Empty initial state (0 lines before first cue)
+    const transportTopEmpty = await measureTransportTop();
+    const dockHeightEmpty = await measureDockHeight();
+    if (isMobile) {
+      expect(Math.abs(dockHeightEmpty - 118)).toBeLessThanOrEqual(1);
+    } else {
+      expect(Math.abs(dockHeightEmpty - 115)).toBeLessThanOrEqual(1);
+    }
+
+    // 2. Short cue (~6 chars: "片名：铁扇公主")
+    await page.locator('#transcript-panel .transcript-row .replay-btn').first().click();
+    await page.waitForSelector('#active-subtitle-dock-slot #subtitle-display .token', { timeout: 10_000 });
+    await page.waitForTimeout(80);
+
+    const transportTopShort = await measureTransportTop();
+    expect(Math.abs(transportTopShort - transportTopEmpty)).toBeLessThanOrEqual(1);
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'short cue');
+
+    // 3. Long cue (20+ chars wrapping across multiple rows inside locked dock)
+    // Pick the longest visible cue or scroll to find one >= 18 chars and activate it
+    const longCueActivated = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('#transcript-panel .transcript-row'));
+      let bestRow: HTMLElement | null = null;
+      let bestLen = 0;
+      for (const row of rows) {
+        const text = (row.querySelector('.chinese-line')?.textContent || '').replace(/\s+/g, '');
+        if (text.length > bestLen) {
+          bestLen = text.length;
+          bestRow = row;
+        }
+      }
+      if (!bestRow) return { length: 0, text: '' };
+      const replay = bestRow.querySelector<HTMLButtonElement>('.replay-btn');
+      replay?.click();
+      return { length: bestLen, text: (bestRow.querySelector('.chinese-line')?.textContent || '').trim() };
+    });
+    expect(longCueActivated.length).toBeGreaterThanOrEqual(12);
+    await page.waitForTimeout(100);
+
+    // Also stress-test a synthetic 30-char 3-line subtitle inside #active-subtitle-dock-slot to guarantee zero bounce
+    await page.evaluate(() => {
+      const line = document.querySelector<HTMLElement>(
+        '#active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line'
+      );
+      if (line) {
+        const extra = document.createElement('span');
+        extra.className = 'token-container';
+        extra.innerHTML =
+          '<span class="pinyin" data-tone="1">zhè shì yí gè fēi cháng cháng de cè shì jù</span><span class="sub-token token">这是一个非常长的三行测试句子用来验证锁定高度绝不跳动</span>';
+        line.appendChild(extra);
+      }
+      document.getElementById('active-subtitle-dock')?.classList.add('is-long-cue');
+    });
+    await page.waitForTimeout(60);
+
+    const transportTopLong = await measureTransportTop();
+    const dockHeightLong = await measureDockHeight();
+    expect(Math.abs(transportTopLong - transportTopEmpty)).toBeLessThanOrEqual(1);
+    expect(Math.abs(transportTopLong - transportTopShort)).toBeLessThanOrEqual(1);
+    if (isMobile) {
+      expect(Math.abs(dockHeightLong - 118)).toBeLessThanOrEqual(1);
+    } else {
+      expect(Math.abs(dockHeightLong - 115)).toBeLessThanOrEqual(1);
+    }
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'long 3-line cue');
+
+    // 4. Silence gap between cues holds last cue softly dimmed (ZERO empty-state flicker + ZERO transport jump)
+    // Cue 1 ends around 00:05 and Cue 2 starts around 02:03 -> t = 45s is guaranteed silence gap!
+    await page.evaluate(() => {
+      const video = document.querySelector<HTMLVideoElement>('video');
+      if (video) {
+        Object.defineProperty(video, 'currentTime', {
+          value: 45,
+          configurable: true,
+          writable: true
+        });
+        video.dispatchEvent(new Event('timeupdate'));
+      }
+    });
+    await page.waitForTimeout(320);
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const slot = document.getElementById('active-subtitle-dock-slot');
+            return slot ? parseFloat(getComputedStyle(slot).opacity) : 1;
+          }),
+        { timeout: 3_000 }
+      )
+      .toBeLessThanOrEqual(0.55);
+
+    const gapState = await page.evaluate(() => {
+      const dock = document.getElementById('active-subtitle-dock')!;
+      const emptyEl = document.getElementById('subtitle-dock-empty')!;
+      const slot = document.getElementById('active-subtitle-dock-slot')!;
+      return {
+        holdingGap: dock.classList.contains('is-holding-gap'),
+        emptyHidden: emptyEl.classList.contains('hidden'),
+        slotOpacity: parseFloat(getComputedStyle(slot).opacity),
+        hasTokens: slot.querySelectorAll('.token').length > 0,
+        transportTop: document.getElementById('immersion-bar')!.getBoundingClientRect().top
+      };
+    });
+    expect(gapState.holdingGap).toBe(true);
+    expect(gapState.emptyHidden).toBe(true);
+    expect(gapState.hasTokens).toBe(true);
+    expect(gapState.slotOpacity).toBeLessThanOrEqual(0.55);
+    expect(Math.abs(gapState.transportTop - transportTopEmpty)).toBeLessThanOrEqual(1);
+
+    // 5. Cycle 3-State View Lock via 1-tap Transport Row button: Split -> Focus -> Lines -> Split
+    const viewLockBtn = page.locator('#btn-view-lock-cycle');
+    await expect(viewLockBtn).toBeVisible();
+    await expect(viewLockBtn).toContainText('Split');
+    await expect(page.locator('body')).toHaveClass(/focus-view-split/);
+
+    // Split -> Focus (Dock Lock: hides mobile transcript, expands calm 24px Karaoke dock, Zero Video Jump)
+    await viewLockBtn.click();
+    await page.waitForTimeout(100);
+    await expect(page.locator('body')).toHaveClass(/focus-view-focus/);
+    await expect(viewLockBtn).toContainText('Focus');
+    await expect(page.locator('#active-subtitle-dock')).toBeVisible();
+    if (isMobile) {
+      await expect(page.locator('#study-workspace')).toBeHidden();
+    }
+    const focusHanziSize = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>(
+        '#active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line'
+      );
+      return el ? parseFloat(getComputedStyle(el).fontSize) : 0;
+    });
+    expect(focusHanziSize).toBeGreaterThanOrEqual(23);
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'View Lock -> Focus');
+
+    // Focus -> Lines (Transcript Lock: hides dock, maximizes scrollable transcript, Zero Video Jump)
+    await viewLockBtn.click();
+    await page.waitForTimeout(100);
+    await expect(page.locator('body')).toHaveClass(/focus-view-lines/);
+    await expect(viewLockBtn).toContainText('Lines');
+    await expect(page.locator('#active-subtitle-dock')).toBeHidden();
+    await expect(page.locator('#study-workspace')).toBeVisible();
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'View Lock -> Lines');
+
+    // Lines -> Split (Restores locked dock and exact Transport Row position <= 1px, Zero Video Jump)
+    await viewLockBtn.click();
+    await page.waitForTimeout(100);
+    await expect(page.locator('body')).toHaveClass(/focus-view-split/);
+    await expect(viewLockBtn).toContainText('Split');
+    await expect(page.locator('#active-subtitle-dock')).toBeVisible();
+    await expect(page.locator('#study-workspace')).toBeVisible();
+    const transportTopRestored = await measureTransportTop();
+    expect(Math.abs(transportTopRestored - transportTopEmpty)).toBeLessThanOrEqual(1);
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'View Lock -> Split restored');
+
+    // Verify zero horizontal overflow across the 6-button Transport Row at 390px & 1440px
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
     expect(pageErrors).toEqual([]);
   });
 });

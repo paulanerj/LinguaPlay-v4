@@ -20,9 +20,19 @@ import { soundEffects } from './soundEffects.ts';
 export type LayoutMode = 'focus-v2' | 'classic';
 export type FocusPinyinMode = 'all' | 'unknown' | 'off';
 export type FocusSubtitleStyle = 'chips' | 'clean';
+export type FocusViewLock = 'split' | 'focus' | 'lines';
+
+export const VIEW_LOCK_CYCLE: readonly FocusViewLock[] = ['split', 'focus', 'lines'] as const;
+
+export const VIEW_LOCK_LABELS: Record<FocusViewLock, string> = {
+  split: 'Split',
+  focus: 'Focus',
+  lines: 'Lines'
+};
 
 export interface FocusLayoutPrefs {
   layout: LayoutMode;
+  viewLock: FocusViewLock;
   pinyinMode: FocusPinyinMode;
   englishVisible: boolean;
   subtitleStyle: FocusSubtitleStyle;
@@ -34,6 +44,7 @@ export const FOCUS_LAYOUT_PREFS_KEY = 'linguaplay_focus_layout_v2';
 
 export const DEFAULT_FOCUS_LAYOUT_PREFS: FocusLayoutPrefs = {
   layout: 'focus-v2',
+  viewLock: 'split',
   pinyinMode: 'unknown',
   englishVisible: true,
   subtitleStyle: 'chips',
@@ -55,6 +66,10 @@ export function normalizeFocusLayoutPrefs(raw: unknown): FocusLayoutPrefs {
     input.layout === 'classic' || input.layout === 'focus-v2'
       ? input.layout
       : DEFAULT_FOCUS_LAYOUT_PREFS.layout;
+  const viewLock: FocusViewLock =
+    input.viewLock === 'split' || input.viewLock === 'focus' || input.viewLock === 'lines'
+      ? input.viewLock
+      : DEFAULT_FOCUS_LAYOUT_PREFS.viewLock;
   const pinyinMode: FocusPinyinMode =
     input.pinyinMode === 'all' || input.pinyinMode === 'unknown' || input.pinyinMode === 'off'
       ? input.pinyinMode
@@ -76,12 +91,30 @@ export function normalizeFocusLayoutPrefs(raw: unknown): FocusLayoutPrefs {
 
   return {
     layout,
+    viewLock,
     pinyinMode,
     englishVisible,
     subtitleStyle,
     karaokeMode,
     zenMode
   };
+}
+
+/**
+ * Cycles View Lock cleanly: Split -> Focus -> Lines -> Split.
+ */
+export function nextViewLock(current: FocusViewLock): FocusViewLock {
+  const idx = VIEW_LOCK_CYCLE.indexOf(current);
+  return VIEW_LOCK_CYCLE[(idx + 1) % VIEW_LOCK_CYCLE.length];
+}
+
+/**
+ * Returns true when a subtitle cue is unusually long and should subtly compact
+ * inside the locked 118px Active Subtitle Dock to avoid excess wrapping.
+ */
+export function isLongSubtitleCue(text: string): boolean {
+  const compact = String(text || '').replace(/\s+/g, '');
+  return compact.length >= 18;
 }
 
 /**
@@ -162,16 +195,29 @@ export class FocusLayoutController {
 
   updatePrefs(patch: Partial<FocusLayoutPrefs>) {
     const prevLayout = this.prefs.layout;
+    const prevViewLock = this.prefs.viewLock;
     this.prefs = normalizeFocusLayoutPrefs({ ...this.prefs, ...patch });
     this.persist();
     this.applyDomState();
-    this.emitChange(prevLayout !== this.prefs.layout);
+    this.emitChange(prevLayout !== this.prefs.layout || prevViewLock !== this.prefs.viewLock);
   }
 
   setLayout(layout: LayoutMode) {
     if (this.prefs.layout === layout) return;
     soundEffects.play('toggleOn', true);
     this.updatePrefs({ layout });
+  }
+
+  setViewLock(viewLock: FocusViewLock) {
+    if (this.prefs.viewLock === viewLock) return;
+    soundEffects.play('toggleOn', true);
+    this.updatePrefs({ viewLock });
+  }
+
+  cycleViewLock(): FocusViewLock {
+    const next = nextViewLock(this.prefs.viewLock);
+    this.setViewLock(next);
+    return next;
   }
 
   setPinyinMode(pinyinMode: FocusPinyinMode) {
@@ -269,22 +315,37 @@ export class FocusLayoutController {
   }
 
   /**
-   * Updates the Active Subtitle Dock empty state and dimmed previous cue for 2-Line Karaoke Focus.
+   * Updates the Active Subtitle Dock empty state, silence-gap dimming (zero flicker),
+   * long-cue compact density class, and dimmed previous cue for Focus / Karaoke view.
    */
-  updateActiveSubtitleContext(activeSubtitle: Subtitle | null, allSubtitles: Subtitle[]) {
+  updateActiveSubtitleContext(
+    activeSubtitle: Subtitle | null,
+    allSubtitles: Subtitle[],
+    options?: { holdingGap?: boolean }
+  ) {
     if (typeof document === 'undefined') return;
     const dock = document.getElementById('active-subtitle-dock');
     const prevEl = document.getElementById('subtitle-dock-prev');
     const emptyEl = document.getElementById('subtitle-dock-empty');
+    const holdingGap = Boolean(options?.holdingGap && !activeSubtitle);
 
     if (dock) {
-      dock.classList.toggle('is-empty', !activeSubtitle);
+      dock.classList.toggle('is-empty', !activeSubtitle && !holdingGap);
+      dock.classList.toggle('is-holding-gap', holdingGap);
+      if (activeSubtitle) {
+        dock.classList.toggle('is-long-cue', isLongSubtitleCue(activeSubtitle.text));
+      } else if (!holdingGap) {
+        dock.classList.remove('is-long-cue');
+      }
     }
     if (emptyEl) {
-      emptyEl.classList.toggle('hidden', Boolean(activeSubtitle));
+      emptyEl.classList.toggle('hidden', Boolean(activeSubtitle) || holdingGap);
     }
 
     if (prevEl) {
+      if (holdingGap) {
+        return;
+      }
       if (!activeSubtitle || allSubtitles.length === 0) {
         prevEl.textContent = '';
         prevEl.classList.add('is-blank');
@@ -333,6 +394,9 @@ export class FocusLayoutController {
 
     body.classList.toggle('ui-focus-v2', isFocus);
     body.classList.toggle('focus-dock-active', docked);
+    body.classList.toggle('focus-view-split', isFocus && this.prefs.viewLock === 'split');
+    body.classList.toggle('focus-view-focus', isFocus && this.prefs.viewLock === 'focus');
+    body.classList.toggle('focus-view-lines', isFocus && this.prefs.viewLock === 'lines');
     body.classList.toggle('focus-pinyin-all', this.prefs.pinyinMode === 'all');
     body.classList.toggle('focus-pinyin-unknown', this.prefs.pinyinMode === 'unknown');
     body.classList.toggle('focus-pinyin-off', this.prefs.pinyinMode === 'off');
@@ -354,8 +418,9 @@ export class FocusLayoutController {
     const videoSurface = document.getElementById('video-surface');
 
     if (dock) {
-      dock.classList.toggle('is-active', docked);
-      dock.setAttribute('aria-hidden', String(!docked));
+      const dockVisible = docked && !(this.prefs.layout === 'focus-v2' && this.prefs.viewLock === 'lines');
+      dock.classList.toggle('is-active', dockVisible);
+      dock.setAttribute('aria-hidden', String(!dockVisible));
     }
 
     if (!subDisplay) return;
@@ -377,6 +442,24 @@ export class FocusLayoutController {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-view-lock]').forEach((btn) => {
+      const active = btn.dataset.focusViewLock === this.prefs.viewLock;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const cycleBtn = document.getElementById('btn-view-lock-cycle');
+    if (cycleBtn) {
+      const label = VIEW_LOCK_LABELS[this.prefs.viewLock];
+      const nextLabel = VIEW_LOCK_LABELS[nextViewLock(this.prefs.viewLock)];
+      cycleBtn.dataset.viewLock = this.prefs.viewLock;
+      cycleBtn.classList.toggle('is-active', this.prefs.viewLock !== 'split');
+      cycleBtn.setAttribute('aria-label', `View Lock: ${label}. Tap for ${nextLabel}`);
+      cycleBtn.setAttribute('title', `View Lock: ${label} (tap to switch to ${nextLabel})`);
+      const labelEl = document.getElementById('view-lock-cycle-label');
+      if (labelEl) labelEl.textContent = label;
+    }
 
     document.querySelectorAll<HTMLButtonElement>('[data-focus-pinyin]').forEach((btn) => {
       const active = btn.dataset.focusPinyin === this.prefs.pinyinMode;
@@ -405,11 +488,12 @@ export class FocusLayoutController {
 
     const dockKaraokeBtn = document.getElementById('btn-dock-karaoke');
     if (dockKaraokeBtn) {
-      dockKaraokeBtn.classList.toggle('is-active', this.prefs.karaokeMode);
-      dockKaraokeBtn.setAttribute('aria-pressed', String(this.prefs.karaokeMode));
+      const karaokeActive = this.prefs.karaokeMode || this.prefs.viewLock === 'focus';
+      dockKaraokeBtn.classList.toggle('is-active', karaokeActive);
+      dockKaraokeBtn.setAttribute('aria-pressed', String(karaokeActive));
       dockKaraokeBtn.setAttribute(
         'aria-label',
-        this.prefs.karaokeMode ? 'Collapse 2-Line Karaoke Focus' : 'Expand 2-Line Karaoke Focus'
+        karaokeActive ? 'Exit 2-Line Karaoke Focus' : 'Expand 2-Line Karaoke Focus'
       );
     }
   }
@@ -422,6 +506,19 @@ export class FocusLayoutController {
           this.setLayout(val);
         }
       });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-view-lock]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.focusViewLock as FocusViewLock | undefined;
+        if (val === 'split' || val === 'focus' || val === 'lines') {
+          this.setViewLock(val);
+        }
+      });
+    });
+
+    document.getElementById('btn-view-lock-cycle')?.addEventListener('click', () => {
+      this.cycleViewLock();
     });
 
     document.querySelectorAll<HTMLButtonElement>('[data-focus-pinyin]').forEach((btn) => {
@@ -461,7 +558,11 @@ export class FocusLayoutController {
 
     document.getElementById('btn-dock-karaoke')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.setKaraokeMode(!this.prefs.karaokeMode);
+      if (this.prefs.viewLock === 'focus') {
+        this.setViewLock('split');
+      } else {
+        this.setViewLock('focus');
+      }
     });
 
     // Unified 5-button transport bar Play / Pause button

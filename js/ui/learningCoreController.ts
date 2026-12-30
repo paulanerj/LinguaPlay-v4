@@ -41,6 +41,8 @@ export class LearningCoreController {
   private maskMode: SubtitleMaskMode = 'all';
   private overlayTranslationMode: OverlayTranslationMode = 'show';
   private activeSubtitle: Subtitle | null = null;
+  private lastRenderedSubtitle: Subtitle | null = null;
+  private lastLessonFingerprint = '';
   private lastAppState: AppState | null = null;
   private actions: LearningCoreActions;
   private adapter: MediaPlaybackAdapter | null = null;
@@ -387,13 +389,34 @@ export class LearningCoreController {
     if (!this.subDisplay) return;
     const videoSurface = document.getElementById('video-surface');
 
+    const subs = state.subtitles || [];
+    const lessonFingerprint =
+      subs.length === 0 ? '' : `${subs.length}:${subs[0].id}:${subs[0].text.slice(0, 16)}`;
+    if (lessonFingerprint !== this.lastLessonFingerprint) {
+      this.lastLessonFingerprint = lessonFingerprint;
+      this.lastRenderedSubtitle = null;
+      this.subDisplay.classList.remove('is-holding-gap');
+    }
+
     if (!subtitle) {
+      // Hold last cue softly dimmed between silence gaps inside locked Active Subtitle Dock (zero flicker)
+      if (focusLayoutController.isDocked() && this.lastRenderedSubtitle && this.subDisplay.innerHTML.trim()) {
+        this.subDisplay.classList.remove('hidden');
+        this.subDisplay.classList.add('is-holding-gap');
+        focusLayoutController.updateActiveSubtitleContext(null, subs, { holdingGap: true });
+        return;
+      }
+
       this.subDisplay.innerHTML = '';
       this.subDisplay.classList.add('hidden');
+      this.subDisplay.classList.remove('is-holding-gap');
       videoSurface?.classList.remove('has-active-subtitle');
-      focusLayoutController.updateActiveSubtitleContext(null, state.subtitles);
+      focusLayoutController.updateActiveSubtitleContext(null, subs, { holdingGap: false });
       return;
     }
+
+    this.lastRenderedSubtitle = subtitle;
+    this.subDisplay.classList.remove('is-holding-gap');
 
     const rowHtml = renderSubtitleRow(subtitle, state.savedWords, 'overlay-active');
     const translation = getSentenceTranslation(subtitle);
@@ -422,7 +445,7 @@ export class LearningCoreController {
     this.applyOverlayTranslationClass();
     this.syncOverlayHighlights(state);
     focusLayoutController.decorateSubtitleTokens(this.subDisplay);
-    focusLayoutController.updateActiveSubtitleContext(subtitle, state.subtitles);
+    focusLayoutController.updateActiveSubtitleContext(subtitle, subs, { holdingGap: false });
   }
 
   syncOverlayHighlights(state: AppState) {
