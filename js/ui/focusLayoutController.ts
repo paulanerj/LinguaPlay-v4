@@ -1,0 +1,677 @@
+/**
+ * PURPOSE: Branch ui-focus-v2 — Reversible Focus v2 Layout Controller, Active Subtitle Dock,
+ *          Unified Options Sheet Sync, & Lower-Third Word Sheet Auto-Pause/Resume Lifecycle.
+ * WHY THIS EXISTS: Consolidates 7 competing mobile bars into 6 high-legibility rows, docks
+ *                  interactive Hanzi/Pinyin chips cleanly below #video-surface on mobile & desktop
+ *                  (plus YouTube in Classic mode), and lets learners flip Focus v2 <-> Classic
+ *                  in one tap with Zero Video Jump (<= 1px) and zero edits to RC-1 frozen core.
+ */
+
+import { Subtitle } from '../state.ts';
+import {
+  getActiveMediaAdapter,
+  MediaPlaybackAdapter,
+  subscribeActiveMediaAdapter
+} from '../engine/mediaPlaybackAdapter.ts';
+import { wordStatusStore } from '../engine/wordStatusStore.ts';
+import { readStorageJson, writeStorageJson } from '../engine/sharedUtils.ts';
+import { soundEffects } from './soundEffects.ts';
+
+export type LayoutMode = 'focus-v2' | 'classic';
+export type FocusPinyinMode = 'all' | 'unknown' | 'off';
+export type FocusSubtitleStyle = 'chips' | 'clean';
+
+export interface FocusLayoutPrefs {
+  layout: LayoutMode;
+  pinyinMode: FocusPinyinMode;
+  englishVisible: boolean;
+  subtitleStyle: FocusSubtitleStyle;
+  karaokeMode: boolean;
+  zenMode: boolean;
+}
+
+export const FOCUS_LAYOUT_PREFS_KEY = 'linguaplay_focus_layout_v2';
+
+export const DEFAULT_FOCUS_LAYOUT_PREFS: FocusLayoutPrefs = {
+  layout: 'focus-v2',
+  pinyinMode: 'unknown',
+  englishVisible: true,
+  subtitleStyle: 'chips',
+  karaokeMode: false,
+  zenMode: false
+};
+
+const TONE_1_RE = /[āēīōūǖĀĒĪŌŪǕ]/;
+const TONE_2_RE = /[áéíóúǘÁÉÍÓÚǗ]/;
+const TONE_3_RE = /[ǎěǐǒǔǚǍĚǏǑǓǙ]/;
+const TONE_4_RE = /[àèìòùǜÀÈÌÒÙǛ]/;
+
+/**
+ * Normalizes persisted preference JSON with safe defaults for every field.
+ */
+export function normalizeFocusLayoutPrefs(raw: unknown): FocusLayoutPrefs {
+  const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const layout: LayoutMode =
+    input.layout === 'classic' || input.layout === 'focus-v2'
+      ? input.layout
+      : DEFAULT_FOCUS_LAYOUT_PREFS.layout;
+  const pinyinMode: FocusPinyinMode =
+    input.pinyinMode === 'all' || input.pinyinMode === 'unknown' || input.pinyinMode === 'off'
+      ? input.pinyinMode
+      : DEFAULT_FOCUS_LAYOUT_PREFS.pinyinMode;
+  const englishVisible =
+    typeof input.englishVisible === 'boolean'
+      ? input.englishVisible
+      : DEFAULT_FOCUS_LAYOUT_PREFS.englishVisible;
+  const subtitleStyle: FocusSubtitleStyle =
+    input.subtitleStyle === 'clean' || input.subtitleStyle === 'chips'
+      ? input.subtitleStyle
+      : DEFAULT_FOCUS_LAYOUT_PREFS.subtitleStyle;
+  const karaokeMode =
+    typeof input.karaokeMode === 'boolean'
+      ? input.karaokeMode
+      : DEFAULT_FOCUS_LAYOUT_PREFS.karaokeMode;
+  const zenMode =
+    typeof input.zenMode === 'boolean' ? input.zenMode : DEFAULT_FOCUS_LAYOUT_PREFS.zenMode;
+
+  return {
+    layout,
+    pinyinMode,
+    englishVisible,
+    subtitleStyle,
+    karaokeMode,
+    zenMode
+  };
+}
+
+/**
+ * Detects the primary Mandarin tone (1-4, or 5 neutral) from a tone-marked pinyin syllable/word.
+ */
+export function detectPinyinTone(pinyin: string): 1 | 2 | 3 | 4 | 5 {
+  const firstSyllable = String(pinyin || '').trim().split(/\s+/)[0] || '';
+  if (TONE_1_RE.test(firstSyllable)) return 1;
+  if (TONE_2_RE.test(firstSyllable)) return 2;
+  if (TONE_3_RE.test(firstSyllable)) return 3;
+  if (TONE_4_RE.test(firstSyllable)) return 4;
+  return 5;
+}
+
+/**
+ * Subtitles dock cleanly below #video-surface in Focus v2 (mobile & desktop)
+ * and whenever YouTube playback is active (preventing YouTube caption collision even in Classic).
+ */
+export function shouldDockSubtitles(layout: LayoutMode, isYouTubeActive: boolean): boolean {
+  return layout === 'focus-v2' || isYouTubeActive;
+}
+
+export class FocusLayoutController {
+  private prefs: FocusLayoutPrefs = { ...DEFAULT_FOCUS_LAYOUT_PREFS };
+  private mounted = false;
+  private isYouTubeActive = false;
+  private pausedByWordSheet = false;
+  private wordSheetDismissHandler: (() => void) | null = null;
+  private titleObserver: MutationObserver | null = null;
+  private cinemaActionObserver: MutationObserver | null = null;
+  private listeners = new Set<(prefs: FocusLayoutPrefs) => void>();
+
+  constructor() {
+    this.prefs = normalizeFocusLayoutPrefs(
+      readStorageJson<Partial<FocusLayoutPrefs>>(FOCUS_LAYOUT_PREFS_KEY, DEFAULT_FOCUS_LAYOUT_PREFS)
+    );
+  }
+
+  getPrefs(): FocusLayoutPrefs {
+    return { ...this.prefs };
+  }
+
+  isFocusV2(): boolean {
+    return this.prefs.layout === 'focus-v2';
+  }
+
+  isDocked(): boolean {
+    return shouldDockSubtitles(this.prefs.layout, this.isYouTubeActive);
+  }
+
+  subscribe(listener: (prefs: FocusLayoutPrefs) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emitChange(layoutChanged = false) {
+    const snapshot = this.getPrefs();
+    this.listeners.forEach((fn) => fn(snapshot));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('linguaplay:focus-prefs-changed', {
+          detail: snapshot
+        })
+      );
+      if (layoutChanged) {
+        window.dispatchEvent(
+          new CustomEvent('linguaplay:layout-changed', {
+            detail: { layout: snapshot.layout }
+          })
+        );
+      }
+    }
+  }
+
+  private persist() {
+    writeStorageJson(FOCUS_LAYOUT_PREFS_KEY, this.prefs);
+  }
+
+  updatePrefs(patch: Partial<FocusLayoutPrefs>) {
+    const prevLayout = this.prefs.layout;
+    this.prefs = normalizeFocusLayoutPrefs({ ...this.prefs, ...patch });
+    this.persist();
+    this.applyDomState();
+    this.emitChange(prevLayout !== this.prefs.layout);
+  }
+
+  setLayout(layout: LayoutMode) {
+    if (this.prefs.layout === layout) return;
+    soundEffects.play('toggleOn', true);
+    this.updatePrefs({ layout });
+  }
+
+  setPinyinMode(pinyinMode: FocusPinyinMode) {
+    if (this.prefs.pinyinMode === pinyinMode) return;
+    this.updatePrefs({ pinyinMode });
+  }
+
+  setEnglishVisible(englishVisible: boolean) {
+    if (this.prefs.englishVisible === englishVisible) return;
+    this.updatePrefs({ englishVisible });
+  }
+
+  setSubtitleStyle(subtitleStyle: FocusSubtitleStyle) {
+    if (this.prefs.subtitleStyle === subtitleStyle) return;
+    this.updatePrefs({ subtitleStyle });
+  }
+
+  setKaraokeMode(karaokeMode: boolean) {
+    if (this.prefs.karaokeMode === karaokeMode) return;
+    soundEffects.play(karaokeMode ? 'toggleOn' : 'toggleOff', true);
+    this.updatePrefs({ karaokeMode });
+  }
+
+  setZenMode(zenMode: boolean) {
+    if (this.prefs.zenMode === zenMode) return;
+    soundEffects.play(zenMode ? 'toggleOn' : 'toggleOff', true);
+    this.updatePrefs({ zenMode });
+  }
+
+  setYouTubeActive(active: boolean) {
+    if (this.isYouTubeActive === active) return;
+    this.isYouTubeActive = active;
+    this.applyDomState();
+  }
+
+  registerWordSheetDismissHandler(handler: () => void) {
+    this.wordSheetDismissHandler = handler;
+  }
+
+  /**
+   * Auto-pause playback when the learner taps a word to open the lower-third Word Sheet in Focus v2.
+   */
+  notifyWordSheetOpened(adapterOverride?: MediaPlaybackAdapter | null): boolean {
+    if (!this.isFocusV2()) return false;
+    const adapter = adapterOverride ?? getActiveMediaAdapter();
+    if (!adapter || adapter.isPaused()) return false;
+    adapter.pause();
+    this.pausedByWordSheet = true;
+    return true;
+  }
+
+  /**
+   * Auto-resume playback when the lower-third Word Sheet closes, if the sheet itself caused the pause.
+   */
+  notifyWordSheetClosed(adapterOverride?: MediaPlaybackAdapter | null): boolean {
+    if (!this.pausedByWordSheet) return false;
+    this.pausedByWordSheet = false;
+    const adapter = adapterOverride ?? getActiveMediaAdapter();
+    if (!adapter || !adapter.isPaused()) return false;
+    const res = adapter.play();
+    if (res && typeof (res as Promise<void>).catch === 'function') {
+      void (res as Promise<void>).catch(() => {});
+    }
+    return true;
+  }
+
+  wasPausedByWordSheet(): boolean {
+    return this.pausedByWordSheet;
+  }
+
+  clearWordSheetPauseFlag() {
+    this.pausedByWordSheet = false;
+  }
+
+  /**
+   * Decorates rendered subtitle tokens with tone-color metadata and known-word status
+   * for crisp 15px tone-colored Pinyin and Unknown-Only Pinyin filtering.
+   */
+  decorateSubtitleTokens(root: ParentNode | null) {
+    if (!root) return;
+    const containers = root.querySelectorAll<HTMLElement>('.token-container');
+    for (let i = 0; i < containers.length; i++) {
+      const box = containers[i];
+      const tokEl = box.querySelector<HTMLElement>('.token');
+      const token = tokEl?.dataset.token || '';
+      const isKnown = token ? wordStatusStore.isKnownOrIgnored(token) : false;
+      box.classList.toggle('is-known-word', isKnown);
+
+      const pyEl = box.querySelector<HTMLElement>('.pinyin');
+      if (pyEl) {
+        const tone = detectPinyinTone(pyEl.textContent || '');
+        pyEl.dataset.tone = String(tone);
+      }
+    }
+  }
+
+  /**
+   * Updates the Active Subtitle Dock empty state and dimmed previous cue for 2-Line Karaoke Focus.
+   */
+  updateActiveSubtitleContext(activeSubtitle: Subtitle | null, allSubtitles: Subtitle[]) {
+    if (typeof document === 'undefined') return;
+    const dock = document.getElementById('active-subtitle-dock');
+    const prevEl = document.getElementById('subtitle-dock-prev');
+    const emptyEl = document.getElementById('subtitle-dock-empty');
+
+    if (dock) {
+      dock.classList.toggle('is-empty', !activeSubtitle);
+    }
+    if (emptyEl) {
+      emptyEl.classList.toggle('hidden', Boolean(activeSubtitle));
+    }
+
+    if (prevEl) {
+      if (!activeSubtitle || allSubtitles.length === 0) {
+        prevEl.textContent = '';
+        prevEl.classList.add('is-blank');
+        return;
+      }
+      const idx = allSubtitles.findIndex((s) => s.id === activeSubtitle.id);
+      const prevSub = idx > 0 ? allSubtitles[idx - 1] : null;
+      prevEl.textContent = prevSub ? prevSub.text : '';
+      prevEl.classList.toggle('is-blank', !prevSub);
+    }
+  }
+
+  mount() {
+    if (this.mounted || typeof document === 'undefined') return;
+    this.mounted = true;
+
+    // Reload fresh prefs in case localStorage was seeded prior to boot (e.g., E2E tests)
+    this.prefs = normalizeFocusLayoutPrefs(
+      readStorageJson<Partial<FocusLayoutPrefs>>(FOCUS_LAYOUT_PREFS_KEY, DEFAULT_FOCUS_LAYOUT_PREFS)
+    );
+
+    const activeAdapter = getActiveMediaAdapter();
+    this.isYouTubeActive = activeAdapter?.getKind() === 'youtube';
+
+    this.applyDomState();
+    this.bindControls();
+    this.bindPlaybackSync();
+    this.bindTitleAndStatsSync();
+    this.bindWordSheetOutsideDismiss();
+
+    subscribeActiveMediaAdapter((adapter) => {
+      this.setYouTubeActive(adapter?.getKind() === 'youtube');
+      this.syncTransportPlayIcon(adapter);
+    });
+
+    wordStatusStore.subscribe(() => {
+      this.decorateSubtitleTokens(document.getElementById('subtitle-display'));
+    });
+  }
+
+  private applyDomState() {
+    if (typeof document === 'undefined') return;
+    const body = document.body;
+    const isFocus = this.prefs.layout === 'focus-v2';
+    const docked = shouldDockSubtitles(this.prefs.layout, this.isYouTubeActive);
+
+    body.classList.toggle('ui-focus-v2', isFocus);
+    body.classList.toggle('focus-dock-active', docked);
+    body.classList.toggle('focus-pinyin-all', this.prefs.pinyinMode === 'all');
+    body.classList.toggle('focus-pinyin-unknown', this.prefs.pinyinMode === 'unknown');
+    body.classList.toggle('focus-pinyin-off', this.prefs.pinyinMode === 'off');
+    body.classList.toggle('focus-english-off', !this.prefs.englishVisible);
+    body.classList.toggle('focus-style-chips', this.prefs.subtitleStyle === 'chips');
+    body.classList.toggle('focus-style-clean', this.prefs.subtitleStyle === 'clean');
+    body.classList.toggle('focus-karaoke', this.prefs.karaokeMode);
+    body.classList.toggle('focus-zen', this.prefs.zenMode);
+
+    this.syncSubtitleDockPlacement(docked);
+    this.syncOptionControlsUI();
+    this.syncTopBarTitle();
+  }
+
+  private syncSubtitleDockPlacement(docked: boolean) {
+    const subDisplay = document.getElementById('subtitle-display');
+    const dock = document.getElementById('active-subtitle-dock');
+    const dockSlot = document.getElementById('active-subtitle-dock-slot');
+    const videoSurface = document.getElementById('video-surface');
+
+    if (dock) {
+      dock.classList.toggle('is-active', docked);
+      dock.setAttribute('aria-hidden', String(!docked));
+    }
+
+    if (!subDisplay) return;
+    if (docked && dockSlot) {
+      if (subDisplay.parentElement !== dockSlot) {
+        dockSlot.appendChild(subDisplay);
+      }
+    } else if (videoSurface) {
+      if (subDisplay.parentElement !== videoSurface) {
+        videoSurface.appendChild(subDisplay);
+      }
+    }
+    this.decorateSubtitleTokens(subDisplay);
+  }
+
+  private syncOptionControlsUI() {
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-layout]').forEach((btn) => {
+      const active = btn.dataset.focusLayout === this.prefs.layout;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-pinyin]').forEach((btn) => {
+      const active = btn.dataset.focusPinyin === this.prefs.pinyinMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-english]').forEach((btn) => {
+      const wantOn = btn.dataset.focusEnglish === 'on';
+      const active = wantOn === this.prefs.englishVisible;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-sub-style]').forEach((btn) => {
+      const active = btn.dataset.focusSubStyle === this.prefs.subtitleStyle;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const karaokeToggle = document.getElementById('toggle-focus-karaoke') as HTMLInputElement | null;
+    if (karaokeToggle) karaokeToggle.checked = this.prefs.karaokeMode;
+
+    const zenToggle = document.getElementById('toggle-focus-zen') as HTMLInputElement | null;
+    if (zenToggle) zenToggle.checked = this.prefs.zenMode;
+
+    const dockKaraokeBtn = document.getElementById('btn-dock-karaoke');
+    if (dockKaraokeBtn) {
+      dockKaraokeBtn.classList.toggle('is-active', this.prefs.karaokeMode);
+      dockKaraokeBtn.setAttribute('aria-pressed', String(this.prefs.karaokeMode));
+      dockKaraokeBtn.setAttribute(
+        'aria-label',
+        this.prefs.karaokeMode ? 'Collapse 2-Line Karaoke Focus' : 'Expand 2-Line Karaoke Focus'
+      );
+    }
+  }
+
+  private bindControls() {
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-layout]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.focusLayout as LayoutMode | undefined;
+        if (val === 'focus-v2' || val === 'classic') {
+          this.setLayout(val);
+        }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-pinyin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.focusPinyin as FocusPinyinMode | undefined;
+        if (val === 'all' || val === 'unknown' || val === 'off') {
+          this.setPinyinMode(val);
+        }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-english]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.focusEnglish;
+        if (val === 'on' || val === 'off') {
+          this.setEnglishVisible(val === 'on');
+        }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus-sub-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.focusSubStyle as FocusSubtitleStyle | undefined;
+        if (val === 'chips' || val === 'clean') {
+          this.setSubtitleStyle(val);
+        }
+      });
+    });
+
+    document.getElementById('toggle-focus-karaoke')?.addEventListener('change', (e) => {
+      this.setKaraokeMode((e.target as HTMLInputElement).checked);
+    });
+
+    document.getElementById('toggle-focus-zen')?.addEventListener('change', (e) => {
+      this.setZenMode((e.target as HTMLInputElement).checked);
+    });
+
+    document.getElementById('btn-dock-karaoke')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setKaraokeMode(!this.prefs.karaokeMode);
+    });
+
+    // Unified 5-button transport bar Play / Pause button
+    document.getElementById('btn-transport-play')?.addEventListener('click', () => {
+      const adapter = getActiveMediaAdapter();
+      if (!adapter) return;
+      this.pausedByWordSheet = false;
+      if (adapter.isPaused()) {
+        const res = adapter.play();
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          void (res as Promise<void>).catch(() => {});
+        }
+      } else {
+        adapter.pause();
+      }
+      this.syncTransportPlayIcon(adapter);
+    });
+
+    // Unified Options Sheet -> A-B Segment Loop & Skip Silent Gaps proxies
+    const cinemaAb = document.getElementById('btn-cinema-ab');
+    const sheetAb = document.getElementById('btn-sheet-ab-segment');
+    sheetAb?.addEventListener('click', () => {
+      cinemaAb?.click();
+      this.syncCinemaActionMirrors();
+    });
+
+    const cinemaSkip = document.getElementById('btn-cinema-skip-gaps');
+    const sheetSkip = document.getElementById('btn-sheet-skip-gaps');
+    sheetSkip?.addEventListener('click', () => {
+      cinemaSkip?.click();
+      this.syncCinemaActionMirrors();
+    });
+
+    if (typeof MutationObserver !== 'undefined' && (cinemaAb || cinemaSkip)) {
+      this.cinemaActionObserver = new MutationObserver(() => this.syncCinemaActionMirrors());
+      if (cinemaAb) {
+        this.cinemaActionObserver.observe(cinemaAb, {
+          attributes: true,
+          childList: true,
+          characterData: true,
+          subtree: true
+        });
+      }
+      if (cinemaSkip) {
+        this.cinemaActionObserver.observe(cinemaSkip, {
+          attributes: true,
+          childList: true,
+          characterData: true,
+          subtree: true
+        });
+      }
+    }
+    this.syncCinemaActionMirrors();
+
+    // Unified Options Sheet -> Quick Search Transcript & i+1 Filter actions
+    const openTranscriptToolbarAction = (action: 'search' | 'iplus1') => {
+      document.getElementById('btn-close-sheet')?.click();
+      const linesTab =
+        document.querySelector<HTMLButtonElement>('#mobile-tab-bar [data-tab="transcript"]') ||
+        document.querySelector<HTMLButtonElement>('#tab-transcript');
+      if (linesTab && linesTab.getAttribute('aria-selected') !== 'true') {
+        linesTab.click();
+      }
+      const toolbar = document.querySelector<HTMLElement>('.transcript-toolbar');
+      toolbar?.classList.add('is-focus-drawer-open');
+      if (action === 'search') {
+        const drawer = document.getElementById('transcript-search-drawer');
+        if (drawer?.classList.contains('hidden')) {
+          document.getElementById('btn-toggle-transcript-search')?.click();
+        } else {
+          document.getElementById('transcript-search')?.focus();
+        }
+      } else {
+        document.querySelector<HTMLButtonElement>('[data-transcript-filter="iplus1"]')?.click();
+      }
+    };
+
+    document.getElementById('btn-sheet-search-transcript')?.addEventListener('click', () => {
+      openTranscriptToolbarAction('search');
+    });
+
+    document.getElementById('btn-sheet-iplus1-filter')?.addEventListener('click', () => {
+      openTranscriptToolbarAction('iplus1');
+    });
+
+    // When search drawer closes, collapse toolbar reveal class cleanly in Focus v2
+    document.getElementById('btn-toggle-transcript-search')?.addEventListener('click', () => {
+      setTimeout(() => {
+        const searchOpen = !document
+          .getElementById('transcript-search-drawer')
+          ?.classList.contains('hidden');
+        const viewOpen = !document
+          .getElementById('transcript-view-drawer')
+          ?.classList.contains('hidden');
+        const toolbar = document.querySelector<HTMLElement>('.transcript-toolbar');
+        toolbar?.classList.toggle('is-focus-drawer-open', searchOpen || viewOpen);
+      }, 0);
+    });
+  }
+
+  private syncCinemaActionMirrors() {
+    const cinemaAb = document.getElementById('btn-cinema-ab');
+    const sheetAb = document.getElementById('btn-sheet-ab-segment');
+    if (cinemaAb && sheetAb) {
+      const active = cinemaAb.classList.contains('is-active');
+      const partial = cinemaAb.classList.contains('is-partial');
+      sheetAb.classList.toggle('is-active', active);
+      sheetAb.classList.toggle('is-partial', partial);
+      sheetAb.setAttribute('aria-pressed', String(active || partial));
+      const label = sheetAb.querySelector<HTMLElement>('[data-sheet-ab-status]');
+      if (label) {
+        label.textContent = active ? 'Looping A–B' : partial ? 'Set B Point' : 'Off';
+      }
+    }
+
+    const cinemaSkip = document.getElementById('btn-cinema-skip-gaps');
+    const sheetSkip = document.getElementById('btn-sheet-skip-gaps');
+    if (cinemaSkip && sheetSkip) {
+      const active = cinemaSkip.classList.contains('is-active');
+      sheetSkip.classList.toggle('is-active', active);
+      sheetSkip.setAttribute('aria-checked', String(active));
+      sheetSkip.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  private bindPlaybackSync() {
+    const video = document.querySelector<HTMLVideoElement>('video');
+    const onPlay = () => {
+      this.pausedByWordSheet = false;
+      this.syncTransportPlayIcon(getActiveMediaAdapter());
+    };
+    const onPause = () => {
+      this.syncTransportPlayIcon(getActiveMediaAdapter());
+    };
+    video?.addEventListener('play', onPlay);
+    video?.addEventListener('pause', onPause);
+    video?.addEventListener('ended', onPause);
+
+    window.addEventListener('linguaplay:adapter-state', () => {
+      const adapter = getActiveMediaAdapter();
+      if (adapter && !adapter.isPaused()) {
+        this.pausedByWordSheet = false;
+      }
+      this.syncTransportPlayIcon(adapter);
+    });
+
+    this.syncTransportPlayIcon(getActiveMediaAdapter());
+  }
+
+  private syncTransportPlayIcon(adapter: MediaPlaybackAdapter | null) {
+    const paused = !adapter || adapter.isPaused();
+    const btn = document.getElementById('btn-transport-play');
+    if (btn) {
+      btn.setAttribute('aria-label', paused ? 'Play video' : 'Pause video');
+    }
+    document.getElementById('icon-transport-play')?.classList.toggle('hidden', !paused);
+    document.getElementById('icon-transport-pause')?.classList.toggle('hidden', paused);
+  }
+
+  private bindTitleAndStatsSync() {
+    const stageTitle = document.getElementById('cinema-stage-title');
+    if (stageTitle && typeof MutationObserver !== 'undefined') {
+      this.titleObserver = new MutationObserver(() => this.syncTopBarTitle());
+      this.titleObserver.observe(stageTitle, {
+        childList: true,
+        characterData: true,
+        subtree: true
+      });
+    }
+    this.syncTopBarTitle();
+
+    const statsReadout = document.getElementById('sheet-lesson-stats-readout');
+    const syncStatsText = (summary: string) => {
+      if (statsReadout && summary) {
+        statsReadout.textContent = summary;
+      }
+    };
+    const initialMeta = document.getElementById('transcript-meta')?.textContent?.trim() || '';
+    if (initialMeta) syncStatsText(initialMeta);
+
+    window.addEventListener('linguaplay:transcript-stats', (e: Event) => {
+      const detail = (e as CustomEvent<{ summary?: string }>).detail;
+      if (detail?.summary) syncStatsText(detail.summary);
+    });
+  }
+
+  private syncTopBarTitle() {
+    const stageTitle = document.getElementById('cinema-stage-title')?.textContent?.trim() || 'Lesson Library';
+    const topbarTitleEl = document.getElementById('mobile-topbar-lesson-title');
+    if (topbarTitleEl) {
+      topbarTitleEl.textContent = stageTitle;
+    }
+  }
+
+  private bindWordSheetOutsideDismiss() {
+    document.addEventListener('click', (e) => {
+      const sheet = document.getElementById('mobile-word-sheet');
+      if (!sheet || !sheet.classList.contains('is-open')) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest('#mobile-word-sheet') ||
+        target.closest('.token') ||
+        target.closest('.token-container')
+      ) {
+        return;
+      }
+      this.wordSheetDismissHandler?.();
+    });
+  }
+}
+
+export const focusLayoutController = new FocusLayoutController();

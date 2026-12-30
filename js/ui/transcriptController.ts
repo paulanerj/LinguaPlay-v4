@@ -44,7 +44,8 @@ export interface TranscriptActions {
 }
 
 const VIRTUAL_THRESHOLD = 60;
-const DEFAULT_ROW_HEIGHT = 86;
+const DEFAULT_ROW_HEIGHT = 92;
+const VIRTUAL_ROW_GAP = 6;
 const OVERSCAN_ROWS = 6;
 
 export class TranscriptController {
@@ -205,6 +206,20 @@ export class TranscriptController {
     window.addEventListener('linguaplay:subtitle-sync-changed', () => {
       this.syncViewActiveDot();
     });
+    window.addEventListener('linguaplay:layout-changed', () => {
+      if (!this.isVirtualized) return;
+      this.measuredHeights.clear();
+      this.rebuildOffsets();
+      this.scheduleVirtualRender(true);
+    });
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!this.isVirtualized) return;
+        this.measuredHeights.clear();
+        this.rebuildOffsets();
+        this.scheduleVirtualRender(true);
+      });
+    }
 
     this.container?.addEventListener(
       'scroll',
@@ -1062,7 +1077,8 @@ export class TranscriptController {
     let y = 0;
     for (let i = 0; i < n; i++) {
       this.rowOffsets[i] = y;
-      y += this.measuredHeights.get(i) ?? DEFAULT_ROW_HEIGHT;
+      const rowH = this.measuredHeights.get(i) ?? DEFAULT_ROW_HEIGHT;
+      y += rowH + (i < n - 1 ? VIRTUAL_ROW_GAP : 0);
     }
     this.totalHeight = y;
     if (this.spacerEl) {
@@ -1144,12 +1160,21 @@ export class TranscriptController {
     }
 
     const isFiltered = this.searchQuery !== '' || this.activeFilter !== 'all';
-    if (isFiltered) {
-      this.metaEl.textContent = `${this.visibleSubtitles.length.toLocaleString()} of ${this.allSubtitles.length.toLocaleString()} · ${this.lastComprehensionPercent}% known`;
-      return;
-    }
+    const displaySummary = isFiltered
+      ? `${this.visibleSubtitles.length.toLocaleString()} of ${this.allSubtitles.length.toLocaleString()} · ${this.lastComprehensionPercent}% known`
+      : this.lastComprehensionSummary;
 
-    this.metaEl.textContent = this.lastComprehensionSummary;
+    this.metaEl.textContent = displaySummary;
+    window.dispatchEvent(
+      new CustomEvent('linguaplay:transcript-stats', {
+        detail: {
+          summary: displaySummary,
+          familiarPercent: this.lastComprehensionPercent,
+          iPlusOneCount: this.lastComprehensionIPlusOneCount,
+          totalLines: this.allSubtitles.length
+        }
+      })
+    );
   }
 
   renderList(subtitles: Subtitle[], savedWords: Set<string>, force = false) {
@@ -1388,17 +1413,21 @@ export class TranscriptController {
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i];
         const vidx = Number(slot.dataset.vidx);
-        if (this.measuredHeights.has(vidx)) continue;
-        const h = Math.ceil(slot.offsetHeight);
+        const h = Math.ceil(slot.getBoundingClientRect().height || slot.offsetHeight);
         if (h > 20) {
-          this.measuredHeights.set(vidx, h);
-          if (Math.abs(DEFAULT_ROW_HEIGHT - h) > 2) {
+          const prev = this.measuredHeights.get(vidx);
+          if (prev === undefined || Math.abs(prev - h) > 1) {
+            this.measuredHeights.set(vidx, h);
             changed = true;
           }
         }
       }
       if (changed) {
         this.rebuildOffsets();
+        const startIdx = this.renderedRange[0];
+        if (startIdx >= 0 && startIdx < this.rowOffsets.length && this.windowEl) {
+          this.windowEl.style.transform = `translate3d(0, ${this.rowOffsets[startIdx]}px, 0)`;
+        }
       }
     });
   }

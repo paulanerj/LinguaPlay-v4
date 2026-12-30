@@ -1,0 +1,575 @@
+/* ==========================================================================
+   Branch ui-focus-v2 — Reversible Mobile Readability & Active Subtitle Dock
+   Scoped strictly to body.ui-focus-v2 and body.focus-dock-active so toggling
+   Layout: Focus v2 <-> Classic in Options (...) restores Classic instantly
+   with Zero Video Jump (<= 1px) at both 390x844 and 1440x900.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Classic Defaults (Zero visual leakage when Focus v2 is OFF)
+   -------------------------------------------------------------------------- */
+
+.focus-topbar-lesson-wrap,
+.focus-sheet-dots-icon,
+.focus-transport-play-btn,
+.focus-options-dots-icon {
+  display: none;
+}
+
+#active-subtitle-dock {
+  display: none;
+}
+
+/* Unified Options Sheet: Live Lesson Stats Block (Zero-pill clean readout) */
+.focus-sheet-stats-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 0 4px;
+}
+
+.focus-sheet-stats-value {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+/* --------------------------------------------------------------------------
+   2. Active Subtitle Dock (Focus v2 on Mobile & Desktop + YouTube in Classic)
+   -------------------------------------------------------------------------- */
+
+body.focus-dock-active #active-subtitle-dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 10px 48px 10px 16px;
+  background-color: var(--surface-panel);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  z-index: 12;
+}
+
+/* Desktop >= 900px Zero Video Jump Lock:
+   Classic #learning-strips = 60px + 54px + 1px border = 115px.
+   Locking desktop docked #active-subtitle-dock to exact 115px and hiding
+   #learning-strips guarantees <= 1px #video-surface delta across all toggles. */
+@media (min-width: 900px) {
+  body.focus-dock-active #learning-strips {
+    display: none !important;
+  }
+
+  body.focus-dock-active #active-subtitle-dock {
+    height: 115px;
+    min-height: 115px;
+    max-height: 115px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 8px 52px 8px 18px;
+  }
+}
+
+/* Subtle 1-Tap 2-Line Karaoke Focus Toggle inside the Dock */
+.dock-karaoke-btn {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  z-index: 3;
+  transition: background-color var(--duration-fast) var(--ease-settle),
+              color var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle);
+}
+
+.dock-karaoke-btn:hover {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+}
+
+.dock-karaoke-btn.is-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* Dimmed Previous Line — visible only when 2-Line Karaoke Focus is active */
+.subtitle-dock-prev {
+  display: none;
+  width: 100%;
+  max-width: min(96%, 760px);
+  text-align: center;
+  font-family: var(--font-cjk);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--text-muted);
+  opacity: 0.68;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.focus-dock-active.focus-karaoke .subtitle-dock-prev:not(.is-blank) {
+  display: block;
+}
+
+.subtitle-dock-slot {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.subtitle-dock-empty {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 6px 8px;
+}
+
+/* Reset #subtitle-display when docked below #video-surface */
+body.focus-dock-active #active-subtitle-dock-slot #subtitle-display {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+  z-index: auto;
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .overlay-shell {
+  max-width: 100%;
+  width: 100%;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+/* Hide duplicate overlay replay button when docked (transport bar has dedicated Replay) */
+body.focus-dock-active #active-subtitle-dock-slot .overlay-replay-btn {
+  display: none !important;
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active {
+  width: 100%;
+  color: var(--text-primary);
+  pointer-events: auto;
+}
+
+/* High-Legibility Docked Mandarin Hanzi (26px) */
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line {
+  font-family: var(--font-cjk);
+  font-size: calc(26px * var(--sub-scale, 1));
+  font-weight: 600;
+  line-height: 1.24;
+  gap: 6px 6px;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .token-container {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+  padding: 4px 8px 3px;
+  border-radius: 10px;
+  background-color: var(--dock-chip-bg);
+  border: 1px solid var(--dock-chip-border);
+  box-shadow: none;
+  color: var(--text-primary);
+  transition: background-color var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle),
+              transform var(--duration-fast) var(--ease-settle);
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .token-container:hover {
+  background-color: var(--dock-chip-hover);
+  border-color: var(--accent-primary);
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .token-container:active {
+  transform: scale(0.97);
+}
+
+/* Clean Text Style Toggle inside Active Subtitle Dock */
+body.focus-dock-active.focus-style-clean #active-subtitle-dock-slot .subtitle-row.overlay-active .token-container {
+  background-color: transparent;
+  border-color: transparent;
+  padding: 4px 4px 3px;
+  border-radius: 6px;
+}
+
+body.focus-dock-active.focus-style-clean #active-subtitle-dock-slot .subtitle-row.overlay-active .token-container:hover {
+  background-color: var(--dock-chip-hover);
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .sub-punct {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-secondary);
+  padding: 0 2px 4px;
+  font-size: calc(24px * var(--sub-scale, 1));
+  font-weight: 500;
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .sub-token,
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .token {
+  padding: 0;
+  color: var(--text-primary);
+  text-shadow: none;
+  background: transparent;
+}
+
+/* Crisp 15px Tone-Colored Pinyin (Zero Overlap or Clipping) */
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin {
+  font-family: var(--font-body);
+  font-size: calc(15px * var(--sub-scale, 1));
+  font-weight: 500;
+  line-height: 1.15;
+  margin-bottom: 2px;
+  opacity: 1;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin[data-tone="1"] {
+  color: var(--tone-1);
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin[data-tone="2"] {
+  color: var(--tone-2);
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin[data-tone="3"] {
+  color: var(--tone-3);
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin[data-tone="4"] {
+  color: var(--tone-4);
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin[data-tone="5"] {
+  color: var(--tone-5);
+}
+
+/* Pinyin Mode Filtering (On / Unknown Only / Off) */
+body.focus-dock-active.focus-pinyin-off #active-subtitle-dock-slot .pinyin {
+  display: none !important;
+}
+
+body.focus-dock-active.focus-pinyin-unknown #active-subtitle-dock-slot .token-container.is-known-word .pinyin {
+  display: none !important;
+}
+
+/* Crisp Unboxed 15px English Translation inside Dock (Always shown on Mobile unless toggled Off) */
+body.focus-dock-active #active-subtitle-dock-slot #subtitle-translation {
+  display: block;
+  width: 100%;
+  max-width: min(96%, 720px);
+  font-size: calc(15px * var(--sub-scale, 1));
+  line-height: 1.38;
+  color: var(--text-secondary);
+  text-align: center;
+  padding: 0 4px;
+}
+
+body.focus-dock-active #active-subtitle-dock-slot #subtitle-translation.is-hidden,
+body.focus-dock-active.focus-english-off #active-subtitle-dock-slot #subtitle-translation {
+  display: none !important;
+}
+
+body.focus-dock-active #active-subtitle-dock-slot .subtitle-translation-text {
+  background-color: transparent !important;
+  box-shadow: none;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   3. Phone (< 768px) Focus v2 — Strict 6-Row Readability Layout
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 767px) {
+  /* Row 1 (44px): Merged Slim Top Bar (Active Lesson Title ▾ + Read + ⋯) */
+  body.ui-focus-v2 #controls-bar {
+    height: 44px;
+    padding: 0 6px 0 10px;
+    gap: 6px;
+  }
+
+  body.ui-focus-v2 #controls-bar .brand-wordmark {
+    display: none !important;
+  }
+
+  body.ui-focus-v2 #controls-bar .topbar-actions-group {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  body.ui-focus-v2 #btn-open-library-mobile {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    justify-content: flex-start;
+    padding: 0 8px 0 2px;
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--text-primary);
+    text-align: left;
+  }
+
+  body.ui-focus-v2 #btn-open-library-mobile:hover {
+    background-color: var(--surface-elevated);
+  }
+
+  body.ui-focus-v2 #btn-open-library-mobile .classic-topbar-lib-icon,
+  body.ui-focus-v2 #btn-open-library-mobile .classic-topbar-lib-label {
+    display: none !important;
+  }
+
+  body.ui-focus-v2 #btn-open-library-mobile .focus-topbar-lesson-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  body.ui-focus-v2 #mobile-topbar-lesson-title {
+    font-family: var(--font-display);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  body.ui-focus-v2 .focus-topbar-chevron {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
+
+  body.ui-focus-v2 #btn-open-reading-studio-mobile {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 10px;
+    flex-shrink: 0;
+  }
+
+  body.ui-focus-v2 #btn-open-sheet {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+
+  body.ui-focus-v2 #btn-open-sheet .classic-sheet-icon {
+    display: none !important;
+  }
+
+  body.ui-focus-v2 #btn-open-sheet .focus-sheet-dots-icon {
+    display: block;
+  }
+
+  /* Row 2 (16:9 Fixed Video Surface): Zero Collision, Zero Redundant Chrome */
+  body.ui-focus-v2 #video-surface .cinema-scrim-top {
+    display: none !important;
+  }
+
+  body.ui-focus-v2 #video-surface .cinema-scrim-bottom {
+    margin-top: auto;
+  }
+
+  body.ui-focus-v2 #video-surface .youtube-autosync-shortcut {
+    top: 0.6rem;
+  }
+
+  body.ui-focus-v2 #video-surface .cinema-volume-group,
+  body.ui-focus-v2 #video-surface #btn-cinema-ab,
+  body.ui-focus-v2 #video-surface #btn-cinema-skip-gaps {
+    display: none !important;
+  }
+
+  /* Row 3: Active Subtitle Dock (Mobile High-Legibility Tuning) */
+  body.focus-dock-active #active-subtitle-dock {
+    padding: 8px 46px 8px 10px;
+    min-height: 76px;
+  }
+
+  body.focus-dock-active.focus-karaoke #active-subtitle-dock {
+    padding: 12px 46px 12px 10px;
+    min-height: 112px;
+  }
+
+  body.focus-dock-active .dock-karaoke-btn {
+    width: 44px;
+    height: 44px;
+    top: 4px;
+    right: 4px;
+  }
+
+  body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line {
+    font-size: calc(26px * var(--sub-scale, 1));
+    gap: 5px 5px;
+  }
+
+  body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin {
+    font-size: calc(15px * var(--sub-scale, 1));
+  }
+
+  body.focus-dock-active #active-subtitle-dock-slot #subtitle-translation {
+    font-size: calc(15px * var(--sub-scale, 1));
+  }
+
+  /* Row 4 (48px): Single Unified 5-Button Transport Bar (< Prev · Play/Pause · Replay · Next > · ⋯) */
+  body.ui-focus-v2 #immersion-bar {
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    padding: 2px 8px;
+    gap: 0;
+    border-top: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  body.ui-focus-v2 #immersion-bar .immersion-transport {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    align-items: center;
+  }
+
+  body.ui-focus-v2 #immersion-bar .immersion-btn {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 4px;
+    font-size: 0.75rem;
+    border-radius: 10px;
+  }
+
+  body.ui-focus-v2 #immersion-bar .focus-transport-play-btn {
+    display: inline-flex;
+    background-color: var(--accent-soft);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+  }
+
+  body.ui-focus-v2 #immersion-bar .mobile-collapse-btn,
+  body.ui-focus-v2 #immersion-bar .classic-options-icon,
+  body.ui-focus-v2 #immersion-bar .classic-options-label,
+  body.ui-focus-v2 #immersion-bar .transport-label {
+    display: none !important;
+  }
+
+  body.ui-focus-v2 #immersion-bar .focus-options-dots-icon {
+    display: block;
+  }
+
+  /* Row 5: Overlap-Free Scrollable Transcript + On-Demand Search/Filter Drawer */
+  body.ui-focus-v2 #study-workspace {
+    border-top: none;
+  }
+
+  /* Reclaim ~52px by hiding permanent transcript stats strip unless opened via Options (...) */
+  body.ui-focus-v2 .transcript-toolbar:not(.is-focus-drawer-open) {
+    display: none !important;
+  }
+
+  body.ui-focus-v2 .transcript-toolbar.is-focus-drawer-open .transcript-toolbar-row {
+    display: none;
+  }
+
+  body.ui-focus-v2 .transcript-row {
+    padding: 11px 12px;
+    min-height: 62px;
+    gap: 5px;
+  }
+
+  body.ui-focus-v2 .transcript-row .chinese-line {
+    font-size: 1.1875rem; /* 19px high-legibility Mandarin transcript */
+    line-height: 1.58;
+    row-gap: 4px;
+    column-gap: 4px;
+  }
+
+  body.ui-focus-v2 #transcript-panel {
+    padding: 8px 24px 120px 8px;
+  }
+
+  /* Dismissible Lower-Third Word Sheet — NEVER covers #video-surface or #active-subtitle-dock */
+  body.ui-focus-v2 .mobile-word-sheet {
+    bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+    max-height: min(35dvh, 260px);
+    overflow-y: auto;
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  body.ui-focus-v2.focus-zen .mobile-word-sheet {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Row 6 (50px): Slim Bottom Tab Bar + Zen Mode Auto-Hide */
+  body.ui-focus-v2 #mobile-tab-bar {
+    height: calc(50px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.ui-focus-v2 .mobile-tab-btn {
+    min-height: 44px;
+    padding: 3px 2px;
+  }
+
+  body.ui-focus-v2 #studio-main {
+    padding-bottom: calc(50px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.ui-focus-v2.focus-zen #mobile-tab-bar {
+    display: none !important;
+  }
+
+  body.ui-focus-v2.focus-zen #studio-main {
+    padding-bottom: 0;
+  }
+}
+
+/* Portrait Tablet (768px - 899px): Clean Docked Subtitles */
+@media (max-width: 899px) and (min-width: 768px) {
+  body.focus-dock-active #learning-strips {
+    display: none !important;
+  }
+
+  body.focus-dock-active #active-subtitle-dock {
+    min-height: 102px;
+    padding: 10px 48px 10px 16px;
+  }
+}

@@ -79,14 +79,20 @@
 
         <!-- Zone 3: Compact Actions & Studio Settings Trigger -->
         <div class="topbar-actions-group">
-          <button id="btn-open-library-mobile" type="button" class="studio-btn studio-btn-primary tablet-compact-only text-xs px-3 min-h-[38px]">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button id="btn-open-library-mobile" type="button" class="studio-btn studio-btn-primary tablet-compact-only text-xs px-3 min-h-[38px]" aria-label="Switch lesson or open Library">
+            <svg class="classic-topbar-lib-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect width="18" height="18" x="3" y="3" rx="2" />
               <path d="M7 3v18" />
               <path d="M17 3v18" />
               <path d="M3 12h18" />
             </svg>
-            <span>Library</span>
+            <span class="classic-topbar-lib-label">Library</span>
+            <span class="focus-topbar-lesson-wrap">
+              <span id="mobile-topbar-lesson-title" class="focus-topbar-lesson-title">Princess Iron Fan (铁扇公主 · 1941)</span>
+              <svg class="focus-topbar-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
           </button>
 
           <button id="btn-open-reading-studio-mobile" type="button" class="studio-btn tablet-compact-only text-xs px-2.5 min-h-[38px] whitespace-nowrap shrink-0" aria-label="Open Reading and OCR Studio">
@@ -102,10 +108,15 @@
           </button>
 
           <button id="btn-open-sheet" type="button" class="studio-icon-btn" aria-label="Settings and studio options" aria-expanded="false" aria-controls="mobile-sheet" title="Settings &amp; Options">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="classic-sheet-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="4" x2="20" y1="6" y2="6" />
               <line x1="4" x2="20" y1="12" y2="12" />
               <line x1="4" x2="20" y1="18" y2="18" />
+            </svg>
+            <svg class="focus-sheet-dots-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="19" cy="12" r="2" />
             </svg>
           </button>
         </div>
@@ -271,37 +282,72 @@
             <div id="subtitle-display" class="hidden" aria-live="polite"></div>
           </div>
 
+          <!-- Branch ui-focus-v2: Dedicated Active Subtitle Dock (Below Video Surface — Zero Collision) -->
+          <div id="active-subtitle-dock" class="active-subtitle-dock is-empty" role="region" aria-label="Active subtitle dock" aria-hidden="true">
+            <div id="subtitle-dock-prev" class="subtitle-dock-prev is-blank" aria-hidden="true"></div>
+            <div id="active-subtitle-dock-slot" class="active-subtitle-dock-slot"></div>
+            <div id="subtitle-dock-empty" class="subtitle-dock-empty">Tap Play or select any line below</div>
+            <button
+              id="btn-dock-karaoke"
+              type="button"
+              class="dock-karaoke-btn"
+              aria-pressed="false"
+              aria-label="Expand 2-Line Karaoke Focus"
+              title="Toggle 2-Line Karaoke Focus"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h16" />
+                <path d="M4 12h16" />
+                <path d="M4 17h10" />
+              </svg>
+            </button>
+          </div>
+
           <!-- Streamlined 1-Row Immersion Transport Strip -->
           <div id="immersion-bar" role="toolbar" aria-label="Immersion playback controls">
             <div class="immersion-group immersion-transport">
               <button id="btn-prev-line" type="button" class="immersion-btn" title="Previous line (A)" aria-label="Previous subtitle line">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m15 18-6-6 6-6" />
                 </svg>
-                <span>Prev</span>
+                <span class="transport-label">Prev</span>
+              </button>
+              <button id="btn-transport-play" type="button" class="immersion-btn focus-transport-play-btn" title="Play or pause (Space)" aria-label="Play video">
+                <svg id="icon-transport-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4" />
+                </svg>
+                <svg id="icon-transport-pause" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="4" width="4" height="16" rx="1" />
+                  <rect x="14" y="4" width="4" height="16" rx="1" />
+                </svg>
               </button>
               <button id="btn-replay-line" type="button" class="immersion-btn" title="Replay active line (S or R)" aria-label="Replay active line">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                   <path d="M3 3v5h5" />
                 </svg>
-                <span>Replay</span>
+                <span class="transport-label">Replay</span>
               </button>
               <button id="btn-next-line" type="button" class="immersion-btn" title="Next line (D)" aria-label="Next subtitle line">
-                <span>Next</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <span class="transport-label">Next</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m9 18 6-6-6-6" />
                 </svg>
               </button>
-              <button id="btn-quick-options" type="button" class="immersion-btn relative" title="Playback &amp; study options (Loop, Pause, Subtitles, Script)" aria-label="Open study options">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <button id="btn-quick-options" type="button" class="immersion-btn relative" title="Playback &amp; study options" aria-label="Open study options">
+                <svg class="classic-options-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <line x1="21" x2="14" y1="4" y2="4" /><line x1="10" x2="3" y1="4" y2="4" />
                   <line x1="21" x2="12" y1="12" y2="12" /><line x1="8" x2="3" y1="12" y2="12" />
                   <line x1="21" x2="16" y1="20" y2="20" /><line x1="12" x2="3" y1="20" y2="20" />
                   <line x1="14" x2="14" y1="2" y2="6" /><line x1="8" x2="8" y1="10" y2="14" />
                   <line x1="16" x2="16" y1="18" y2="22" />
                 </svg>
-                <span>Options</span>
+                <svg class="focus-options-dots-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <circle cx="19" cy="12" r="2" />
+                </svg>
+                <span class="classic-options-label">Options</span>
                 <span id="options-active-dot" class="option-active-dot hidden" aria-hidden="true"></span>
               </button>
               <button id="btn-collapse-video" type="button" class="immersion-btn mobile-collapse-btn" title="Minimize video to focus on transcript" aria-label="Minimize video player">
@@ -734,6 +780,20 @@
 
       <!-- Category 1: Playback & Listening -->
       <div data-settings-pane="playback" class="flex flex-col gap-4">
+        <!-- Live Lesson Stats & Quick Transcript Actions (Moved from crowded mobile bar) -->
+        <div class="focus-sheet-stats-block">
+          <div class="text-xs font-medium text-[var(--text-muted)]">Lesson Overview</div>
+          <div id="sheet-lesson-stats-readout" class="focus-sheet-stats-readout tabular-nums">Loading subtitles...</div>
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            <button id="btn-sheet-search-transcript" type="button" class="studio-btn min-h-[44px] text-xs">
+              Search Transcript
+            </button>
+            <button id="btn-sheet-iplus1-filter" type="button" class="studio-btn min-h-[44px] text-xs">
+              i+1 Filter
+            </button>
+          </div>
+        </div>
+
         <div class="settings-section-group">
           <div class="settings-row">
             <div class="min-w-0">
@@ -741,6 +801,26 @@
               <div class="text-xs text-[var(--text-muted)]">Repeat the current subtitle seamlessly<span class="desktop-shortcut-hint"> (Shortcut: L)</span></div>
             </div>
             <button id="btn-ab-loop" type="button" role="switch" aria-checked="false" aria-pressed="false" class="studio-switch" title="Loop active subtitle line (L)">
+              <span class="studio-switch-thumb" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-[var(--text-primary)]">A–B Segment Loop</div>
+              <div class="text-xs text-[var(--text-muted)]">Tap once for A, again for B, again to clear</div>
+            </div>
+            <button id="btn-sheet-ab-segment" type="button" class="studio-btn min-h-[38px] text-xs px-3" aria-pressed="false">
+              <span data-sheet-ab-status>Off</span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-[var(--text-primary)]">Skip Silent Gaps (&gt; 2.5s)</div>
+              <div class="text-xs text-[var(--text-muted)]">Automatically jump over long pauses without dialogue</div>
+            </div>
+            <button id="btn-sheet-skip-gaps" type="button" role="switch" aria-checked="false" aria-pressed="false" class="studio-switch" title="Auto-skip silent gaps longer than 2.5 seconds">
               <span class="studio-switch-thumb" aria-hidden="true"></span>
             </button>
           </div>
@@ -759,10 +839,10 @@
         <div class="flex flex-col gap-2">
           <div class="text-xs font-medium text-[var(--text-muted)]">Playback Speed</div>
           <div class="segmented-control w-full grid grid-cols-4" role="group" aria-label="Playback speed">
-            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="0.5">0.5x</button>
-            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="0.75">0.75x</button>
-            <button type="button" class="segmented-btn py-2.5 tabular-nums is-active" data-speed="1">1.0x</button>
-            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="1.25">1.25x</button>
+            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="0.75">0.75×</button>
+            <button type="button" class="segmented-btn py-2.5 tabular-nums is-active" data-speed="1">1×</button>
+            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="1.25">1.25×</button>
+            <button type="button" class="segmented-btn py-2.5 tabular-nums" data-speed="1.5">1.5×</button>
           </div>
         </div>
 
@@ -807,7 +887,66 @@
 
       <!-- Category 2: Display, Subtitles & Script -->
       <div data-settings-pane="display" class="hidden flex flex-col gap-4">
+        <!-- Branch ui-focus-v2: Instant Layout Switch & Focus Display Controls -->
         <div class="flex flex-col gap-2">
+          <div class="text-xs font-medium text-[var(--text-muted)]">Layout</div>
+          <div class="segmented-control w-full grid grid-cols-2" role="group" aria-label="Interface layout">
+            <button type="button" class="segmented-btn py-2.5 text-xs is-active" data-focus-layout="focus-v2" aria-pressed="true">Focus v2</button>
+            <button type="button" class="segmented-btn py-2.5 text-xs" data-focus-layout="classic" aria-pressed="false">Classic</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <div class="text-xs font-medium text-[var(--text-muted)]">Pinyin</div>
+          <div class="segmented-control w-full grid grid-cols-3" role="group" aria-label="Pinyin display">
+            <button type="button" class="segmented-btn py-2 text-xs" data-focus-pinyin="all" aria-pressed="false">On</button>
+            <button type="button" class="segmented-btn py-2 text-xs is-active" data-focus-pinyin="unknown" aria-pressed="true">Unknown Only</button>
+            <button type="button" class="segmented-btn py-2 text-xs" data-focus-pinyin="off" aria-pressed="false">Off</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-2">
+            <div class="text-xs font-medium text-[var(--text-muted)]">English</div>
+            <div class="segmented-control w-full grid grid-cols-2" role="group" aria-label="English subtitle visibility">
+              <button type="button" class="segmented-btn py-2 text-xs is-active" data-focus-english="on" aria-pressed="true">On</button>
+              <button type="button" class="segmented-btn py-2 text-xs" data-focus-english="off" aria-pressed="false">Off</button>
+            </div>
+          </div>
+          <div class="flex flex-col gap-2">
+            <div class="text-xs font-medium text-[var(--text-muted)]">Subtitle Style</div>
+            <div class="segmented-control w-full grid grid-cols-2" role="group" aria-label="Subtitle chip style">
+              <button type="button" class="segmented-btn py-2 text-xs is-active" data-focus-sub-style="chips" aria-pressed="true">Chips</button>
+              <button type="button" class="segmented-btn py-2 text-xs" data-focus-sub-style="clean" aria-pressed="false">Clean Text</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-group">
+          <div class="settings-row">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-[var(--text-primary)]">2-Line Karaoke Focus</div>
+              <div class="text-xs text-[var(--text-muted)]">Show dimmed previous line above large active subtitle</div>
+            </div>
+            <label class="studio-switch-label">
+              <input type="checkbox" id="toggle-focus-karaoke" class="studio-switch-input" aria-label="Toggle 2-Line Karaoke Focus" />
+              <span class="studio-switch-track" aria-hidden="true"><span class="studio-switch-thumb"></span></span>
+            </label>
+          </div>
+
+          <div class="settings-row">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-[var(--text-primary)]">Zen Mode (Hide Bottom Tabs)</div>
+              <div class="text-xs text-[var(--text-muted)]">Reclaim bottom bar space for distraction-free watching</div>
+            </div>
+            <label class="studio-switch-label">
+              <input type="checkbox" id="toggle-focus-zen" class="studio-switch-input" aria-label="Toggle Zen Mode" />
+              <span class="studio-switch-track" aria-hidden="true"><span class="studio-switch-thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2 pt-3 border-t border-[var(--border-subtle)]">
           <div class="text-xs font-medium text-[var(--text-muted)]">Subtitle Visibility</div>
           <div class="segmented-control w-full grid grid-cols-4" role="group" aria-label="Subtitle display mode">
             <button type="button" class="segmented-btn py-2 text-xs is-active" data-mask-mode="all" aria-pressed="true">All</button>

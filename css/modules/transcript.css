@@ -102,23 +102,60 @@
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   padding: 10px 8px 12px;
-  scroll-padding-top: 10px;
+  scroll-padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+#transcript-panel .virtual-spacer {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#transcript-panel .virtual-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  will-change: transform;
+}
+
+#transcript-panel .virtual-row-slot {
+  display: block;
+  width: 100%;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  margin: 0;
+  box-sizing: border-box;
 }
 
 .transcript-row {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  width: 100%;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  margin: 0;
   padding: 12px 12px;
+  box-sizing: border-box;
+  scroll-margin-top: 12px;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
   background-color: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  contain: layout style;
+  overflow-wrap: anywhere;
   transition: background-color var(--duration-fast) var(--ease-settle),
               border-color var(--duration-fast) var(--ease-settle);
 }
@@ -182,11 +219,15 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-start;
-  align-items: baseline;
-  gap: 2px 4px;
+  align-items: center;
+  row-gap: 4px;
+  column-gap: 4px;
   font-family: var(--font-cjk);
   font-size: calc(1.125rem * var(--sub-scale, 1));
   line-height: 1.65;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .transcript-row .pinyin {
@@ -195,10 +236,11 @@
 
 .transcript-row .pinyin-line {
   display: block;
-  margin-top: 3px;
+  margin-top: 4px;
   font-size: 0.8125rem;
   color: var(--text-muted);
   line-height: 1.45;
+  box-sizing: border-box;
 }
 
 .transcript-row.active .pinyin-line {

@@ -14,6 +14,7 @@ import { formatDictEntry } from '../engine/dictionaryFormatter.ts';
 import { WORD_STATUS_LIST, WordStatus, wordStatusStore } from '../engine/wordStatusStore.ts';
 import { getActiveMediaAdapter, MediaPlaybackAdapter } from '../engine/mediaPlaybackAdapter.ts';
 import { escapeHtml, readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
+import { focusLayoutController } from './focusLayoutController.ts';
 
 export type SubtitleMaskMode = 'all' | 'no-pinyin' | 'blur' | 'hidden';
 export type OverlayTranslationMode = 'show' | 'peek' | 'hide';
@@ -61,6 +62,7 @@ export class LearningCoreController {
     this.loadOverlayTranslationPref();
     this.bindSentenceStripControls();
     this.bindTooltipDelegation();
+    focusLayoutController.registerWordSheetDismissHandler(() => this.dismissMobileWordSheet());
 
     wordStatusStore.subscribe(() => {
       if (this.subDisplay) {
@@ -155,8 +157,12 @@ export class LearningCoreController {
 
   dismissMobileWordSheet() {
     if (!this.mobileWordSheet) return;
+    const wasOpen = this.mobileWordSheet.classList.contains('is-open');
     this.mobileWordSheet.classList.remove('is-open');
     this.mobileWordSheet.setAttribute('aria-hidden', 'true');
+    if (wasOpen) {
+      focusLayoutController.notifyWordSheetClosed(this.getAdapter());
+    }
   }
 
   setMaskMode(mode: SubtitleMaskMode) {
@@ -385,6 +391,7 @@ export class LearningCoreController {
       this.subDisplay.innerHTML = '';
       this.subDisplay.classList.add('hidden');
       videoSurface?.classList.remove('has-active-subtitle');
+      focusLayoutController.updateActiveSubtitleContext(null, state.subtitles);
       return;
     }
 
@@ -414,6 +421,8 @@ export class LearningCoreController {
     this.setMaskMode(this.maskMode);
     this.applyOverlayTranslationClass();
     this.syncOverlayHighlights(state);
+    focusLayoutController.decorateSubtitleTokens(this.subDisplay);
+    focusLayoutController.updateActiveSubtitleContext(subtitle, state.subtitles);
   }
 
   syncOverlayHighlights(state: AppState) {
@@ -591,8 +600,12 @@ export class LearningCoreController {
           </button>
         </div>
       `;
+      const wasAlreadyOpen = this.mobileWordSheet.classList.contains('is-open');
       this.mobileWordSheet.classList.add('is-open');
       this.mobileWordSheet.setAttribute('aria-hidden', 'false');
+      if (!wasAlreadyOpen) {
+        focusLayoutController.notifyWordSheetOpened(this.getAdapter());
+      }
     }
   }
 
@@ -636,6 +649,7 @@ export class LearningCoreController {
       this.subDisplay.innerHTML = '';
       this.subDisplay.classList.add('hidden');
     }
+    focusLayoutController.updateActiveSubtitleContext(null, []);
     this.renderSentenceStrip(null);
   }
 }

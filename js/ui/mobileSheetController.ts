@@ -6,6 +6,7 @@
 
 import { cloudSyncEngine, CloudSyncState } from '../engine/cloudSyncEngine.ts';
 import { soundEffects } from './soundEffects.ts';
+import { focusLayoutController } from './focusLayoutController.ts';
 
 export type SettingsCategoryTab = 'playback' | 'display' | 'media';
 
@@ -73,6 +74,7 @@ export class MobileSheetController {
     checkExtensionImportHash();
     window.addEventListener('hashchange', checkExtensionImportHash);
 
+    focusLayoutController.mount();
     this.selectTab('playback');
   }
 

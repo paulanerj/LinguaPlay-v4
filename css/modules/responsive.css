@@ -104,14 +104,14 @@
 
 @media (max-width: 767px) {
   #controls-bar {
-    height: 48px;
-    padding: 0 12px;
+    height: 44px;
+    padding: 0 10px;
     gap: 8px;
   }
 
   @media (display-mode: standalone) {
     #controls-bar {
-      height: calc(48px + env(safe-area-inset-top, 0px));
+      height: calc(44px + env(safe-area-inset-top, 0px));
       padding-top: env(safe-area-inset-top, 0px);
     }
   }
@@ -401,11 +401,14 @@
     border-radius: 8px;
   }
 
-  /* Full-width, crisp high-density mobile transcript rows (fit 3–4 lines cleanly) */
+  /* Full-width, crisp overlap-free mobile transcript rows (iOS Safari hardened) */
   .transcript-row {
     flex-direction: column;
-    gap: 2px;
-    padding: 8px 10px;
+    gap: 4px;
+    padding: 10px 12px;
+    min-height: 60px;
+    box-sizing: border-box;
+    scroll-margin-top: 12px;
   }
 
   .transcript-meta-col {
@@ -424,14 +427,16 @@
   }
 
   .transcript-row .chinese-line {
-    font-size: 1.08rem;
-    line-height: 1.4;
-    gap: 2px 3px;
+    font-size: 1.125rem;
+    line-height: 1.58;
+    row-gap: 4px;
+    column-gap: 4px;
   }
 
   .transcript-row .pinyin-line {
-    font-size: 0.75rem;
-    margin-top: 2px;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    margin-top: 4px;
   }
 
   /* Floating Thumb-Zone Word Popover */

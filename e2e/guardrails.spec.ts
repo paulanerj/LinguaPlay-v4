@@ -70,50 +70,80 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     expect(baseline.width).toBeGreaterThan(200);
     expect(baseline.height).toBeGreaterThan(100);
 
-    // 1. Open Lines View drawer & adjust Subtitle Sync stepper (+100ms, -100ms, Reset)
-    await page.locator('#btn-transcript-view-menu').click();
-    await expect(page.locator('#transcript-view-drawer')).toBeVisible();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'open View drawer');
+    const isFocusV2 = await page.evaluate(() => document.body.classList.contains('ui-focus-v2'));
 
-    const drawerHost = page.locator('#subtitle-sync-drawer-host');
-    await drawerHost.locator('[data-sync-nudge="100"]').click();
-    await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('+100ms');
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync +100ms');
+    if (isMobile && isFocusV2) {
+      // On mobile Focus v2, Subtitle Sync & Search/HSK live inside the unified Options (...) sheet
+      await page.locator('#btn-open-sheet').click();
+      await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'open Options sheet');
 
-    await drawerHost.locator('[data-sync-nudge="-100"]').click();
-    await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('0ms');
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync -100ms');
+      const sheetSyncHost = page.locator('#subtitle-sync-sheet-host');
+      await sheetSyncHost.locator('[data-sync-nudge="100"]').click();
+      await expect(sheetSyncHost.locator('[data-sync-readout]')).toHaveText('+100ms');
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync +100ms');
 
-    await drawerHost.locator('[data-sync-nudge="500"]').click();
-    await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('+500ms');
-    await drawerHost.locator('[data-sync-reset]').click();
-    await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('0ms');
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync Reset');
+      await sheetSyncHost.locator('[data-sync-nudge="-100"]').click();
+      await expect(sheetSyncHost.locator('[data-sync-readout]')).toHaveText('0ms');
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync -100ms');
 
-    // Close View drawer
-    await page.locator('#btn-transcript-view-menu').click();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'close View drawer');
+      await page.locator('#btn-sheet-search-transcript').click();
+      await expect(page.locator('#transcript-search-drawer')).toBeVisible();
+      await page.locator('[data-transcript-filter="hsk12"]').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 1-2');
+      await page.locator('[data-transcript-filter="hsk34"]').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 3-4');
+      await page.locator('[data-transcript-filter="hsk56"]').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 5-6');
+      await page.locator('[data-transcript-filter="all"]').click();
+      await page.locator('#btn-toggle-transcript-search').click({ force: true });
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'reset & close HSK drawer');
+    } else {
+      // 1. Open Lines View drawer & adjust Subtitle Sync stepper (+100ms, -100ms, Reset)
+      await page.locator('#btn-transcript-view-menu').click();
+      await expect(page.locator('#transcript-view-drawer')).toBeVisible();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'open View drawer');
 
-    // 2. Open & close i+1 Vocab Briefing drawer
-    await page.locator('#btn-scene-vocab').click();
-    await expect(page.locator('#scene-vocab-drawer')).toBeVisible();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'open i+1 Vocab briefing');
+      const drawerHost = page.locator('#subtitle-sync-drawer-host');
+      await drawerHost.locator('[data-sync-nudge="100"]').click();
+      await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('+100ms');
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync +100ms');
 
-    await page.locator('#btn-scene-vocab').click();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'close i+1 Vocab briefing');
+      await drawerHost.locator('[data-sync-nudge="-100"]').click();
+      await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('0ms');
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync -100ms');
 
-    // 3. Open Search / HSK 1-6 filter drawer & toggle HSK 1-2, HSK 3-4, HSK 5-6, All
-    await page.locator('#btn-toggle-transcript-search').click();
-    await expect(page.locator('#transcript-search-drawer')).toBeVisible();
-    await page.locator('[data-transcript-filter="hsk12"]').click();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 1-2');
-    await page.locator('[data-transcript-filter="hsk34"]').click();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 3-4');
-    await page.locator('[data-transcript-filter="hsk56"]').click();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 5-6');
-    await page.locator('[data-transcript-filter="all"]').click();
-    await page.locator('#btn-toggle-transcript-search').click();
-    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'reset & close HSK drawer');
+      await drawerHost.locator('[data-sync-nudge="500"]').click();
+      await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('+500ms');
+      await drawerHost.locator('[data-sync-reset]').click();
+      await expect(drawerHost.locator('[data-sync-readout]')).toHaveText('0ms');
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Subtitle Sync Reset');
+
+      // Close View drawer
+      await page.locator('#btn-transcript-view-menu').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'close View drawer');
+
+      // 2. Open & close i+1 Vocab Briefing drawer
+      await page.locator('#btn-scene-vocab').click();
+      await expect(page.locator('#scene-vocab-drawer')).toBeVisible();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'open i+1 Vocab briefing');
+
+      await page.locator('#btn-scene-vocab').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'close i+1 Vocab briefing');
+
+      // 3. Open Search / HSK 1-6 filter drawer & toggle HSK 1-2, HSK 3-4, HSK 5-6, All
+      await page.locator('#btn-toggle-transcript-search').click();
+      await expect(page.locator('#transcript-search-drawer')).toBeVisible();
+      await page.locator('[data-transcript-filter="hsk12"]').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 1-2');
+      await page.locator('[data-transcript-filter="hsk34"]').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 3-4');
+      await page.locator('[data-transcript-filter="hsk56"]').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'filter HSK 5-6');
+      await page.locator('[data-transcript-filter="all"]').click();
+      await page.locator('#btn-toggle-transcript-search').click();
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'reset & close HSK drawer');
+    }
 
     // 4. Tap a Chinese token in transcript -> open word popover / Word Study -> toggle familiarity
     const firstToken = page.locator('#transcript-panel .transcript-row .token').first();
@@ -989,16 +1019,22 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     const baseline = await measureVideoSurface(page);
     const viewport = page.viewportSize() || { width: isMobile ? 390 : 1440, height: isMobile ? 844 : 900 };
 
-    // 1. Top-bar Library trigger displays clear "Library" label
+    const isFocusV2 = await page.evaluate(() => document.body.classList.contains('ui-focus-v2'));
+
+    // 1. Top-bar Library trigger (Focus v2 mobile merges active lesson title into topbar)
     const topLibBtn = isMobile ? page.locator('#btn-open-library-mobile') : page.locator('#btn-open-library');
     await expect(topLibBtn).toBeVisible();
-    await expect(topLibBtn).toContainText('Library');
-
-    // 2. Active film title on player HUD is a 1-tap switcher button that opens Classic Cinema directly
-    const switcherBtn = page.locator('#btn-cinema-switch-film');
-    await expect(switcherBtn).toBeVisible();
-    await expect(switcherBtn).toContainText('Princess Iron Fan');
-    await switcherBtn.click();
+    if (isMobile && isFocusV2) {
+      await expect(topLibBtn).toContainText('Princess Iron Fan');
+      await topLibBtn.click();
+    } else {
+      await expect(topLibBtn).toContainText('Library');
+      // 2. Active film title on player HUD is a 1-tap switcher button that opens Classic Cinema directly
+      const switcherBtn = page.locator('#btn-cinema-switch-film');
+      await expect(switcherBtn).toBeVisible();
+      await expect(switcherBtn).toContainText('Princess Iron Fan');
+      await switcherBtn.click();
+    }
 
     await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
     await expect(page.locator('#catalog-filters-drawer')).toBeHidden();
@@ -2307,6 +2343,219 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     await expect(page.locator('#mobile-sheet')).not.toHaveClass(/is-open/);
 
     assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Phase 64 Companion Extension Bridge & Settings Card');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Branch ui-focus-v2: Active Subtitle Dock Typography, Zero Video Collision, Lower-Third Word Sheet & Layout Toggle (Zero Video Jump)', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    // 1. Focus v2 is active by default with Confirmed Defaults (chips + unknown-only pinyin + English on)
+    const bodyClasses = await page.evaluate(() => Array.from(document.body.classList));
+    expect(bodyClasses).toContain('ui-focus-v2');
+    expect(bodyClasses).toContain('focus-dock-active');
+    expect(bodyClasses).toContain('focus-style-chips');
+    expect(bodyClasses).toContain('focus-pinyin-unknown');
+
+    // Wait for full 120k dictionary hydration so tone-marked Pinyin renders in Active Subtitle Dock
+    await page.waitForSelector('#transcript-panel .pinyin-line', { timeout: 15_000 });
+
+    // Trigger a live subtitle cue by clicking the first transcript row replay / row area
+    await page.locator('#transcript-panel .transcript-row .replay-btn').first().click();
+    await page.waitForSelector('#active-subtitle-dock-slot #subtitle-display .pinyin', { timeout: 10_000 });
+    await page.waitForTimeout(80);
+
+    // 2. Active Subtitle Dock sits strictly below #video-surface (zero YouTube/video collision)
+    const dockMetrics = await page.evaluate(() => {
+      const videoRect = document.getElementById('video-surface')!.getBoundingClientRect();
+      const dockRect = document.getElementById('active-subtitle-dock')!.getBoundingClientRect();
+      const chineseEl = document.querySelector<HTMLElement>(
+        '#active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line'
+      );
+      const pinyinEl = document.querySelector<HTMLElement>(
+        '#active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin'
+      );
+      const englishEl = document.querySelector<HTMLElement>('#active-subtitle-dock-slot #subtitle-translation');
+      const tokenBox = document.querySelector<HTMLElement>(
+        '#active-subtitle-dock-slot .subtitle-row.overlay-active .token-container'
+      );
+
+      return {
+        videoBottom: videoRect.bottom,
+        dockTop: dockRect.top,
+        dockBottom: dockRect.bottom,
+        hanziFontSize: chineseEl ? parseFloat(getComputedStyle(chineseEl).fontSize) : 0,
+        pinyinFontSize: pinyinEl ? parseFloat(getComputedStyle(pinyinEl).fontSize) : 0,
+        pinyinTone: pinyinEl?.dataset.tone || '',
+        englishVisible: englishEl ? getComputedStyle(englishEl).display !== 'none' : false,
+        englishFontSize: englishEl ? parseFloat(getComputedStyle(englishEl).fontSize) : 0,
+        chipHeight: tokenBox ? tokenBox.getBoundingClientRect().height : 0
+      };
+    });
+
+    expect(dockMetrics.dockTop).toBeGreaterThanOrEqual(dockMetrics.videoBottom - 1);
+    expect(dockMetrics.hanziFontSize).toBeGreaterThanOrEqual(24);
+    expect(dockMetrics.pinyinFontSize).toBeGreaterThanOrEqual(14);
+    expect(['1', '2', '3', '4', '5']).toContain(dockMetrics.pinyinTone);
+    expect(dockMetrics.englishVisible).toBe(true);
+    expect(dockMetrics.englishFontSize).toBeGreaterThanOrEqual(14);
+    expect(dockMetrics.chipHeight).toBeGreaterThanOrEqual(43);
+
+    // 3. Tapping a word in the Active Subtitle Dock opens Lower-Third Word Sheet strictly below dock on mobile
+    await page.locator('#active-subtitle-dock-slot .token').first().click();
+    await page.waitForTimeout(160);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'tap word in Active Subtitle Dock');
+
+    if (isMobile) {
+      const sheet = page.locator('#mobile-word-sheet');
+      await expect(sheet).toHaveClass(/is-open/);
+      const sheetGeom = await page.evaluate(() => {
+        const dockRect = document.getElementById('active-subtitle-dock')!.getBoundingClientRect();
+        const videoRect = document.getElementById('video-surface')!.getBoundingClientRect();
+        const sheetRect = document.getElementById('mobile-word-sheet')!.getBoundingClientRect();
+        return {
+          videoBottom: videoRect.bottom,
+          dockBottom: dockRect.bottom,
+          sheetTop: sheetRect.top
+        };
+      });
+      expect(sheetGeom.sheetTop).toBeGreaterThanOrEqual(sheetGeom.videoBottom - 1);
+      expect(sheetGeom.sheetTop).toBeGreaterThanOrEqual(sheetGeom.dockBottom - 1);
+
+      // Dismiss cleanly via close button
+      await page.locator('#mobile-word-sheet [data-quick-dismiss]').click();
+      await expect(sheet).not.toHaveClass(/is-open/);
+      assertZeroVideoJump(baseline, await measureVideoSurface(page), 'dismiss lower-third Word Sheet');
+    }
+
+    // 4. Unified Options (...) Sheet controls + Live Layout: Focus v2 <-> Classic Zero Video Jump
+    await page.locator('#btn-open-sheet').click();
+    await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+    await page.locator('[data-settings-tab="display"]').click();
+
+    await page.locator('[data-focus-sub-style="clean"]').click();
+    await expect(page.locator('body')).toHaveClass(/focus-style-clean/);
+    await page.locator('[data-focus-sub-style="chips"]').click();
+    await expect(page.locator('body')).toHaveClass(/focus-style-chips/);
+
+    await page.locator('[data-focus-pinyin="all"]').click();
+    await expect(page.locator('body')).toHaveClass(/focus-pinyin-all/);
+    await page.locator('[data-focus-pinyin="off"]').click();
+    await expect(page.locator('body')).toHaveClass(/focus-pinyin-off/);
+    await page.locator('[data-focus-pinyin="unknown"]').click();
+    await expect(page.locator('body')).toHaveClass(/focus-pinyin-unknown/);
+
+    await page.locator('[data-focus-english="off"]').click();
+    await expect(page.locator('body')).toHaveClass(/focus-english-off/);
+    await page.locator('[data-focus-english="on"]').click();
+    await expect(page.locator('body')).not.toHaveClass(/focus-english-off/);
+
+    await page.locator('#toggle-focus-karaoke').check({ force: true });
+    await expect(page.locator('body')).toHaveClass(/focus-karaoke/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'toggle 2-Line Karaoke Focus');
+    await page.locator('#toggle-focus-karaoke').uncheck({ force: true });
+
+    await page.locator('#toggle-focus-zen').check({ force: true });
+    await expect(page.locator('body')).toHaveClass(/focus-zen/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'toggle Zen Mode');
+    await page.locator('#toggle-focus-zen').uncheck({ force: true });
+
+    // Switch live to Classic -> assert <= 1px Zero Video Jump -> switch back to Focus v2
+    await page.locator('[data-focus-layout="classic"]').click();
+    await page.waitForTimeout(100);
+    await expect(page.locator('body')).not.toHaveClass(/ui-focus-v2/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'switch Focus v2 -> Classic');
+
+    await page.locator('[data-focus-layout="focus-v2"]').click();
+    await page.waitForTimeout(100);
+    await expect(page.locator('body')).toHaveClass(/ui-focus-v2/);
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'switch Classic -> Focus v2');
+
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+
+    await page.locator('#btn-close-sheet').click();
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'close Options sheet');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Branch ui-focus-v2: Zero iOS Transcript Row Overlap Before & After Scroll in Focus v2 and Classic', async ({
+    page
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    const baseline = await measureVideoSurface(page);
+
+    const assertNoTranscriptRowOverlap = async (label: string) => {
+      const check = await page.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll<HTMLElement>('#transcript-panel .transcript-row'));
+        const rects = rows
+          .map((row) => ({
+            id: row.dataset.id || '',
+            top: row.getBoundingClientRect().top,
+            bottom: row.getBoundingClientRect().bottom,
+            height: row.getBoundingClientRect().height
+          }))
+          .filter((r) => r.height > 0)
+          .sort((a, b) => a.top - b.top);
+
+        const overlaps: Array<{ prevId: string; nextId: string; overlapPx: number }> = [];
+        for (let i = 0; i < rects.length - 1; i++) {
+          const overlapPx = rects[i].bottom - rects[i + 1].top;
+          if (overlapPx > 1) {
+            overlaps.push({
+              prevId: rects[i].id,
+              nextId: rects[i + 1].id,
+              overlapPx: Number(overlapPx.toFixed(2))
+            });
+          }
+        }
+        return { count: rects.length, overlaps };
+      });
+      expect(check.count, `${label}: expected visible transcript rows`).toBeGreaterThan(2);
+      expect(check.overlaps, `${label}: transcript rows overlapped`).toEqual([]);
+    };
+
+    // 1. Verify Focus v2 before and after programmatic scroll across multiple offsets
+    await assertNoTranscriptRowOverlap('Focus v2 initial');
+    for (const scrollY of [280, 760, 1420, 0]) {
+      await page.evaluate((y) => {
+        const panel = document.getElementById('transcript-panel');
+        if (panel) panel.scrollTop = y;
+      }, scrollY);
+      await page.waitForTimeout(140);
+      await assertNoTranscriptRowOverlap(`Focus v2 scrollTop=${scrollY}`);
+    }
+
+    // 2. Switch to Classic and verify Zero Video Jump + Zero Row Overlap before & after scroll
+    await page.locator('#btn-open-sheet').click();
+    await page.locator('[data-settings-tab="display"]').click();
+    await page.locator('[data-focus-layout="classic"]').click();
+    await page.locator('#btn-close-sheet').click();
+    await page.waitForTimeout(180);
+
+    assertZeroVideoJump(baseline, await measureVideoSurface(page), 'Classic transcript overlap check');
+    await assertNoTranscriptRowOverlap('Classic initial');
+    for (const scrollY of [320, 880, 0]) {
+      await page.evaluate((y) => {
+        const panel = document.getElementById('transcript-panel');
+        if (panel) panel.scrollTop = y;
+      }, scrollY);
+      await page.waitForTimeout(140);
+      await assertNoTranscriptRowOverlap(`Classic scrollTop=${scrollY}`);
+    }
+
     expect(pageErrors).toEqual([]);
   });
 });

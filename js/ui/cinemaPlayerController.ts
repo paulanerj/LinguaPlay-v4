@@ -760,7 +760,7 @@ export class CinemaPlayerController {
       if (this.adapter && !this.adapter.isPaused() && !this.isScrubbing) {
         this.setHudVisible(false);
       }
-    }, 2600);
+    }, 2500);
   }
 
   private syncPlaybackUI() {
