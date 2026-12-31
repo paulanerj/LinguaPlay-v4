@@ -21,6 +21,31 @@ export type LayoutMode = 'focus-v2' | 'classic';
 export type FocusPinyinMode = 'all' | 'unknown' | 'off';
 export type FocusSubtitleStyle = 'chips' | 'clean';
 export type FocusViewLock = 'split' | 'focus' | 'lines';
+export type ScriptBalanceMode = 'speaking' | 'balanced' | 'reading';
+
+export const SCRIPT_BALANCE_PRESETS: Record<
+  ScriptBalanceMode,
+  { pinyinScale: number; hanziScale: number; label: string }
+> = {
+  speaking: { pinyinScale: 1.28, hanziScale: 0.86, label: 'Pinyin+ (50/50)' },
+  balanced: { pinyinScale: 1.0, hanziScale: 1.0, label: 'Balanced' },
+  reading: { pinyinScale: 0.85, hanziScale: 1.12, label: 'Hanzi+' }
+};
+
+export function resolveScriptBalanceScales(
+  mode: ScriptBalanceMode,
+  fineTune = 0
+): { pinyinScale: number; hanziScale: number } {
+  const base = SCRIPT_BALANCE_PRESETS[mode] || SCRIPT_BALANCE_PRESETS.speaking;
+  const clampedStep = Math.max(-2, Math.min(2, Math.round(Number(fineTune) || 0)));
+  const pinyinScale = Number(
+    Math.max(0.72, Math.min(1.44, base.pinyinScale + clampedStep * 0.06)).toFixed(3)
+  );
+  const hanziScale = Number(
+    Math.max(0.78, Math.min(1.22, base.hanziScale - clampedStep * 0.03)).toFixed(3)
+  );
+  return { pinyinScale, hanziScale };
+}
 
 export const VIEW_LOCK_CYCLE: readonly FocusViewLock[] = ['split', 'focus', 'lines'] as const;
 
@@ -34,6 +59,8 @@ export interface FocusLayoutPrefs {
   layout: LayoutMode;
   viewLock: FocusViewLock;
   pinyinMode: FocusPinyinMode;
+  scriptBalance: ScriptBalanceMode;
+  scriptBalanceFineTune: number;
   englishVisible: boolean;
   subtitleStyle: FocusSubtitleStyle;
   karaokeMode: boolean;
@@ -46,6 +73,8 @@ export const DEFAULT_FOCUS_LAYOUT_PREFS: FocusLayoutPrefs = {
   layout: 'focus-v2',
   viewLock: 'split',
   pinyinMode: 'unknown',
+  scriptBalance: 'speaking',
+  scriptBalanceFineTune: 0,
   englishVisible: true,
   subtitleStyle: 'chips',
   karaokeMode: false,
@@ -74,6 +103,16 @@ export function normalizeFocusLayoutPrefs(raw: unknown): FocusLayoutPrefs {
     input.pinyinMode === 'all' || input.pinyinMode === 'unknown' || input.pinyinMode === 'off'
       ? input.pinyinMode
       : DEFAULT_FOCUS_LAYOUT_PREFS.pinyinMode;
+  const scriptBalance: ScriptBalanceMode =
+    input.scriptBalance === 'speaking' ||
+    input.scriptBalance === 'balanced' ||
+    input.scriptBalance === 'reading'
+      ? input.scriptBalance
+      : DEFAULT_FOCUS_LAYOUT_PREFS.scriptBalance;
+  const scriptBalanceFineTune =
+    typeof input.scriptBalanceFineTune === 'number' && Number.isFinite(input.scriptBalanceFineTune)
+      ? Math.max(-2, Math.min(2, Math.round(input.scriptBalanceFineTune)))
+      : DEFAULT_FOCUS_LAYOUT_PREFS.scriptBalanceFineTune;
   const englishVisible =
     typeof input.englishVisible === 'boolean'
       ? input.englishVisible
@@ -93,6 +132,8 @@ export function normalizeFocusLayoutPrefs(raw: unknown): FocusLayoutPrefs {
     layout,
     viewLock,
     pinyinMode,
+    scriptBalance,
+    scriptBalanceFineTune,
     englishVisible,
     subtitleStyle,
     karaokeMode,
@@ -235,6 +276,17 @@ export class FocusLayoutController {
   setPinyinMode(pinyinMode: FocusPinyinMode) {
     if (this.prefs.pinyinMode === pinyinMode) return;
     this.updatePrefs({ pinyinMode });
+  }
+
+  setScriptBalance(scriptBalance: ScriptBalanceMode) {
+    if (this.prefs.scriptBalance === scriptBalance && this.prefs.scriptBalanceFineTune === 0) return;
+    this.updatePrefs({ scriptBalance, scriptBalanceFineTune: 0 });
+  }
+
+  setScriptBalanceFineTune(offset: number) {
+    const clamped = Math.max(-2, Math.min(2, Math.round(Number(offset) || 0)));
+    if (this.prefs.scriptBalanceFineTune === clamped) return;
+    this.updatePrefs({ scriptBalanceFineTune: clamped });
   }
 
   setEnglishVisible(englishVisible: boolean) {
@@ -435,6 +487,16 @@ export class FocusLayoutController {
     body.classList.toggle('focus-karaoke', this.prefs.karaokeMode);
     body.classList.toggle('focus-zen', this.prefs.zenMode);
 
+    // Apply Hanzi / Pinyin Visual Balance CSS custom properties on documentElement
+    const root = document.documentElement;
+    const { pinyinScale, hanziScale } = resolveScriptBalanceScales(
+      this.prefs.scriptBalance,
+      this.prefs.scriptBalanceFineTune
+    );
+    root.dataset.scriptBalance = this.prefs.scriptBalance;
+    root.style.setProperty('--lp-pinyin-scale', String(pinyinScale));
+    root.style.setProperty('--lp-hanzi-scale', String(hanziScale));
+
     this.syncSubtitleDockPlacement(docked);
     this.syncOptionControlsUI();
     this.syncTopBarTitle();
@@ -495,6 +557,27 @@ export class FocusLayoutController {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-script-balance]').forEach((btn) => {
+      const active = btn.dataset.scriptBalance === this.prefs.scriptBalance;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const balanceSlider = document.getElementById(
+      'input-script-balance-finetune'
+    ) as HTMLInputElement | null;
+    if (balanceSlider) {
+      balanceSlider.value = String(this.prefs.scriptBalanceFineTune);
+    }
+
+    const balanceReadout = document.getElementById('script-balance-readout');
+    if (balanceReadout) {
+      const baseLabel = SCRIPT_BALANCE_PRESETS[this.prefs.scriptBalance].label;
+      const ft = this.prefs.scriptBalanceFineTune;
+      balanceReadout.textContent =
+        ft === 0 ? baseLabel : `${baseLabel} (${ft > 0 ? `+${ft}` : ft})`;
+    }
 
     document.querySelectorAll<HTMLButtonElement>('[data-focus-english]').forEach((btn) => {
       const wantOn = btn.dataset.focusEnglish === 'on';
@@ -557,6 +640,20 @@ export class FocusLayoutController {
           this.setPinyinMode(val);
         }
       });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-script-balance]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.scriptBalance as ScriptBalanceMode | undefined;
+        if (val === 'speaking' || val === 'balanced' || val === 'reading') {
+          this.setScriptBalance(val);
+        }
+      });
+    });
+
+    document.getElementById('input-script-balance-finetune')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value);
+      this.setScriptBalanceFineTune(val);
     });
 
     document.querySelectorAll<HTMLButtonElement>('[data-focus-english]').forEach((btn) => {

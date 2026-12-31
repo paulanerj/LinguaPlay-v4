@@ -633,8 +633,8 @@ export class LearningCoreController {
         <div class="mobile-word-sheet-top">
           <div class="min-w-0 flex-1 cursor-pointer" data-quick-study="${escapeHtml(token)}">
             <div class="flex items-baseline gap-2 flex-wrap">
-              <span class="font-[var(--font-cjk)] text-xl font-bold text-[var(--accent-primary)] leading-tight">${escapeHtml(displayToken)}</span>
-              ${formatted.displayPinyin ? `<span class="text-sm font-medium text-[var(--text-secondary)]">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
+              <span class="font-[var(--font-cjk)] mobile-word-hanzi font-bold text-[var(--accent-primary)]">${escapeHtml(displayToken)}</span>
+              ${formatted.displayPinyin ? `<span class="mobile-word-pinyin font-medium text-[var(--text-secondary)]">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
               ${sandhi ? `<span class="sandhi-inline" title="${escapeHtml(sandhi.rule)}">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
               ${mobileMeta ? `<span class="text-[11px] font-mono text-[var(--text-muted)]">${escapeHtml(mobileMeta)}</span>` : ''}
             </div>

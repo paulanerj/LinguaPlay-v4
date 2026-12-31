@@ -212,12 +212,12 @@ body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active {
   pointer-events: auto;
 }
 
-/* Goldilocks Docked Mandarin Hanzi (21px in Split — fits 2-row Chinese + Pinyin + 2-line English in 132px with zero clipping) */
+/* Goldilocks Docked Mandarin Hanzi (scales with --lp-hanzi-scale; ~18.5px in Speaking 50/50, ~21.5px in Balanced, ~24px in Reading) */
 body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line {
   font-family: var(--font-cjk);
-  font-size: calc(21px * var(--sub-scale, 1));
+  font-size: calc(21.5px * var(--sub-scale, 1) * var(--lp-hanzi-scale, 0.86));
   font-weight: 600;
-  line-height: 1.12;
+  line-height: 1.1;
   gap: 2px 4px;
   align-items: flex-end;
   justify-content: center;
@@ -256,17 +256,17 @@ body.focus-dock-active:not(.focus-view-focus) #active-subtitle-dock.is-long-cue 
 }
 
 body.focus-dock-active:not(.focus-view-focus) #active-subtitle-dock.is-long-cue #active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line {
-  font-size: calc(19.5px * var(--sub-scale, 1));
-  gap: 3px 3px;
+  font-size: calc(19.5px * var(--sub-scale, 1) * var(--lp-hanzi-scale, 0.86));
+  gap: 2px 3px;
 }
 
 body.focus-dock-active:not(.focus-view-focus) #active-subtitle-dock.is-long-cue #active-subtitle-dock-slot .subtitle-row.overlay-active .token-container {
   min-height: 36px;
-  padding: 2px 4px;
+  padding: 1px 4px;
 }
 
 body.focus-dock-active:not(.focus-view-focus) #active-subtitle-dock.is-long-cue #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin {
-  font-size: calc(11.5px * var(--sub-scale, 1));
+  font-size: calc(11.5px * var(--sub-scale, 1) * var(--lp-pinyin-scale, 1.28));
 }
 
 /* Clean Text Style Toggle inside Active Subtitle Dock */
@@ -299,13 +299,13 @@ body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .
   background: transparent;
 }
 
-/* Goldilocks 12px Tone-Colored Pinyin (Zero Overlap or Clipping) */
+/* Tone-Colored Pinyin (scales with --lp-pinyin-scale; ~16px in Speaking 50/50, ~12.5px in Balanced, ~10.6px in Reading) */
 body.focus-dock-active #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin {
   font-family: var(--font-body);
-  font-size: calc(12px * var(--sub-scale, 1));
+  font-size: calc(12.5px * var(--sub-scale, 1) * var(--lp-pinyin-scale, 1.28));
   font-weight: 500;
-  line-height: 1.08;
-  margin-bottom: 0;
+  line-height: 1.06;
+  margin-bottom: 1px;
   opacity: 1;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -367,9 +367,9 @@ body.focus-dock-active #active-subtitle-dock-slot .subtitle-translation-text {
   color: var(--text-secondary);
 }
 
-/* Focus View Lock Typography Elevation (Calm 24px 2-Line Karaoke Stage) */
+/* Focus View Lock Typography Elevation (Calm 2-Line Karaoke Stage) */
 body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot .subtitle-row.overlay-active .chinese-line {
-  font-size: calc(24px * var(--sub-scale, 1));
+  font-size: calc(25px * var(--sub-scale, 1) * var(--lp-hanzi-scale, 0.86));
   gap: 5px 5px;
 }
 
@@ -379,7 +379,7 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot .subtitle-row.overl
 }
 
 body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot .subtitle-row.overlay-active .pinyin {
-  font-size: calc(14px * var(--sub-scale, 1));
+  font-size: calc(14px * var(--sub-scale, 1) * var(--lp-pinyin-scale, 1.28));
   margin-bottom: 2px;
 }
 
@@ -640,15 +640,15 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
   }
 
   body.ui-focus-v2 .transcript-row .chinese-line {
-    font-size: 1.09375rem; /* 17.5px Goldilocks Mandarin transcript */
-    line-height: 1.52;
+    font-size: calc(1.125rem * var(--lp-hanzi-scale, 0.86)); /* ~15.5px in Speaking 50/50, 18px in Balanced */
+    line-height: 1.5;
     row-gap: 3px;
     column-gap: 3px;
   }
 
   body.ui-focus-v2 .transcript-row .pinyin-line {
-    font-size: 0.75rem; /* 12px */
-    line-height: 1.38;
+    font-size: calc(0.75rem * var(--lp-pinyin-scale, 1.28)); /* ~15.4px in Speaking 50/50, 12px in Balanced */
+    line-height: 1.42;
     margin-top: 3px;
   }
 
@@ -782,5 +782,38 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Script Balance Fine-Tune Slider & Mobile Word Sheet Scaling */
+.script-balance-finetune {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.script-balance-finetune-label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.script-balance-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent-primary);
+  height: 28px;
+  cursor: pointer;
+}
+
+.mobile-word-hanzi {
+  font-size: calc(1.3rem * var(--lp-hanzi-scale, 0.86));
+  line-height: 1.2;
+}
+
+.mobile-word-pinyin {
+  font-size: calc(0.875rem * var(--lp-pinyin-scale, 1.28));
+  line-height: 1.25;
 }
 

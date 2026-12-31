@@ -6,6 +6,8 @@ import {
   isLongSubtitleCue,
   nextViewLock,
   normalizeFocusLayoutPrefs,
+  resolveScriptBalanceScales,
+  SCRIPT_BALANCE_PRESETS,
   shouldDockSubtitles
 } from '../js/ui/focusLayoutController';
 import type { MediaPlaybackAdapter } from '../js/engine/mediaPlaybackAdapter';
@@ -175,12 +177,35 @@ describe('Branch ui-focus-v2 — FocusLayoutController & helpers', () => {
       layout: 'classic',
       viewLock: 'lines',
       pinyinMode: 'all',
+      scriptBalance: 'speaking',
+      scriptBalanceFineTune: 0,
       englishVisible: false,
       subtitleStyle: 'clean',
       karaokeMode: true,
       zenMode: true
     });
     expect(localStorage.getItem(FOCUS_LAYOUT_PREFS_KEY)).toContain('"viewLock":"lines"');
+  });
+
+  test('Script Balance presets, fine-tune clamping, and persistence behave deterministically', () => {
+    expect(SCRIPT_BALANCE_PRESETS.speaking.pinyinScale).toBe(1.28);
+    expect(SCRIPT_BALANCE_PRESETS.speaking.hanziScale).toBe(0.86);
+    expect(resolveScriptBalanceScales('balanced', 0)).toEqual({ pinyinScale: 1, hanziScale: 1 });
+    expect(resolveScriptBalanceScales('reading', 0)).toEqual({ pinyinScale: 0.85, hanziScale: 1.12 });
+    expect(resolveScriptBalanceScales('speaking', 99).pinyinScale).toBeLessThanOrEqual(1.44);
+    expect(resolveScriptBalanceScales('reading', -99).pinyinScale).toBeGreaterThanOrEqual(0.72);
+
+    const ctrl = new FocusLayoutController();
+    expect(ctrl.getPrefs().scriptBalance).toBe('speaking');
+    ctrl.setScriptBalance('reading');
+    ctrl.setScriptBalanceFineTune(2);
+    const reloaded = new FocusLayoutController();
+    expect(reloaded.getPrefs().scriptBalance).toBe('reading');
+    expect(reloaded.getPrefs().scriptBalanceFineTune).toBe(2);
+    // Selecting a new preset resets fine-tune back to 0
+    reloaded.setScriptBalance('balanced');
+    expect(reloaded.getPrefs().scriptBalance).toBe('balanced');
+    expect(reloaded.getPrefs().scriptBalanceFineTune).toBe(0);
   });
 
   test('Lower-third Word Sheet auto-pauses playing video and auto-resumes on close', () => {

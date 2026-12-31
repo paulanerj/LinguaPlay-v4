@@ -109,6 +109,8 @@
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
   --sub-scale: 1;
+  --lp-pinyin-scale: 1.28;
+  --lp-hanzi-scale: 0.86;
 
   /* 9. Spacing & Touch Targets */
   --space-1: 4px;
@@ -216,3 +218,20 @@
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.65);
 }
+
+/* Hanzi / Pinyin Visual Balance Presets */
+:root[data-script-balance="speaking"] {
+  --lp-pinyin-scale: 1.28;
+  --lp-hanzi-scale: 0.86;
+}
+
+:root[data-script-balance="balanced"] {
+  --lp-pinyin-scale: 1;
+  --lp-hanzi-scale: 1;
+}
+
+:root[data-script-balance="reading"] {
+  --lp-pinyin-scale: 0.85;
+  --lp-hanzi-scale: 1.12;
+}
+

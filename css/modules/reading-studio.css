@@ -689,13 +689,13 @@
 }
 
 .rs-reader-scroll.has-ruby .rs-prose {
-  line-height: 2.35;
+  line-height: 2.5;
 }
 
-.rs-size-sm .rs-prose { font-size: 1.02rem; }
-.rs-size-md .rs-prose { font-size: 1.18rem; }
-.rs-size-lg .rs-prose { font-size: 1.36rem; }
-.rs-size-xl .rs-prose { font-size: 1.56rem; }
+.rs-size-sm .rs-prose { --rs-base-size: 1.02rem; font-size: calc(var(--rs-base-size) * var(--lp-hanzi-scale, 0.86)); }
+.rs-size-md .rs-prose { --rs-base-size: 1.18rem; font-size: calc(var(--rs-base-size) * var(--lp-hanzi-scale, 0.86)); }
+.rs-size-lg .rs-prose { --rs-base-size: 1.36rem; font-size: calc(var(--rs-base-size) * var(--lp-hanzi-scale, 0.86)); }
+.rs-size-xl .rs-prose { --rs-base-size: 1.56rem; font-size: calc(var(--rs-base-size) * var(--lp-hanzi-scale, 0.86)); }
 
 .rs-paragraph {
   margin: 0 0 1.45em;
@@ -755,7 +755,8 @@
 
 .rs-rt {
   font-family: "DM Sans", sans-serif;
-  font-size: 0.56em;
+  font-size: calc(var(--rs-base-size, 1.18rem) * 0.56 * var(--lp-pinyin-scale, 1.28));
+  line-height: 1.2;
   color: var(--rs-muted);
   font-weight: 500;
   user-select: none;

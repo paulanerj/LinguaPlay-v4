@@ -2400,10 +2400,11 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     });
 
     expect(dockMetrics.dockTop).toBeGreaterThanOrEqual(dockMetrics.videoBottom - 1);
-    expect(dockMetrics.hanziFontSize).toBeGreaterThanOrEqual(21);
-    expect(dockMetrics.hanziFontSize).toBeLessThanOrEqual(23);
-    expect(dockMetrics.pinyinFontSize).toBeGreaterThanOrEqual(12);
-    expect(dockMetrics.pinyinFontSize).toBeLessThanOrEqual(14);
+    // Default Script Balance preset is Speaking / Pinyin+ (50/50): ~18.5px Hanzi, ~16px Pinyin
+    expect(dockMetrics.hanziFontSize).toBeGreaterThanOrEqual(17.5);
+    expect(dockMetrics.hanziFontSize).toBeLessThanOrEqual(20.5);
+    expect(dockMetrics.pinyinFontSize).toBeGreaterThanOrEqual(15);
+    expect(dockMetrics.pinyinFontSize).toBeLessThanOrEqual(17.5);
     expect(['1', '2', '3', '4', '5']).toContain(dockMetrics.pinyinTone);
     expect(dockMetrics.englishVisible).toBe(true);
     expect(dockMetrics.englishFontSize).toBeGreaterThanOrEqual(13);
@@ -2708,7 +2709,7 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
       );
       return el ? parseFloat(getComputedStyle(el).fontSize) : 0;
     });
-    expect(focusHanziSize).toBeGreaterThanOrEqual(23);
+    expect(focusHanziSize).toBeGreaterThanOrEqual(20);
     assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'View Lock -> Focus');
 
     // Focus -> Lines (Transcript Lock: hides dock, maximizes scrollable transcript, Zero Video Jump)
@@ -2898,6 +2899,111 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'Options sheet -> AI Studio quick jump');
 
     await page.locator('#btn-close-library').click();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Hanzi / Pinyin Visual Balance: Balanced -> Pinyin+ (50/50) >= 20% Boost, Zero Video/Transport Jump, Zero Row Overlap & Reload Persistence', async ({
+    page
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    await page.waitForSelector('#transcript-panel .pinyin-line', { timeout: 15_000 });
+
+    // Activate cue 1 so Active Subtitle Dock has live Hanzi + Pinyin chips
+    await page.locator('#transcript-panel .transcript-row .replay-btn').first().click();
+    await page.waitForSelector('#active-subtitle-dock-slot .pinyin', { timeout: 10_000 });
+
+    const videoBaseline = await measureVideoSurface(page);
+    const transportBaseline = await page.evaluate(
+      () => document.getElementById('immersion-bar')!.getBoundingClientRect().top
+    );
+
+    const measureBalance = () =>
+      page.evaluate(() => {
+        const dockPinyin = document.querySelector<HTMLElement>('#active-subtitle-dock-slot .pinyin');
+        const dockHanzi = document.querySelector<HTMLElement>('#active-subtitle-dock-slot .chinese-line');
+        const trPinyin = document.querySelector<HTMLElement>('#transcript-panel .pinyin-line');
+        const rows = Array.from(document.querySelectorAll<HTMLElement>('#transcript-panel .transcript-row'));
+        let overlapCount = 0;
+        for (let i = 0; i < rows.length - 1; i++) {
+          const r1 = rows[i].getBoundingClientRect();
+          const r2 = rows[i + 1].getBoundingClientRect();
+          if (r1.height > 0 && r2.height > 0 && r1.bottom > r2.top + 1) {
+            overlapCount++;
+          }
+        }
+        return {
+          attr: document.documentElement.dataset.scriptBalance || '',
+          dockPinyinPx: dockPinyin ? parseFloat(getComputedStyle(dockPinyin).fontSize) : 0,
+          dockHanziPx: dockHanzi ? parseFloat(getComputedStyle(dockHanzi).fontSize) : 0,
+          trPinyinPx: trPinyin ? parseFloat(getComputedStyle(trPinyin).fontSize) : 0,
+          transportTop: document.getElementById('immersion-bar')!.getBoundingClientRect().top,
+          overlapCount
+        };
+      });
+
+    // Default should be speaking (Pinyin+ 50/50)
+    const initial = await measureBalance();
+    expect(initial.attr).toBe('speaking');
+    expect(initial.overlapCount).toBe(0);
+
+    // Open Options (⋯) -> Display tab
+    await page.locator('#btn-open-sheet').click();
+    await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+    await page.locator('#mobile-sheet [data-settings-tab="display"]').click();
+
+    // 1. Switch to Balanced
+    await page.locator('#mobile-sheet [data-script-balance="balanced"]').click();
+    await page.waitForTimeout(80);
+    const balanced = await measureBalance();
+    expect(balanced.attr).toBe('balanced');
+    expect(balanced.overlapCount).toBe(0);
+    expect(Math.abs(balanced.transportTop - transportBaseline)).toBeLessThanOrEqual(1);
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'Script Balance -> Balanced');
+
+    // 2. Switch Balanced -> Pinyin+ (50/50) and verify >= 20% computed Pinyin boost
+    await page.locator('#mobile-sheet [data-script-balance="speaking"]').click();
+    await page.waitForTimeout(80);
+    const speaking = await measureBalance();
+    expect(speaking.attr).toBe('speaking');
+    expect(speaking.dockPinyinPx).toBeGreaterThanOrEqual(balanced.dockPinyinPx * 1.2);
+    expect(speaking.trPinyinPx).toBeGreaterThanOrEqual(balanced.trPinyinPx * 1.2);
+    expect(speaking.dockHanziPx).toBeLessThan(balanced.dockHanziPx);
+    expect(speaking.overlapCount).toBe(0);
+    expect(Math.abs(speaking.transportTop - transportBaseline)).toBeLessThanOrEqual(1);
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'Script Balance -> Pinyin+ (50/50)');
+
+    // 3. Switch to Reading (Hanzi+) and verify persistence across reload
+    await page.locator('#mobile-sheet [data-script-balance="reading"]').click();
+    await page.waitForTimeout(80);
+    const reading = await measureBalance();
+    expect(reading.attr).toBe('reading');
+    expect(reading.dockHanziPx).toBeGreaterThan(balanced.dockHanziPx);
+    expect(reading.overlapCount).toBe(0);
+    expect(Math.abs(reading.transportTop - transportBaseline)).toBeLessThanOrEqual(1);
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'Script Balance -> Hanzi+');
+
+    await page.locator('#btn-close-sheet').click();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#transcript-panel .pinyin-line', { timeout: 15_000 });
+    const afterReloadAttr = await page.evaluate(() => document.documentElement.dataset.scriptBalance || '');
+    expect(afterReloadAttr).toBe('reading');
+
+    // Reset back to speaking (Pinyin+ 50/50) and confirm reload persistence
+    await page.locator('#btn-open-sheet').click();
+    await page.locator('#mobile-sheet [data-settings-tab="display"]').click();
+    await page.locator('#mobile-sheet [data-script-balance="speaking"]').click();
+    await page.locator('#btn-close-sheet').click();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#transcript-panel .pinyin-line', { timeout: 15_000 });
+    const speakingAfterReload = await page.evaluate(() => ({
+      attr: document.documentElement.dataset.scriptBalance || '',
+      pyVar: getComputedStyle(document.documentElement).getPropertyValue('--lp-pinyin-scale').trim()
+    }));
+    expect(speakingAfterReload.attr).toBe('speaking');
+    expect(parseFloat(speakingAfterReload.pyVar)).toBeCloseTo(1.28, 2);
     expect(pageErrors).toEqual([]);
   });
 });

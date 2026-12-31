@@ -427,14 +427,14 @@
   }
 
   .transcript-row .chinese-line {
-    font-size: 1.125rem;
-    line-height: 1.58;
+    font-size: calc(1.125rem * var(--lp-hanzi-scale, 0.86));
+    line-height: 1.56;
     row-gap: 4px;
     column-gap: 4px;
   }
 
   .transcript-row .pinyin-line {
-    font-size: 0.78rem;
+    font-size: calc(0.75rem * var(--lp-pinyin-scale, 1.28));
     line-height: 1.45;
     margin-top: 4px;
   }

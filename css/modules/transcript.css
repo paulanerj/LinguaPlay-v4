@@ -223,8 +223,8 @@
   row-gap: 4px;
   column-gap: 4px;
   font-family: var(--font-cjk);
-  font-size: calc(1.125rem * var(--sub-scale, 1));
-  line-height: 1.65;
+  font-size: calc(1.125rem * var(--sub-scale, 1) * var(--lp-hanzi-scale, 0.86));
+  line-height: 1.62;
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
@@ -237,9 +237,9 @@
 .transcript-row .pinyin-line {
   display: block;
   margin-top: 4px;
-  font-size: 0.8125rem;
+  font-size: calc(0.78rem * var(--lp-pinyin-scale, 1.28));
   color: var(--text-muted);
-  line-height: 1.45;
+  line-height: 1.48;
   box-sizing: border-box;
 }
 

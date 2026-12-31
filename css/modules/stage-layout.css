@@ -237,7 +237,7 @@
 
 .quick-word-hanzi {
   font-family: var(--font-cjk);
-  font-size: 1.3rem;
+  font-size: calc(1.3rem * var(--lp-hanzi-scale, 0.86));
   font-weight: 700;
   color: var(--accent-primary);
   line-height: 1.2;
@@ -246,7 +246,7 @@
 }
 
 .quick-word-pinyin {
-  font-size: 0.9rem;
+  font-size: calc(0.9rem * var(--lp-pinyin-scale, 1.28));
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;

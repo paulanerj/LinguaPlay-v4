@@ -66,6 +66,23 @@
             }).catch(function () {});
           }
         } catch (_swErr) {}
+        // 3. Apply persisted Hanzi / Pinyin Visual Balance before first paint (zero flash)
+        try {
+          var rawPrefs = window.localStorage.getItem('linguaplay_focus_layout_v2');
+          var parsedPrefs = rawPrefs ? JSON.parse(rawPrefs) : null;
+          var sb = parsedPrefs && (parsedPrefs.scriptBalance === 'speaking' || parsedPrefs.scriptBalance === 'balanced' || parsedPrefs.scriptBalance === 'reading')
+            ? parsedPrefs.scriptBalance
+            : 'speaking';
+          var ft = parsedPrefs && typeof parsedPrefs.scriptBalanceFineTune === 'number'
+            ? Math.max(-2, Math.min(2, Math.round(parsedPrefs.scriptBalanceFineTune)))
+            : 0;
+          var base = sb === 'balanced' ? [1, 1] : sb === 'reading' ? [0.85, 1.12] : [1.28, 0.86];
+          var pyScale = Math.max(0.72, Math.min(1.44, +(base[0] + ft * 0.06).toFixed(3)));
+          var hzScale = Math.max(0.78, Math.min(1.22, +(base[1] - ft * 0.03).toFixed(3)));
+          document.documentElement.dataset.scriptBalance = sb;
+          document.documentElement.style.setProperty('--lp-pinyin-scale', String(pyScale));
+          document.documentElement.style.setProperty('--lp-hanzi-scale', String(hzScale));
+        } catch (_sbErr) {}
       })();
     </script>
   </head>
@@ -979,6 +996,32 @@
             <button type="button" class="segmented-btn py-2 text-xs" data-focus-pinyin="all" aria-pressed="false">On</button>
             <button type="button" class="segmented-btn py-2 text-xs is-active" data-focus-pinyin="unknown" aria-pressed="true">Unknown Only</button>
             <button type="button" class="segmented-btn py-2 text-xs" data-focus-pinyin="off" aria-pressed="false">Off</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-medium text-[var(--text-muted)]">Hanzi / Pinyin Balance</div>
+            <span id="script-balance-readout" class="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">Pinyin+ (50/50)</span>
+          </div>
+          <div class="segmented-control w-full grid grid-cols-3" role="group" aria-label="Hanzi and Pinyin visual balance">
+            <button type="button" class="segmented-btn py-2 text-xs is-active" data-script-balance="speaking" aria-pressed="true">Pinyin+ (50/50)</button>
+            <button type="button" class="segmented-btn py-2 text-xs" data-script-balance="balanced" aria-pressed="false">Balanced</button>
+            <button type="button" class="segmented-btn py-2 text-xs" data-script-balance="reading" aria-pressed="false">Hanzi+</button>
+          </div>
+          <div class="script-balance-finetune">
+            <span class="script-balance-finetune-label">Hanzi</span>
+            <input
+              id="input-script-balance-finetune"
+              type="range"
+              min="-2"
+              max="2"
+              step="1"
+              value="0"
+              class="script-balance-slider"
+              aria-label="Fine-tune Hanzi and Pinyin visual balance"
+            />
+            <span class="script-balance-finetune-label">Pinyin</span>
           </div>
         </div>
 
