@@ -2818,6 +2818,88 @@ test.describe('LinguaPlay Automated Study Guardrails (Phase 53)', () => {
     assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'ui-focus-v2.2 ghost card regression');
     expect(pageErrors).toEqual([]);
   });
+
+  test('Focus v2 Discoverability & Build Stamp: Visible Library Button, Studios Quick-Jump Row, Build Stamp & Zero Video Jump', async ({
+    page
+  }, testInfo) => {
+    const isMobile = testInfo.project.name.includes('mobile');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await bootAppCleanly(page);
+    await page.waitForSelector('#transcript-panel .pinyin-line', { timeout: 15_000 });
+
+    const videoBaseline = await measureVideoSurface(page);
+
+    if (isMobile) {
+      // 1. Visible 1-tap Library button in 44px mobile top bar with >= 44px touch target & zero overflow at 390px and 375px
+      const topbarMetrics = await page.evaluate(() => {
+        const bar = document.getElementById('controls-bar')!;
+        const libBtn = document.getElementById('btn-focus-library-mobile')!;
+        const readBtn = document.getElementById('btn-open-reading-studio-mobile')!;
+        const sheetBtn = document.getElementById('btn-open-sheet')!;
+        return {
+          barHeight: bar.getBoundingClientRect().height,
+          libVisible: getComputedStyle(libBtn).display !== 'none',
+          libHeight: libBtn.getBoundingClientRect().height,
+          readHeight: readBtn.getBoundingClientRect().height,
+          sheetHeight: sheetBtn.getBoundingClientRect().height,
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth
+        };
+      });
+      expect(Math.abs(topbarMetrics.barHeight - 44)).toBeLessThanOrEqual(1);
+      expect(topbarMetrics.libVisible).toBe(true);
+      expect(topbarMetrics.libHeight).toBeGreaterThanOrEqual(44);
+      expect(topbarMetrics.readHeight).toBeGreaterThanOrEqual(44);
+      expect(topbarMetrics.sheetHeight).toBeGreaterThanOrEqual(44);
+      expect(topbarMetrics.scrollWidth).toBeLessThanOrEqual(topbarMetrics.innerWidth);
+
+      // Verify zero overflow at 375px iPhone SE width too
+      await page.setViewportSize({ width: 375, height: 844 });
+      await page.waitForTimeout(80);
+      const narrowMetrics = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        barHeight: document.getElementById('controls-bar')!.getBoundingClientRect().height
+      }));
+      expect(narrowMetrics.scrollWidth).toBeLessThanOrEqual(narrowMetrics.innerWidth);
+      expect(Math.abs(narrowMetrics.barHeight - 44)).toBeLessThanOrEqual(1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(80);
+
+      // 2. Tap the visible Focus v2 Library button -> opens Library modal with YouTube, Podcasts & AI Studio tabs accessible
+      await page.locator('#btn-focus-library-mobile').click();
+    } else {
+      await page.locator('#btn-open-library').click();
+    }
+
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('#library-modal [data-library-view="youtube"]')).toBeVisible();
+    await expect(page.locator('#library-modal [data-library-view="audio"]')).toBeVisible();
+    await expect(page.locator('#library-modal [data-library-view="ai-studio"]')).toBeVisible();
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'Focus v2 Library button -> open modal');
+
+    await page.locator('#btn-close-library').click();
+    await expect(page.locator('#library-modal')).not.toHaveClass(/is-open/);
+
+    // 3. Open Options (⋯) sheet -> verify Build Stamp footer and Studios & Content quick-jump row
+    await page.locator('#btn-open-sheet').click();
+    await expect(page.locator('#mobile-sheet')).toHaveClass(/is-open/);
+
+    const buildStamp = await page.locator('#sheet-build-stamp').textContent();
+    expect(buildStamp || '').toMatch(/^LinguaPlay v\d+\.\d+\.\d+ · .+ · .+ · .+UTC$/);
+
+    // Quick-jump directly to AI Studio via Options sheet in 1 tap
+    await page.locator('#sheet-studios-quick-jump [data-studio-jump="ai-studio"]').click();
+    await expect(page.locator('#mobile-sheet')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#library-modal')).toHaveClass(/is-open/);
+    await expect(page.locator('#library-modal [data-library-view="ai-studio"]')).toHaveClass(/is-active/);
+    assertZeroVideoJump(videoBaseline, await measureVideoSurface(page), 'Options sheet -> AI Studio quick jump');
+
+    await page.locator('#btn-close-library').click();
+    expect(pageErrors).toEqual([]);
+  });
 });
 
 

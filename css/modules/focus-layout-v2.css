@@ -396,8 +396,8 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
   /* Row 1 (44px): Merged Slim Top Bar (Active Lesson Title ▾ + Read + ⋯) */
   body.ui-focus-v2 #controls-bar {
     height: 44px;
-    padding: 0 6px 0 10px;
-    gap: 6px;
+    padding: 0 4px 0 8px;
+    gap: 4px;
   }
 
   body.ui-focus-v2 #controls-bar .brand-wordmark {
@@ -415,8 +415,9 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
     flex: 1 1 auto;
     min-width: 0;
     min-height: 44px;
+    height: 44px;
     justify-content: flex-start;
-    padding: 0 8px 0 2px;
+    padding: 0 4px 0 2px;
     background-color: transparent;
     border-color: transparent;
     color: var(--text-primary);
@@ -435,14 +436,14 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
   body.ui-focus-v2 #btn-open-library-mobile .focus-topbar-lesson-wrap {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
     max-width: 100%;
   }
 
   body.ui-focus-v2 #mobile-topbar-lesson-title {
     font-family: var(--font-display);
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 600;
     letter-spacing: -0.01em;
     color: var(--text-primary);
@@ -456,10 +457,27 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
     color: var(--text-muted);
   }
 
+  body.ui-focus-v2 #btn-focus-library-mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0 9px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+
   body.ui-focus-v2 #btn-open-reading-studio-mobile {
     min-height: 44px;
+    height: 44px;
     min-width: 44px;
-    padding: 0 10px;
+    padding: 0 8px;
+    font-size: 0.75rem;
     flex-shrink: 0;
   }
 
@@ -694,3 +712,75 @@ body.ui-focus-v2.focus-view-focus #active-subtitle-dock-slot #subtitle-translati
     padding: 8px 46px 8px 16px;
   }
 }
+
+/* Focus v2 Mobile Top-Bar Library Button (hidden outside Focus v2 mobile) */
+.focus-topbar-library-btn {
+  display: none;
+}
+
+/* Options Sheet: Studios & Content Quick-Jump Row */
+.sheet-studios-jump {
+  padding: 10px 10px 9px;
+  border-radius: 12px;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.sheet-studios-jump-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 7px;
+}
+
+.sheet-studios-jump-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.sheet-studio-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 4px 3px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-settle),
+              border-color var(--duration-fast) var(--ease-settle),
+              color var(--duration-fast) var(--ease-settle);
+}
+
+.sheet-studio-jump-btn:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+/* Options Sheet: Quiet 1-Line Build Stamp Footer */
+.sheet-build-stamp {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  text-align: center;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+

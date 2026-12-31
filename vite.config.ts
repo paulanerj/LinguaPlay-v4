@@ -1,9 +1,51 @@
 import tailwindcss from '@tailwindcss/vite';
+import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import {defineConfig, Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+function resolveBuildStamp() {
+  let appVersion = '1.4.0';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')) as {
+      version?: string;
+    };
+    if (pkg.version) appVersion = String(pkg.version);
+  } catch {
+    // Fallback to default version
+  }
+
+  let gitBranch = process.env.VERCEL_GIT_COMMIT_REF || 'local';
+  try {
+    const out = execSync('git rev-parse --abbrev-ref HEAD', {
+      cwd: __dirname,
+      stdio: ['ignore', 'pipe', 'ignore']
+    })
+      .toString()
+      .trim();
+    if (out) gitBranch = out;
+  } catch {
+    // Non-git container fallback
+  }
+
+  let gitSha = process.env.VERCEL_GIT_COMMIT_SHA ? process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : 'nogit';
+  try {
+    const out = execSync('git rev-parse --short HEAD', {
+      cwd: __dirname,
+      stdio: ['ignore', 'pipe', 'ignore']
+    })
+      .toString()
+      .trim();
+    if (out) gitSha = out;
+  } catch {
+    // Non-git container fallback
+  }
+
+  const buildTime = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return { appVersion, gitBranch, gitSha, buildTime };
+}
 
 function compressPublicDataPlugin(): Plugin {
   const gzCache = new Map<string, { mtimeMs: number; size: number; etag: string; gz: Buffer }>();
@@ -90,7 +132,14 @@ function compressPublicDataPlugin(): Plugin {
 }
 
 export default defineConfig(() => {
+  const buildStamp = resolveBuildStamp();
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(buildStamp.appVersion),
+      __GIT_BRANCH__: JSON.stringify(buildStamp.gitBranch),
+      __GIT_SHA__: JSON.stringify(buildStamp.gitSha),
+      __BUILD_TIME__: JSON.stringify(buildStamp.buildTime),
+    },
     plugins: [
       compressPublicDataPlugin(),
       tailwindcss(),

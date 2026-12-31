@@ -137,6 +137,18 @@ export function shouldDockSubtitles(layout: LayoutMode, isYouTubeActive: boolean
   return layout === 'focus-v2' || isYouTubeActive;
 }
 
+/**
+ * Formats the Vite-injected build stamp (version · branch · sha · UTC build time)
+ * with safe fallbacks for non-Vite environments like Jest.
+ */
+export function getBuildStampText(): string {
+  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
+  const branch = typeof __GIT_BRANCH__ !== 'undefined' ? __GIT_BRANCH__ : 'local';
+  const sha = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'nogit';
+  const buildTime = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : 'dev';
+  return `LinguaPlay v${version} · ${branch} · ${sha} · ${buildTime}`;
+}
+
 export class FocusLayoutController {
   private prefs: FocusLayoutPrefs = { ...DEFAULT_FOCUS_LAYOUT_PREFS };
   private mounted = false;
@@ -383,6 +395,7 @@ export class FocusLayoutController {
     });
 
     safeRun('applyDomState', () => this.applyDomState());
+    safeRun('renderBuildStamp', () => this.renderBuildStamp());
     safeRun('bindControls', () => this.bindControls());
     safeRun('bindPlaybackSync', () => this.bindPlaybackSync());
     safeRun('bindTitleAndStatsSync', () => this.bindTitleAndStatsSync());
@@ -581,6 +594,38 @@ export class FocusLayoutController {
       }
     });
 
+    // Focus v2 dedicated 1-tap mobile Library button
+    document.getElementById('btn-focus-library-mobile')?.addEventListener('click', () => {
+      const target =
+        document.getElementById('btn-open-library-mobile') ||
+        document.getElementById('btn-open-library');
+      target?.click();
+    });
+
+    // Options Sheet -> Studios & Content 1-tap quick jumps (Library · YouTube · Podcasts · AI Studio · Read)
+    document.querySelectorAll<HTMLButtonElement>('[data-studio-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dest = btn.dataset.studioJump;
+        if (!dest) return;
+        document.getElementById('btn-close-sheet')?.click();
+        if (dest === 'read') {
+          const readBtn =
+            document.getElementById('btn-open-reading-studio') ||
+            document.getElementById('btn-open-reading-studio-mobile');
+          readBtn?.click();
+          return;
+        }
+        const libBtn =
+          document.getElementById('btn-open-library') ||
+          document.getElementById('btn-open-library-mobile');
+        libBtn?.click();
+        const tabBtn = document.querySelector<HTMLButtonElement>(
+          `#library-modal [data-library-view="${dest}"]`
+        );
+        tabBtn?.click();
+      });
+    });
+
     // Unified 5-button transport bar Play / Pause button
     document.getElementById('btn-transport-play')?.addEventListener('click', () => {
       const adapter = getActiveMediaAdapter();
@@ -771,6 +816,12 @@ export class FocusLayoutController {
     if (topbarTitleEl) {
       topbarTitleEl.textContent = stageTitle;
     }
+  }
+
+  private renderBuildStamp() {
+    const el = document.getElementById('sheet-build-stamp');
+    if (!el) return;
+    el.textContent = getBuildStampText();
   }
 
   private bindWordSheetOutsideDismiss() {
