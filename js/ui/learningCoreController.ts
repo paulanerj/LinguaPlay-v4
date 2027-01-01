@@ -4,16 +4,17 @@
  *                  (with tone sandhi hints), #sentence-panel, and #quick-preview-tooltip.
  */
 
-import { AppState, Subtitle } from '../state.ts';
+import { AppState, stateManager, Subtitle } from '../state.ts';
 import { dictionaryEngine } from '../dictionaryEngine.ts';
-import { getRendererScriptMode, renderSubtitleRow } from '../subtitleRenderer.ts';
+import { formatTimestamp, getRendererScriptMode, renderSubtitleRow } from '../subtitleRenderer.ts';
 import { getHeatLabel } from '../frequencyHeatmap.ts';
 import { getSentenceTranslation, TranslationMode } from './translationService.ts';
-import { detectToneSandhi, formatScriptText } from '../engine/linguisticAnalyzer.ts';
+import { formatScriptText } from '../engine/linguisticAnalyzer.ts';
 import { formatDictEntry } from '../engine/dictionaryFormatter.ts';
+import { computeToneSandhi } from '../engine/spokenPinyinEngine.ts';
 import { WORD_STATUS_LIST, WordStatus, wordStatusStore } from '../engine/wordStatusStore.ts';
 import { getActiveMediaAdapter, MediaPlaybackAdapter } from '../engine/mediaPlaybackAdapter.ts';
-import { escapeHtml, readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
+import { escapeHtml, HANZI_RE, readStorageString, writeStorageString } from '../engine/sharedUtils.ts';
 import { focusLayoutController } from './focusLayoutController.ts';
 
 export type SubtitleMaskMode = 'all' | 'no-pinyin' | 'blur' | 'hidden';
@@ -33,6 +34,7 @@ export class LearningCoreController {
   private subDisplay: HTMLElement | null;
   private quickWordPanel: HTMLElement | null;
   private mobileWordSheet: HTMLElement | null;
+  private mobileWordSheetBackdrop: HTMLElement | null;
   private sentencePanel: HTMLElement | null;
   private sentenceTextEl: HTMLElement | null;
   private sentenceModeTag: HTMLElement | null;
@@ -45,6 +47,7 @@ export class LearningCoreController {
   private lastLessonFingerprint = '';
   private lastAppState: AppState | null = null;
   private mobileSheetOpen = false;
+  private pendingTapToken: string | null = null;
   private actions: LearningCoreActions;
   private adapter: MediaPlaybackAdapter | null = null;
 
@@ -57,6 +60,7 @@ export class LearningCoreController {
     this.subDisplay = document.getElementById('subtitle-display');
     this.quickWordPanel = document.getElementById('quick-word-panel');
     this.mobileWordSheet = document.getElementById('mobile-word-sheet');
+    this.mobileWordSheetBackdrop = document.getElementById('mobile-word-sheet-backdrop');
     this.sentencePanel = document.getElementById('sentence-panel');
     this.sentenceTextEl = document.getElementById('sentence-panel-text');
     this.sentenceModeTag = document.getElementById('sentence-mode-tag');
@@ -67,6 +71,18 @@ export class LearningCoreController {
     this.bindTooltipDelegation();
     this.bindExplicitWordTapGate();
     focusLayoutController.registerWordSheetDismissHandler(() => this.dismissMobileWordSheet());
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('linguaplay:active-tab-changed', () => {
+        this.renderMiniPlayerLine(this.activeSubtitle);
+      });
+    }
+
+    const stageTitle = document.getElementById('cinema-stage-title');
+    if (stageTitle && typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(() => this.renderMiniPlayerLine(this.activeSubtitle));
+      obs.observe(stageTitle, { childList: true, characterData: true, subtree: true });
+    }
 
     wordStatusStore.subscribe(() => {
       if (this.subDisplay) {
@@ -90,7 +106,8 @@ export class LearningCoreController {
   /**
    * Ensures #mobile-word-sheet ONLY opens from an explicit user tap/activation on a word token
    * inside the subtitle dock or transcript on mobile viewports — never from subtitle cue transitions
-   * or background re-renders.
+   * or background re-renders — AND guarantees first-tap consistency across both inactive/active
+   * transcript rows and same-word re-taps.
    */
   private bindExplicitWordTapGate() {
     if (typeof document === 'undefined') return;
@@ -103,9 +120,33 @@ export class LearningCoreController {
       const tokenEl =
         el.closest<HTMLElement>('.token[data-token]') ||
         el.closest<HTMLElement>('.token-container')?.querySelector<HTMLElement>('.token[data-token]');
-      if (tokenEl?.dataset.token) {
-        this.mobileSheetOpen = true;
-      }
+      const token = tokenEl?.dataset.token;
+      if (!token) return;
+
+      // Capture playing state BEFORE frozen uiBindings.ts synchronously pauses <video>
+      const isAlreadyOpen = Boolean(this.mobileWordSheet?.classList.contains('is-open'));
+      focusLayoutController.capturePlaybackStateBeforeWordTap(this.getAdapter(), isAlreadyOpen);
+
+      this.mobileSheetOpen = true;
+      this.pendingTapToken = token;
+
+      // Ensure first-tap consistency even when re-tapping the exact same word after dismissal
+      // (where frozen uiBindings.ts skips renderQuickWordStrip because state.selectedToken didn't change)
+      // or when an inactive transcript row seeks synchronously before TOKEN_CLICK resolves.
+      void dictionaryEngine.ensureEntry(token).then(() => {
+        if (
+          !this.mobileSheetOpen ||
+          this.pendingTapToken !== token ||
+          !this.isMobileWordSheetViewport()
+        ) {
+          return;
+        }
+        const sheet = this.mobileWordSheet;
+        if (!sheet || !sheet.classList.contains('is-open') || sheet.dataset.activeToken !== token) {
+          const snapshot = this.lastAppState ?? stateManager.peekState();
+          this.renderMobileWordSheet(token, snapshot);
+        }
+      });
     };
 
     document.addEventListener('click', (e) => armSheetFromTarget(e.target), true);
@@ -198,10 +239,13 @@ export class LearningCoreController {
 
   dismissMobileWordSheet() {
     this.mobileSheetOpen = false;
+    this.pendingTapToken = null;
+    this.mobileWordSheetBackdrop?.classList.remove('is-open');
     if (!this.mobileWordSheet) return;
     const wasOpen = this.mobileWordSheet.classList.contains('is-open');
     this.mobileWordSheet.classList.remove('is-open');
     this.mobileWordSheet.setAttribute('aria-hidden', 'true');
+    delete this.mobileWordSheet.dataset.activeToken;
     if (wasOpen) {
       focusLayoutController.notifyWordSheetClosed(this.getAdapter());
     }
@@ -320,11 +364,11 @@ export class LearningCoreController {
       const lookup = dictionaryEngine.getEntry(token);
       if (lookup.entry) {
         const formatted = formatDictEntry(lookup.entry, token);
-        const sandhi = detectToneSandhi(token, formatted.displayPinyin);
+        const sandhi = computeToneSandhi(token, formatted.displayPinyin);
         this.tooltip.innerHTML = `
           <div class="flex items-baseline gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
             <span>${escapeHtml(formatted.displayPinyin)}</span>
-            ${sandhi ? `<span class="text-[11px] font-normal text-[var(--accent-primary)]">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
+            ${sandhi.hasSandhi ? `<span class="text-[11px] font-medium text-[var(--accent-primary)]">Spoken: ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
           </div>
           <div class="text-xs text-[var(--text-secondary)] mt-0.5">${escapeHtml(formatted.primarySummary)}</div>
         `;
@@ -516,7 +560,9 @@ export class LearningCoreController {
     const scriptMode = getRendererScriptMode();
     const token = state.selectedToken;
     if (!token) {
-      this.dismissMobileWordSheet();
+      // Never auto-dismiss an explicitly user-opened mobile Word Card during background
+      // SUBTITLE_TRANSITION / attention-target / lexicon-hydration ticks; dismissal is owned
+      // strictly by user exit hatches (×, backdrop, Escape, tab switch, overlay switch, or clear()).
       const hintToken = state.lastAttentionTarget;
       if (hintToken) {
         this.quickWordPanel.classList.remove('is-idle');
@@ -554,7 +600,7 @@ export class LearningCoreController {
     const formatted = formatDictEntry(entry, token);
     const isSaved = state.savedWords.has(token);
     const displayToken = formatScriptText(token, scriptMode);
-    const sandhi = entry ? detectToneSandhi(token, formatted.displayPinyin) : null;
+    const sandhi = entry ? computeToneSandhi(token, formatted.displayPinyin) : null;
     const primaryMeaning = formatted.primarySummary;
 
     const metaParts: string[] = [];
@@ -592,7 +638,7 @@ export class LearningCoreController {
       <div class="quick-word-main cursor-pointer" data-quick-study="${escapeHtml(token)}">
         <span class="quick-word-hanzi">${escapeHtml(displayToken)}</span>
         ${formatted.displayPinyin ? `<span class="quick-word-pinyin">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
-        ${sandhi ? `<span class="sandhi-inline" title="${escapeHtml(sandhi.rule)}">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
+        ${sandhi?.hasSandhi ? `<span class="sandhi-spoken-pill" data-sandhi-pill="true" title="${escapeHtml(sandhi.ruleDetail || sandhi.ruleLabel || 'Spoken tone sandhi')}">Spoken: ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
         <span class="quick-word-meaning" title="${escapeHtml(primaryMeaning)}">${escapeHtml(primaryMeaning)}</span>
         ${metaParts.length > 0 ? `<span class="quick-word-meta">${escapeHtml(metaParts.slice(0, 3).join(' · '))}</span>` : ''}
       </div>
@@ -613,74 +659,146 @@ export class LearningCoreController {
       </div>
     `;
 
-    // Phase 20 & 24 + Sprint 1B + ui-focus-v2.2: Learner-First Mobile Word Sheet
+    // Phase 20 & 24 + Sprint 1B + ui-focus-v2.2 + 66B: Learner-First Mobile Word Sheet
     // ONLY opens when explicitly armed by a user word token tap on mobile (never re-opens on cue transitions)
     if (this.mobileWordSheet && this.mobileSheetOpen && this.isMobileWordSheetViewport()) {
-      const mobileMetaBits: string[] = [];
-      if (entry?.hsk) mobileMetaBits.push(`HSK ${entry.hsk}`);
-      formatted.registerTags.forEach((tag) => {
-        if (!mobileMetaBits.includes(tag)) mobileMetaBits.push(tag);
-      });
-      if (formatted.posLabel && !mobileMetaBits.includes(formatted.posLabel)) {
-        mobileMetaBits.push(formatted.posLabel);
-      }
-      if (mobileMetaBits.length < 2 && formatted.frequencyTier) {
-        mobileMetaBits.push(formatted.frequencyTier);
-      }
-      const mobileMeta = mobileMetaBits.slice(0, 3).join(' · ');
-
-      this.mobileWordSheet.innerHTML = `
-        <div class="mobile-word-sheet-top">
-          <div class="min-w-0 flex-1 cursor-pointer" data-quick-study="${escapeHtml(token)}">
-            <div class="flex items-baseline gap-2 flex-wrap">
-              <span class="font-[var(--font-cjk)] mobile-word-hanzi font-bold text-[var(--accent-primary)]">${escapeHtml(displayToken)}</span>
-              ${formatted.displayPinyin ? `<span class="mobile-word-pinyin font-medium text-[var(--text-secondary)]">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
-              ${sandhi ? `<span class="sandhi-inline" title="${escapeHtml(sandhi.rule)}">→ ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
-              ${mobileMeta ? `<span class="text-[11px] font-mono text-[var(--text-muted)]">${escapeHtml(mobileMeta)}</span>` : ''}
-            </div>
-            <div class="text-sm text-[var(--text-primary)] mt-0.5 line-clamp-2 leading-snug">${escapeHtml(primaryMeaning)}</div>
-            ${formatted.classifiers.length > 0 ? `<div class="text-[11px] text-[var(--text-muted)] mt-0.5">Measure: ${escapeHtml(formatted.classifiers.slice(0, 2).join(', '))}</div>` : ''}
-          </div>
-          <button type="button" class="studio-icon-btn w-[36px] h-[36px] shrink-0" data-quick-dismiss="true" aria-label="Close word card">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M18 6 6 18" /><path d="m6 6 12 12" />
-            </svg>
-          </button>
-        </div>
-        ${statusBarHtml(false)}
-        <div class="mobile-word-sheet-actions">
-          <button type="button" class="studio-btn min-h-[42px] text-xs" data-quick-speak="${escapeHtml(token)}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            </svg>
-            <span>Hear</span>
-          </button>
-          <button type="button" class="${isSaved ? 'save-btn saved' : 'studio-btn studio-btn-primary'} min-h-[42px] text-xs font-semibold" data-quick-save="${escapeHtml(token)}" aria-pressed="${isSaved}">
-            <span>${isSaved ? 'Saved ✓' : 'Save Card'}</span>
-          </button>
-          <button type="button" class="studio-btn min-h-[42px] text-xs" data-quick-study="${escapeHtml(token)}">
-            <span>Deep Study ›</span>
-          </button>
-        </div>
-      `;
-      const wasAlreadyOpen = this.mobileWordSheet.classList.contains('is-open');
-      this.mobileWordSheet.classList.add('is-open');
-      this.mobileWordSheet.setAttribute('aria-hidden', 'false');
-      if (!wasAlreadyOpen) {
-        focusLayoutController.notifyWordSheetOpened(this.getAdapter());
-      }
+      this.renderMobileWordSheet(token, state);
     }
   }
 
-  private renderSentenceStrip(subtitle: Subtitle | null) {
-    const miniLine = document.getElementById('mini-player-line');
-    const scriptMode = getRendererScriptMode();
-    if (miniLine) {
-      miniLine.textContent = subtitle
-        ? formatScriptText(subtitle.text, scriptMode)
-        : 'Ready · Tap Play';
+  private renderMobileWordSheet(token: string, state: AppState) {
+    if (!this.mobileWordSheet || !this.mobileSheetOpen || !this.isMobileWordSheetViewport()) {
+      return;
     }
+
+    const scriptMode = getRendererScriptMode();
+    const lookup = dictionaryEngine.getEntry(token);
+    const entry = lookup.entry;
+    const formatted = formatDictEntry(entry, token);
+    const isSaved = state.savedWords.has(token);
+    const displayToken = formatScriptText(token, scriptMode);
+    const sandhi = entry ? computeToneSandhi(token, formatted.displayPinyin) : null;
+    const primaryMeaning = formatted.primarySummary;
+    const currentStatus = wordStatusStore.getStatus(token);
+
+    const statusBarHtml = `
+      <div class="word-status-bar" role="group" aria-label="Word familiarity level">
+        ${WORD_STATUS_LIST.map((item) => {
+          const active = item.status === currentStatus;
+          return `
+            <button
+              type="button"
+              class="word-status-btn status-opt-${item.key} ${active ? 'is-active' : ''}"
+              data-word-status-token="${escapeHtml(token)}"
+              data-word-status-value="${item.status}"
+              aria-pressed="${active}"
+              title="Mark as ${item.label}"
+            >${item.label}</button>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    const mobileMetaBits: string[] = [];
+    if (entry?.hsk) mobileMetaBits.push(`HSK ${entry.hsk}`);
+    formatted.registerTags.forEach((tag) => {
+      if (!mobileMetaBits.includes(tag)) mobileMetaBits.push(tag);
+    });
+    if (formatted.posLabel && !mobileMetaBits.includes(formatted.posLabel)) {
+      mobileMetaBits.push(formatted.posLabel);
+    }
+    if (mobileMetaBits.length < 2 && formatted.frequencyTier) {
+      mobileMetaBits.push(formatted.frequencyTier);
+    }
+    const mobileMeta = mobileMetaBits.slice(0, 3).join(' · ');
+
+    this.mobileWordSheet.innerHTML = `
+      <div class="mobile-word-sheet-top">
+        <div class="min-w-0 flex-1 cursor-pointer" data-quick-study="${escapeHtml(token)}">
+          <div class="flex items-baseline gap-2 flex-wrap">
+            <span class="font-[var(--font-cjk)] mobile-word-hanzi font-bold text-[var(--accent-primary)]">${escapeHtml(displayToken)}</span>
+            ${formatted.displayPinyin ? `<span class="mobile-word-pinyin font-medium text-[var(--text-secondary)]">${escapeHtml(formatted.displayPinyin)}</span>` : ''}
+            ${sandhi?.hasSandhi ? `<span class="sandhi-spoken-pill" data-sandhi-pill="true" title="${escapeHtml(sandhi.ruleDetail || sandhi.ruleLabel || 'Spoken tone sandhi')}">Spoken: ${escapeHtml(sandhi.spokenPinyin)}</span>` : ''}
+            ${mobileMeta ? `<span class="text-[11px] font-mono text-[var(--text-muted)]">${escapeHtml(mobileMeta)}</span>` : ''}
+          </div>
+          <div class="text-sm text-[var(--text-primary)] mt-0.5 line-clamp-2 leading-snug">${escapeHtml(primaryMeaning)}</div>
+          ${formatted.alternateReadings.length > 0 ? `<div class="text-[11px] text-[var(--text-muted)] mt-0.5">Alt: ${escapeHtml(formatted.alternateReadings.slice(0, 2).join(' · '))}</div>` : ''}
+          ${formatted.classifiers.length > 0 ? `<div class="text-[11px] text-[var(--text-muted)] mt-0.5">Measure: ${escapeHtml(formatted.classifiers.slice(0, 2).join(', '))}</div>` : ''}
+        </div>
+        <button type="button" class="studio-icon-btn w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0" data-quick-dismiss="true" aria-label="Close word card">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      ${statusBarHtml}
+      <div class="mobile-word-sheet-actions">
+        <button type="button" class="studio-btn min-h-[44px] text-xs" data-quick-speak="${escapeHtml(token)}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <span>Hear</span>
+        </button>
+        <button type="button" class="${isSaved ? 'save-btn saved' : 'studio-btn studio-btn-primary'} min-h-[44px] text-xs font-semibold" data-quick-save="${escapeHtml(token)}" aria-pressed="${isSaved}">
+          <span>${isSaved ? 'Saved ✓' : 'Save Card'}</span>
+        </button>
+        <button type="button" class="studio-btn min-h-[44px] text-xs" data-quick-study="${escapeHtml(token)}">
+          <span>Deep Study ›</span>
+        </button>
+      </div>
+    `;
+
+    // Enforce Single Active Overlay contract before revealing the Word Card
+    focusLayoutController.notifyOverlayOpened('word-sheet');
+
+    this.mobileWordSheet.dataset.activeToken = token;
+    this.mobileWordSheet.classList.add('is-open');
+    this.mobileWordSheet.setAttribute('aria-hidden', 'false');
+    this.mobileWordSheetBackdrop?.classList.add('is-open');
+    focusLayoutController.notifyWordSheetOpened(this.getAdapter());
+  }
+
+  private getSpoilerFreeLessonLabel(): string {
+    const raw =
+      document.getElementById('cinema-stage-title')?.textContent?.trim() ||
+      document.getElementById('mobile-topbar-lesson-title')?.textContent?.trim() ||
+      '';
+    const stripped = raw
+      .replace(/\([^)]*\)/g, '')
+      .replace(/（[^）]*）/g, '')
+      .replace(/[\u3400-\u9fff\uf900-\ufaff]+/g, '')
+      .replace(/[·•|—–-]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (stripped && !HANZI_RE.test(stripped)) {
+      return stripped;
+    }
+    return 'Listening Lab';
+  }
+
+  private renderMiniPlayerLine(subtitle: Subtitle | null) {
+    const miniLine = document.getElementById('mini-player-line');
+    if (!miniLine) return;
+
+    const isLab = typeof document !== 'undefined' && document.body?.dataset.activeTab === 'lab';
+    if (isLab) {
+      const label = this.getSpoilerFreeLessonLabel();
+      const timeSec = subtitle ? subtitle.start : this.getCurrentPlaybackTime();
+      miniLine.textContent = `${label} · ${formatTimestamp(Math.max(0, timeSec))}`;
+      miniLine.classList.add('is-lab-neutral');
+      return;
+    }
+
+    miniLine.classList.remove('is-lab-neutral');
+    const scriptMode = getRendererScriptMode();
+    miniLine.textContent = subtitle
+      ? formatScriptText(subtitle.text, scriptMode)
+      : 'Ready · Tap Play';
+  }
+
+  private renderSentenceStrip(subtitle: Subtitle | null) {
+    this.renderMiniPlayerLine(subtitle);
 
     if (!this.sentenceTextEl) return;
 

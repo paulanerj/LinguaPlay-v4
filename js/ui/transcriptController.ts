@@ -372,7 +372,7 @@ export class TranscriptController {
         return;
       }
 
-      if (target.closest('.token')) return;
+      if (target.closest('.token, .token-container')) return;
 
       const row = target.closest<HTMLElement>('.transcript-row');
       if (row) {

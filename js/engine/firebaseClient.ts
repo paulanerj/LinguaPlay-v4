@@ -14,8 +14,6 @@ import {
   type User
 } from 'firebase/auth';
 import {
-  doc,
-  getDocFromServer,
   getFirestore,
   initializeFirestore,
   type Firestore
@@ -134,20 +132,3 @@ export async function logOut(): Promise<void> {
   await signOut(auth);
 }
 
-/**
- * Optional on-demand connectivity probe (never invoked eagerly on unauthenticated boot
- * so signed-out offline-first sessions open zero Firestore Listen streams).
- */
-export async function verifyFirestoreConnection(): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return false;
-  }
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error || '');
-    // Permission-denied proves the Firestore backend is reachable and security rules are active.
-    return !msg.includes('the client is offline');
-  }
-}

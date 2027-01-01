@@ -4,7 +4,7 @@
  *                  annotations (3rd-tone, 一, 不), and 20+ structural grammar pattern detectors.
  */
 
-import { extractHanziChars } from './sharedUtils.ts';
+import { computeToneSandhi } from './spokenPinyinEngine.ts';
 
 export type ScriptMode = 'simplified' | 'traditional';
 
@@ -68,118 +68,15 @@ export interface SandhiNote {
   rule: string;
 }
 
-const THIRD_TONE_VOWELS = /[ǎěǐǒǔǚ]/;
-const FOURTH_TONE_VOWELS = /[àèìòùǜ]/;
-const FIRST_SECOND_THIRD_VOWELS = /[āēīōūǖáéíóúǘǎěǐǒǔǚ]/;
-
-function raiseThirdToSecond(syllable: string): string {
-  return syllable
-    .replace('ǎ', 'á')
-    .replace('ě', 'é')
-    .replace('ǐ', 'í')
-    .replace('ǒ', 'ó')
-    .replace('ǔ', 'ú')
-    .replace('ǚ', 'ǘ');
-}
-
-
-
 /**
- * Detects spoken Mandarin tone sandhi rules for a word or compound:
- *  - 不 (bù) -> bú before any 4th-tone syllable
- *  - 一 (yī) -> yí before 4th tone; yì before 1st/2nd/3rd tone (excluding ordinals like 第一 / counting 一二)
- *  - Consecutive 3rd tones (3+3 -> 2+3, 3+3+3 -> 2+2+3)
+ * Detects spoken Mandarin tone sandhi rules for a word or compound via spokenPinyinEngine.ts.
  */
 export function detectToneSandhi(token: string, lexicalPinyin: string): SandhiNote | null {
-  if (!token || !lexicalPinyin) return null;
-  const rawSyllables = lexicalPinyin.trim().split(/\s+/);
-  if (rawSyllables.length < 2) return null;
-
-  const chars = extractHanziChars(token);
-  const updated = [...rawSyllables];
-  const rules: string[] = [];
-  let changed = false;
-
-  // Map Hanzi characters to syllable indices (gracefully handles erhua trailing 'r' syllable)
-  const effectiveLen = Math.min(chars.length, updated.length);
-
-  // Rule 1: 不 (bù) before a 4th-tone syllable becomes bú (2nd tone)
-  for (let i = 0; i < effectiveLen - 1; i++) {
-    if (chars[i] === '不' && /^bù$/i.test(updated[i])) {
-      const nextSyl = updated[i + 1];
-      if (FOURTH_TONE_VOWELS.test(nextSyl)) {
-        updated[i] = 'bú';
-        changed = true;
-        if (!rules.some((r) => r.startsWith('不 sandhi'))) {
-          rules.push('不 sandhi: bù rises to bú before a 4th tone.');
-        }
-      }
-    }
-  }
-
-  // Rule 2: 一 (yī) changes before 4th tone (-> yí) or 1st/2nd/3rd tone (-> yì)
-  const isOrdinalOrCounting =
-    /^(第|初|十|二|三|四|五|六|七|八|九|百|千|万)一/.test(token) ||
-    /^一[二三四五六七八九十零]/.test(token);
-
-  if (!isOrdinalOrCounting) {
-    for (let i = 0; i < effectiveLen - 1; i++) {
-      if (chars[i] === '一' && /^yī$/i.test(updated[i])) {
-        const nextSyl = updated[i + 1];
-        if (FOURTH_TONE_VOWELS.test(nextSyl)) {
-          updated[i] = 'yí';
-          changed = true;
-          if (!rules.some((r) => r.startsWith('一 sandhi'))) {
-            rules.push('一 sandhi: yī rises to yí before a 4th tone.');
-          }
-        } else if (FIRST_SECOND_THIRD_VOWELS.test(nextSyl)) {
-          updated[i] = 'yì';
-          changed = true;
-          if (!rules.some((r) => r.startsWith('一 sandhi'))) {
-            rules.push('一 sandhi: yī falls to yì before a 1st, 2nd, or 3rd tone.');
-          }
-        }
-      }
-    }
-  }
-
-  // Rule 3: Consecutive 3rd-tone sandhi (3+3 -> 2+3; 3+3+3 -> 2+2+3)
-  let thirdRunStart = -1;
-  const applyThirdToneRun = (start: number, end: number) => {
-    const runLen = end - start;
-    if (runLen < 2) return;
-    // Standard Mandarin raises all but the final 3rd tone in a 2- or 3-syllable word
-    for (let k = start; k < end - 1; k++) {
-      const raised = raiseThirdToSecond(updated[k]);
-      if (raised !== updated[k]) {
-        updated[k] = raised;
-        changed = true;
-      }
-    }
-    if (!rules.some((r) => r.startsWith('3rd-tone sandhi'))) {
-      rules.push(
-        runLen >= 3
-          ? '3rd-tone sandhi: consecutive 3rd tones rise to 2nd tone before the final 3rd tone.'
-          : '3rd-tone sandhi: the first of two consecutive 3rd tones rises to a 2nd tone in speech.'
-      );
-    }
-  };
-
-  for (let i = 0; i <= updated.length; i++) {
-    const isThird = i < updated.length && THIRD_TONE_VOWELS.test(updated[i]);
-    if (isThird && thirdRunStart === -1) {
-      thirdRunStart = i;
-    } else if (!isThird && thirdRunStart !== -1) {
-      applyThirdToneRun(thirdRunStart, i);
-      thirdRunStart = -1;
-    }
-  }
-
-  if (!changed) return null;
-
+  const res = computeToneSandhi(token, lexicalPinyin);
+  if (!res.hasSandhi) return null;
   return {
-    spokenPinyin: updated.join(' '),
-    rule: rules.join(' ')
+    spokenPinyin: res.spokenPinyin,
+    rule: res.ruleDetail || res.ruleLabel || 'Spoken Mandarin tone sandhi.'
   };
 }
 

@@ -39,6 +39,12 @@ export class MobileSheetController {
       });
     });
 
+    this.cloudSyncBtn?.addEventListener('pointerenter', () => {
+      cloudSyncEngine.preloadRuntime();
+    }, { once: true });
+    this.cloudSyncBtn?.addEventListener('focus', () => {
+      cloudSyncEngine.preloadRuntime();
+    }, { once: true });
     this.cloudSyncBtn?.addEventListener('click', () => {
       const state = cloudSyncEngine.getState();
       if (!state.user) {
@@ -52,10 +58,14 @@ export class MobileSheetController {
       progressTab?.click();
     });
 
-    cloudSyncEngine.subscribe((state) => {
-      this.renderCloudSyncShortcut(state);
-    });
-    this.renderCloudSyncShortcut(cloudSyncEngine.getState());
+    try {
+      cloudSyncEngine.subscribe((state) => {
+        this.renderCloudSyncShortcut(state);
+      });
+      this.renderCloudSyncShortcut(cloudSyncEngine.getState());
+    } catch (err) {
+      console.warn('[CloudSync] Non-fatal settings shortcut error:', err);
+    }
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.isOpen) {
@@ -65,10 +75,18 @@ export class MobileSheetController {
 
     // Phase 64: Lazy Companion Extension import bridge (0.00 kB executed unless #lp-import= is present)
     const checkExtensionImportHash = () => {
-      if (typeof window !== 'undefined' && window.location.hash.startsWith('#lp-import=')) {
-        void import('./extensionImportToast.ts').then(({ processExtensionImportHashIfPresent }) => {
-          processExtensionImportHashIfPresent();
-        });
+      try {
+        if (typeof window !== 'undefined' && window.location.hash.startsWith('#lp-import=')) {
+          void import('./extensionImportToast.ts')
+            .then(({ processExtensionImportHashIfPresent }) => {
+              processExtensionImportHashIfPresent();
+            })
+            .catch((err) => {
+              console.warn('[ExtensionBridge] Non-fatal import error:', err);
+            });
+        }
+      } catch (err) {
+        console.warn('[ExtensionBridge] Non-fatal hash check error:', err);
       }
     };
     checkExtensionImportHash();
@@ -76,6 +94,7 @@ export class MobileSheetController {
 
     try {
       focusLayoutController.mount();
+      focusLayoutController.registerOverlay('options-sheet', () => this.close());
     } catch (err) {
       console.warn('[FocusLayout] Non-fatal mount error:', err);
     }
@@ -127,6 +146,7 @@ export class MobileSheetController {
 
   open(initialTab?: SettingsCategoryTab) {
     if (initialTab) this.selectTab(initialTab);
+    focusLayoutController.notifyOverlayOpened('options-sheet');
     if (!this.isOpen) soundEffects.play('sheetOpen', true);
     this.isOpen = true;
     this.backdrop?.classList.add('is-open');

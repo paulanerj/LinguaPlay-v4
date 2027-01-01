@@ -648,9 +648,9 @@
     overflow: hidden;
   }
 
-  .mobile-collapse-btn {
-    width: 36px !important;
-    padding: 4px !important;
+  #immersion-bar .mobile-collapse-btn {
+    width: 36px;
+    padding: 4px;
   }
 
   /* Auto-hide empty idle helper boxes on phone so 4–6 Mandarin lines are visible immediately on load */
@@ -837,7 +837,7 @@
   font-size: 0.78rem;
   line-height: 1.4;
   color: var(--text-muted);
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .transcript-row.active .transcript-en-line {
@@ -857,9 +857,9 @@
   font-weight: 400;
 }
 
-.overlay-active .token.status-known,
-.overlay-active .token.status-ignored {
-  color: rgba(248, 250, 252, 0.94) !important;
+body:not(.focus-dock-active) .overlay-active .token.status-known,
+body:not(.focus-dock-active) .overlay-active .token.status-ignored {
+  color: rgba(248, 250, 252, 0.94);
   opacity: 0.95;
   font-weight: 400;
 }

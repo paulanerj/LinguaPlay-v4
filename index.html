@@ -87,6 +87,33 @@
     </script>
   </head>
   <body class="mode-intensive">
+    <script>
+      (function () {
+        // Apply persisted Focus v2 layout & view-lock classes synchronously before first paint (zero Classic-to-Focus FOUC)
+        try {
+          var raw = window.localStorage.getItem('linguaplay_focus_layout_v2');
+          var p = raw ? JSON.parse(raw) : null;
+          var layout = p && p.layout === 'classic' ? 'classic' : 'focus-v2';
+          var viewLock = p && (p.viewLock === 'focus' || p.viewLock === 'lines' || p.viewLock === 'split') ? p.viewLock : 'split';
+          var style = p && p.subtitleStyle === 'clean' ? 'clean' : 'chips';
+          var pinyin = p && (p.pinyinMode === 'all' || p.pinyinMode === 'off' || p.pinyinMode === 'unknown') ? p.pinyinMode : 'unknown';
+          var b = document.body.classList;
+          document.body.dataset.activeTab = 'transcript';
+          if (layout === 'focus-v2') {
+            b.add('ui-focus-v2', 'focus-dock-active');
+          }
+          b.add('focus-view-' + viewLock);
+          b.add('focus-style-' + style);
+          b.add('focus-pinyin-' + pinyin);
+          if (p && p.showEnglish === false) b.add('focus-english-off');
+          if (p && p.karaoke2Line === true) b.add('focus-karaoke');
+          if (p && p.zenHideTabs === true) b.add('focus-zen');
+        } catch (_flErr) {
+          document.body.dataset.activeTab = 'transcript';
+          document.body.classList.add('ui-focus-v2', 'focus-dock-active', 'focus-view-split', 'focus-style-chips', 'focus-pinyin-unknown');
+        }
+      })();
+    </script>
     <div id="app-container">
       <!-- Top Studio Header Bar -->
       <header id="controls-bar" aria-label="Studio controls">
@@ -352,6 +379,20 @@
 
           <!-- Branch ui-focus-v2: Dedicated Active Subtitle Dock (Below Video Surface — Zero Collision) -->
           <div id="active-subtitle-dock" class="active-subtitle-dock is-empty" role="region" aria-label="Active subtitle dock" aria-hidden="true">
+            <button
+              id="btn-dock-speak"
+              type="button"
+              class="dock-speak-btn"
+              aria-pressed="false"
+              aria-label="Speak along"
+              title="Speak-Along Shadowing Coach"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+              </svg>
+            </button>
             <div id="subtitle-dock-prev" class="subtitle-dock-prev is-blank" aria-hidden="true"></div>
             <div id="active-subtitle-dock-slot" class="active-subtitle-dock-slot"></div>
             <div id="subtitle-dock-empty" class="subtitle-dock-empty">Tap Play or select any line below</div>
@@ -743,7 +784,8 @@
         </aside>
       </main>
 
-      <!-- Phase 20: Mobile Floating Tap-to-Inspect Word Popover (Thumb Zone, Zero Layout Shift) -->
+      <!-- Phase 20 + 66B: Mobile Floating Tap-to-Inspect Word Popover & Dimmed Backdrop (Thumb Zone, Zero Layout Shift) -->
+      <div id="mobile-word-sheet-backdrop" class="mobile-word-sheet-backdrop" aria-hidden="true"></div>
       <div id="mobile-word-sheet" class="mobile-word-sheet" role="region" aria-label="Quick word lookup" aria-hidden="true"></div>
 
       <!-- Mobile Fixed Thumb-Zone Bottom Tab Bar (< 768px — 5 Balanced Destinations) -->
@@ -1411,6 +1453,10 @@
     <!-- Phase 62: Tap-to-Sync Lyrics (.lrc) Studio Modal -->
     <div id="lyric-sync-backdrop" aria-hidden="true"></div>
     <div id="lyric-sync-modal" role="dialog" aria-modal="true" aria-labelledby="lyric-sync-title" aria-hidden="true"></div>
+
+    <!-- Phase 67: Lazy Speak-Along Shadowing Coach Sheet -->
+    <div id="speak-along-backdrop" class="speak-along-backdrop hidden" aria-hidden="true"></div>
+    <div id="speak-along-sheet" class="speak-along-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="speak-along-title" aria-hidden="true"></div>
 
     <!-- Token Quick Preview Tooltip -->
     <div id="quick-preview-tooltip" class="hidden" role="tooltip"></div>

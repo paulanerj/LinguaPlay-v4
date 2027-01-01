@@ -49,7 +49,7 @@ export class YouTubeFinderViewController {
   private statusNoticeTitle = '';
   private statusIsError = false;
   private filterState: YouTubeFinderFilterState = createDefaultYouTubeFinderFilters();
-  private boundHost: HTMLElement | null = null;
+  private boundHosts = new WeakSet<HTMLElement>();
 
   constructor(options: YouTubeFinderLaunchOptions) {
     this.options = options;
@@ -57,9 +57,9 @@ export class YouTubeFinderViewController {
 
   public mountAndRender(hostEl: HTMLElement) {
     this.hostEl = hostEl;
-    if (this.boundHost !== hostEl) {
+    if (!this.boundHosts.has(hostEl)) {
+      this.boundHosts.add(hostEl);
       this.bindEvents(hostEl);
-      this.boundHost = hostEl;
     }
 
     if (!this.loadedOnce && !this.loadingIndex) {

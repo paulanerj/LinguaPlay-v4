@@ -14,7 +14,6 @@ import {
   type ReadingDocument,
   type ReadingSourceKind
 } from './readingTypes.ts';
-import { extractHanziChars } from './sharedUtils.ts';
 
 const NAMED_HTML_ENTITIES: Record<string, string> = {
   amp: '&',
@@ -359,6 +358,3 @@ export function buildReadingDocumentFromText(
   };
 }
 
-export function countHanziInText(text: string): number {
-  return extractHanziChars(text).length;
-}

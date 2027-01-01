@@ -22,6 +22,12 @@ export type FocusPinyinMode = 'all' | 'unknown' | 'off';
 export type FocusSubtitleStyle = 'chips' | 'clean';
 export type FocusViewLock = 'split' | 'focus' | 'lines';
 export type ScriptBalanceMode = 'speaking' | 'balanced' | 'reading';
+export type FocusOverlayId =
+  | 'word-sheet'
+  | 'options-sheet'
+  | 'library'
+  | 'reading-studio'
+  | 'speak-along';
 
 export const SCRIPT_BALANCE_PRESETS: Record<
   ScriptBalanceMode,
@@ -183,7 +189,7 @@ export function shouldDockSubtitles(layout: LayoutMode, isYouTubeActive: boolean
  * with safe fallbacks for non-Vite environments like Jest.
  */
 export function getBuildStampText(): string {
-  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
+  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.6.0';
   const branch = typeof __GIT_BRANCH__ !== 'undefined' ? __GIT_BRANCH__ : 'local';
   const sha = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'nogit';
   const buildTime = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : 'dev';
@@ -196,6 +202,7 @@ export class FocusLayoutController {
   private isYouTubeActive = false;
   private pausedByWordSheet = false;
   private wordSheetDismissHandler: (() => void) | null = null;
+  private overlayClosers = new Map<FocusOverlayId, () => void>();
   private titleObserver: MutationObserver | null = null;
   private cinemaActionObserver: MutationObserver | null = null;
   private listeners = new Set<(prefs: FocusLayoutPrefs) => void>();
@@ -319,6 +326,48 @@ export class FocusLayoutController {
 
   registerWordSheetDismissHandler(handler: () => void) {
     this.wordSheetDismissHandler = handler;
+    this.registerOverlay('word-sheet', handler);
+  }
+
+  /**
+   * Registers a modal/sheet overlay so opening any overlay automatically closes all others
+   * and switching bottom tabs cleanly dismisses any open overlay.
+   */
+  registerOverlay(id: FocusOverlayId, closeFn: () => void) {
+    this.overlayClosers.set(id, closeFn);
+  }
+
+  notifyOverlayOpened(id: FocusOverlayId) {
+    this.closeAllOverlays(id);
+  }
+
+  closeAllOverlays(exceptId?: FocusOverlayId) {
+    this.overlayClosers.forEach((closeFn, id) => {
+      if (id === exceptId) return;
+      try {
+        closeFn();
+      } catch {
+        // Non-fatal overlay close guard
+      }
+    });
+  }
+
+  /**
+   * Captures whether media was playing BEFORE frozen uiBindings.ts synchronously pauses <video>
+   * on word click. Swapping to another word while the Word Card is already open preserves
+   * the existing wasPlayingBeforeInspect state so dismissal still resumes deterministically.
+   */
+  capturePlaybackStateBeforeWordTap(
+    adapterOverride?: MediaPlaybackAdapter | null,
+    isSheetAlreadyOpen = false
+  ): boolean {
+    if (!this.isFocusV2()) return false;
+    if (isSheetAlreadyOpen) {
+      return this.pausedByWordSheet;
+    }
+    const adapter = adapterOverride ?? getActiveMediaAdapter();
+    this.pausedByWordSheet = Boolean(adapter && !adapter.isPaused());
+    return this.pausedByWordSheet;
   }
 
   /**
@@ -327,10 +376,13 @@ export class FocusLayoutController {
   notifyWordSheetOpened(adapterOverride?: MediaPlaybackAdapter | null): boolean {
     if (!this.isFocusV2()) return false;
     const adapter = adapterOverride ?? getActiveMediaAdapter();
-    if (!adapter || adapter.isPaused()) return false;
-    adapter.pause();
-    this.pausedByWordSheet = true;
-    return true;
+    if (adapter && !adapter.isPaused()) {
+      adapter.pause();
+      this.pausedByWordSheet = true;
+      this.syncTransportPlayIcon(adapter);
+      return true;
+    }
+    return this.pausedByWordSheet;
   }
 
   /**
@@ -345,6 +397,7 @@ export class FocusLayoutController {
     if (res && typeof (res as Promise<void>).catch === 'function') {
       void (res as Promise<void>).catch(() => {});
     }
+    this.syncTransportPlayIcon(adapter);
     return true;
   }
 
@@ -463,6 +516,12 @@ export class FocusLayoutController {
     safeRun('subscribeWordStatus', () => {
       wordStatusStore.subscribe(() => {
         this.decorateSubtitleTokens(document.getElementById('subtitle-display'));
+      });
+    });
+
+    safeRun('bindTabSwitchOverlayClose', () => {
+      window.addEventListener('linguaplay:active-tab-changed', () => {
+        this.closeAllOverlays();
       });
     });
   }
@@ -691,6 +750,14 @@ export class FocusLayoutController {
       }
     });
 
+    // Phase 67: Strictly lazy-loaded 1-tap Speak-Along Shadowing Coach
+    document.getElementById('btn-dock-speak')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void import('./speakAlongView.ts').then(({ speakAlongView }) => {
+        speakAlongView.open();
+      });
+    });
+
     // Focus v2 dedicated 1-tap mobile Library button
     document.getElementById('btn-focus-library-mobile')?.addEventListener('click', () => {
       const target =
@@ -848,8 +915,12 @@ export class FocusLayoutController {
 
   private bindPlaybackSync() {
     const video = document.querySelector<HTMLVideoElement>('video');
+    const isWordSheetOpen = () =>
+      Boolean(document.getElementById('mobile-word-sheet')?.classList.contains('is-open'));
     const onPlay = () => {
-      this.pausedByWordSheet = false;
+      if (!isWordSheetOpen()) {
+        this.pausedByWordSheet = false;
+      }
       this.syncTransportPlayIcon(getActiveMediaAdapter());
     };
     const onPause = () => {
@@ -861,7 +932,7 @@ export class FocusLayoutController {
 
     window.addEventListener('linguaplay:adapter-state', () => {
       const adapter = getActiveMediaAdapter();
-      if (adapter && !adapter.isPaused()) {
+      if (adapter && !adapter.isPaused() && !isWordSheetOpen()) {
         this.pausedByWordSheet = false;
       }
       this.syncTransportPlayIcon(adapter);
@@ -871,6 +942,7 @@ export class FocusLayoutController {
   }
 
   private syncTransportPlayIcon(adapter: MediaPlaybackAdapter | null) {
+    if (typeof document === 'undefined') return;
     const paused = !adapter || adapter.isPaused();
     const btn = document.getElementById('btn-transport-play');
     if (btn) {
@@ -922,6 +994,40 @@ export class FocusLayoutController {
   }
 
   private bindWordSheetOutsideDismiss() {
+    const backdrop = document.getElementById('mobile-word-sheet-backdrop');
+    backdrop?.addEventListener('click', (e) => {
+      const sheet = document.getElementById('mobile-word-sheet');
+      if (!sheet || !sheet.classList.contains('is-open')) return;
+
+      // Allow tapping another word token underneath the dimmed backdrop to swap words seamlessly
+      // while preserving wasPlayingBeforeInspect state; tapping any non-word area closes the card.
+      if (typeof document.elementsFromPoint === 'function') {
+        const underneath = document.elementsFromPoint(e.clientX, e.clientY);
+        for (let i = 0; i < underneath.length; i++) {
+          const el = underneath[i];
+          if (!(el instanceof HTMLElement) || el === backdrop) continue;
+          const tok =
+            el.closest<HTMLElement>('.token[data-token]') ||
+            el.closest<HTMLElement>('.token-container')?.querySelector<HTMLElement>('.token[data-token]');
+          if (tok && tok.closest('#subtitle-display, #transcript-panel, #active-subtitle-dock-slot')) {
+            tok.click();
+            return;
+          }
+          break;
+        }
+      }
+
+      this.wordSheetDismissHandler?.();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const sheet = document.getElementById('mobile-word-sheet');
+      if (sheet?.classList.contains('is-open')) {
+        this.wordSheetDismissHandler?.();
+      }
+    });
+
     document.addEventListener('click', (e) => {
       const sheet = document.getElementById('mobile-word-sheet');
       if (!sheet || !sheet.classList.contains('is-open')) return;
@@ -929,6 +1035,7 @@ export class FocusLayoutController {
       if (!target) return;
       if (
         target.closest('#mobile-word-sheet') ||
+        target.closest('#mobile-word-sheet-backdrop') ||
         target.closest('.token') ||
         target.closest('.token-container')
       ) {

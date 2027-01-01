@@ -276,6 +276,20 @@
   white-space: nowrap;
 }
 
+.sandhi-spoken-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--accent-primary);
+  white-space: nowrap;
+}
+
 .dict-extra-toggle {
   background: transparent;
   border: none;

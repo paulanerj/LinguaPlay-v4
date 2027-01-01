@@ -101,7 +101,7 @@ function highlightTargetWordsHtml(zh: string, targetWords: string[]): string {
 
 export class ContentStudioViewController {
   private hostEl: HTMLElement | null = null;
-  private isBound = false;
+  private boundHosts = new WeakSet<HTMLElement>();
   private callbacks: ContentStudioCallbacks;
 
   // Parameter state
@@ -152,19 +152,16 @@ export class ContentStudioViewController {
   }
 
   public mountAndRender(hostEl: HTMLElement) {
-    if (this.hostEl !== hostEl) {
-      this.hostEl = hostEl;
-      this.isBound = false;
-    }
-    this.bindEvents();
+    this.hostEl = hostEl;
+    this.bindEvents(hostEl);
     this.render();
   }
 
-  private bindEvents() {
-    if (!this.hostEl || this.isBound) return;
-    this.isBound = true;
+  private bindEvents(hostEl: HTMLElement) {
+    if (this.boundHosts.has(hostEl)) return;
+    this.boundHosts.add(hostEl);
 
-    this.hostEl.addEventListener('click', (e) => {
+    hostEl.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
@@ -275,14 +272,14 @@ export class ContentStudioViewController {
       }
     });
 
-    this.hostEl.addEventListener('input', (e) => {
+    hostEl.addEventListener('input', (e) => {
       const target = e.target as HTMLInputElement | null;
       if (target?.id === 'input-cs-custom-word') {
         this.customWordDraft = target.value;
       }
     });
 
-    this.hostEl.addEventListener('keydown', (e) => {
+    hostEl.addEventListener('keydown', (e) => {
       const target = e.target as HTMLInputElement | null;
       if (target?.id === 'input-cs-custom-word' && e.key === 'Enter') {
         e.preventDefault();

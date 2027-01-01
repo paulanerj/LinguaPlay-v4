@@ -6,9 +6,15 @@
  */
 
 import { DictEntry } from '../dictionaryEngine.ts';
+import {
+  getAlternateSpokenReadings,
+  prioritizeSpokenMeaningBlocks,
+  resolveSpokenPinyin
+} from './spokenPinyinEngine.ts';
 
 export interface FormattedDictEntry {
   displayPinyin: string;
+  alternateReadings: string[];
   primaryMeanings: string[];
   extraMeanings: string[];
   classifiers: string[];
@@ -266,7 +272,7 @@ function inferFrequencyTier(entry: DictEntry | null, token?: string): string {
 
 export function getDisplayPinyin(entry: DictEntry | null, token?: string): string {
   if (!entry?.pinyin) return '';
-  const py = entry.pinyin.trim();
+  const py = resolveSpokenPinyin(token, entry.pinyin);
   if (/^[A-ZĀÁǍÀĒÉĚÈŌÓǑÒ]/.test(py) && /^surname\b/i.test(entry.meaning || '')) {
     const formatted = formatDictEntry(entry, token);
     return formatted.displayPinyin;
@@ -281,6 +287,7 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
   if (!entry) {
     return {
       displayPinyin: '',
+      alternateReadings: [],
       primaryMeanings: [],
       extraMeanings: [],
       classifiers: [],
@@ -292,7 +299,8 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
     };
   }
 
-  const rawSegments = (entry.meaning || '')
+  const prioritizedMeaning = prioritizeSpokenMeaningBlocks(token, entry.meaning || '');
+  const rawSegments = prioritizedMeaning
     .split(/[;|]/)
     .map((s) => s.trim())
     .filter(Boolean);
@@ -346,11 +354,12 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
   const primaryMeanings = primaryPool.slice(0, 3);
   const extraMeanings = primaryPool.slice(3, 10);
 
-  // Normalize capitalized surname pinyin (e.g. "Tiě" -> "tiě") when everyday meaning is promoted
-  let displayPinyin = (entry.pinyin || '').trim();
+  // Promote everyday spoken Mandarin reading first, then normalize capitalized surname pinyin
+  let displayPinyin = resolveSpokenPinyin(token, entry.pinyin || '');
   if (hasEveryday && hadSurnameLead && /^[A-ZĀÁǍÀĒÉĚÈŌÓǑÒ]/.test(displayPinyin)) {
     displayPinyin = displayPinyin.charAt(0).toLowerCase() + displayPinyin.slice(1);
   }
+  const alternateReadings = getAlternateSpokenReadings(token);
 
   const primarySummary =
     primaryMeanings.slice(0, 2).join('; ') || 'No direct dictionary entry';
@@ -361,6 +370,7 @@ export function formatDictEntry(entry: DictEntry | null, token?: string): Format
 
   return {
     displayPinyin,
+    alternateReadings,
     primaryMeanings,
     extraMeanings,
     classifiers: Array.from(new Set(classifiers)).slice(0, 4),

@@ -87,7 +87,7 @@ export class PodcastStudioViewController {
   private musicStatus = '';
   private musicError = '';
 
-  private boundHost: HTMLElement | null = null;
+  private boundHosts = new WeakSet<HTMLElement>();
   private unsubPodcastStore: (() => void) | null = null;
 
   constructor(options: PodcastStudioOptions) {
@@ -135,8 +135,8 @@ export class PodcastStudioViewController {
   }
 
   private bindEvents(container: HTMLElement): void {
-    if (this.boundHost === container) return;
-    this.boundHost = container;
+    if (this.boundHosts.has(container)) return;
+    this.boundHosts.add(container);
 
     container.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;

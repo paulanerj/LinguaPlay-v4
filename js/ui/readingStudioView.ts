@@ -30,6 +30,7 @@ import { debounce, escapeHtml } from '../engine/sharedUtils.ts';
 import { speechEngine } from '../engine/speechEngine.ts';
 import { wordStatusStore, type WordStatus } from '../engine/wordStatusStore.ts';
 import { ReadingImporterView, type ReadingImportTab } from './readingImporterView.ts';
+import { focusLayoutController } from './focusLayoutController.ts';
 import { soundEffects } from './soundEffects.ts';
 
 type StudioScreen = 'library' | 'import' | 'reader';
@@ -95,6 +96,7 @@ class ReadingStudioViewController {
     this.modal = document.getElementById('reading-studio-modal');
     if (!this.modal) return;
     this.isBound = true;
+    focusLayoutController.registerOverlay('reading-studio', () => this.close());
 
     this.backdrop?.addEventListener('click', () => this.close());
 
@@ -309,6 +311,7 @@ class ReadingStudioViewController {
     this.ensureBound();
     if (!this.modal) return;
 
+    focusLayoutController.notifyOverlayOpened('reading-studio');
     this.isOpen = true;
     this.screen = options.initialScreen || 'library';
     this.backdrop?.classList.add('is-open');

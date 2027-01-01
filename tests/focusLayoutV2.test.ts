@@ -245,4 +245,41 @@ describe('Branch ui-focus-v2 — FocusLayoutController & helpers', () => {
     expect(media.getPaused()).toBe(false);
     expect(ctrl.notifyWordSheetClosed(media.adapter)).toBe(false);
   });
+
+  test('Phase 66B: capturePlaybackStateBeforeWordTap preserves wasPlayingBeforeInspect across word swaps', () => {
+    const ctrl = new FocusLayoutController();
+    const media = createFakeAdapter(false);
+
+    // 1. Capture while playing BEFORE frozen uiBindings.ts pauses video
+    expect(ctrl.capturePlaybackStateBeforeWordTap(media.adapter, false)).toBe(true);
+    media.adapter.pause(); // simulates frozen uiBindings.ts synchronous pause
+    expect(ctrl.notifyWordSheetOpened(media.adapter)).toBe(true);
+    expect(ctrl.wasPausedByWordSheet()).toBe(true);
+
+    // 2. Swapping to a second word while Word Card is open MUST preserve wasPlayingBeforeInspect
+    expect(ctrl.capturePlaybackStateBeforeWordTap(media.adapter, true)).toBe(true);
+    expect(ctrl.wasPausedByWordSheet()).toBe(true);
+
+    // 3. Dismissing resumes playback cleanly
+    expect(ctrl.notifyWordSheetClosed(media.adapter)).toBe(true);
+    expect(media.getPaused()).toBe(false);
+    expect(media.playCount()).toBe(1);
+    expect(ctrl.wasPausedByWordSheet()).toBe(false);
+  });
+
+  test('Phase 66B: Single Active Overlay coordinator closes all other overlays cleanly', () => {
+    const ctrl = new FocusLayoutController();
+    const closed: string[] = [];
+    ctrl.registerOverlay('word-sheet', () => closed.push('word-sheet'));
+    ctrl.registerOverlay('options-sheet', () => closed.push('options-sheet'));
+    ctrl.registerOverlay('library', () => closed.push('library'));
+    ctrl.registerOverlay('reading-studio', () => closed.push('reading-studio'));
+
+    ctrl.notifyOverlayOpened('options-sheet');
+    expect(closed).toEqual(['word-sheet', 'library', 'reading-studio']);
+
+    closed.length = 0;
+    ctrl.closeAllOverlays();
+    expect(closed).toEqual(['word-sheet', 'options-sheet', 'library', 'reading-studio']);
+  });
 });

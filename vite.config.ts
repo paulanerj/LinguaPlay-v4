@@ -7,7 +7,7 @@ import {defineConfig, Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 function resolveBuildStamp() {
-  let appVersion = '1.4.0';
+  let appVersion = '1.6.0';
   try {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')) as {
       version?: string;

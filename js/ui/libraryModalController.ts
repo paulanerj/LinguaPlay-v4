@@ -58,6 +58,7 @@ import { youtubeStageView } from './youtubeStageView.ts';
 import { renderOfflinePackToggle, renderOfflineStorageFooter } from './offlinePackView.ts';
 import { escapeHtml, formatClockTime, HANZI_RE } from '../engine/sharedUtils.ts';
 import { parseYouTubeUrl } from '../engine/youtubeUrlParser.ts';
+import { focusLayoutController } from './focusLayoutController.ts';
 import { soundEffects } from './soundEffects.ts';
 
 function computeLessonKnownPercent(lesson: CuratedLesson): number | null {
@@ -278,6 +279,7 @@ export class LibraryModalController {
     this.listEl = document.getElementById('library-list');
     this.filterHostEl = document.getElementById('catalog-filter-bar-host');
     this.footerHost = document.getElementById('library-offline-footer-host');
+    focusLayoutController.registerOverlay('library', () => this.close());
 
     audioStageView.mount();
     youtubeStageView.mount();
@@ -1318,6 +1320,7 @@ export class LibraryModalController {
   }
 
   open(initialView?: LibraryView) {
+    focusLayoutController.notifyOverlayOpened('library');
     if (!this.isOpen) soundEffects.play('sheetOpen', true);
     this.isOpen = true;
     if (initialView) this.activeView = initialView;

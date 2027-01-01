@@ -53,15 +53,28 @@ export class ProgressController {
     this.bindEvents();
     progressStore.subscribe(() => this.render());
     wordStatusStore.subscribe(() => this.render());
-    cloudSyncEngine.init();
-    cloudSyncEngine.subscribe(() => this.render());
-    cloudSyncEngine.onRemoteHydrated(() => {
-      this.actions.onBackupImported();
-      this.render();
-    });
+    try {
+      cloudSyncEngine.init();
+      cloudSyncEngine.subscribe(() => this.render());
+      cloudSyncEngine.onRemoteHydrated(() => {
+        this.actions.onBackupImported();
+        this.render();
+      });
+    } catch (err) {
+      console.warn('[CloudSync] Non-fatal init error:', err);
+    }
   }
 
   private bindEvents() {
+    const prewarmCloudSync = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('#btn-cloud-signin')) {
+        cloudSyncEngine.preloadRuntime();
+      }
+    };
+    this.container?.addEventListener('pointerover', prewarmCloudSync);
+    this.container?.addEventListener('focusin', prewarmCloudSync);
+
     this.container?.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
 

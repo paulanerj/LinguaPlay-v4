@@ -628,12 +628,3 @@ export function buildAnkiMediaBundle(
   };
 }
 
-/**
- * Lightweight preview calculation without serializing the full ZIP buffer.
- */
-export function previewAnkiMediaBundle(
-  cards: MediaFlashcard[],
-  enricher: AnkiCardEnricher = {}
-): AnkiBundlePreview {
-  return buildAnkiMediaBundle(cards, enricher).preview;
-}

@@ -85,7 +85,19 @@ export class TabWorkspaceController {
       pane.classList.toggle('is-active', id === tabId);
     });
 
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.dataset.activeTab = tabId;
+    }
+
     this.onTabChangeCallbacks.forEach((cb) => cb(tabId));
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('linguaplay:active-tab-changed', {
+          detail: { tab: tabId }
+        })
+      );
+    }
   }
 
   getActiveTab(): WorkspaceTabId {

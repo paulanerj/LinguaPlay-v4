@@ -1,0 +1,419 @@
+/* ==========================================================================
+   Phase 67 (v1.6.0): Strictly Lazy-Loaded Speak-Along Shadowing Coach Sheet
+   - Respects --lp-pinyin-scale / --lp-hanzi-scale (Pinyin+ 50/50 default)
+   - Enforces WCAG AA >= 4.5:1 across Dark Cinema & Daylight themes
+   - Enforces >= 44px touch targets on every interactive control
+   ========================================================================== */
+
+.speak-along-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 10, 18, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 86;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.speak-along-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.speak-along-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 104%);
+  width: min(100%, 560px);
+  max-height: min(86dvh, 660px);
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface-panel);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.36);
+  z-index: 88;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.speak-along-sheet.is-open {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (min-width: 768px) {
+  .speak-along-sheet {
+    bottom: 24px;
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 20px;
+  }
+}
+
+.speak-along-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.speak-along-title-group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.speak-along-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.speak-along-meta {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.speak-along-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.speak-along-close-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.speak-along-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* Step 1: Target Line Card (Respects Pinyin+ 50/50 Balance) */
+.speak-along-target-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px;
+  border-radius: 14px;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.speak-along-syllables {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px 6px;
+  width: 100%;
+}
+
+.speak-syllable-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 6px 8px 5px;
+  border-radius: 10px;
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  min-width: 36px;
+}
+
+.speak-syllable-pinyin {
+  font-family: var(--font-body);
+  font-size: calc(0.875rem * var(--lp-pinyin-scale, 1.28));
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Tone colors with WCAG AA legibility on --surface-panel */
+html.dark .speak-syllable-pinyin[data-tone="1"] { color: #38bdf8; }
+html.dark .speak-syllable-pinyin[data-tone="2"] { color: #4ade80; }
+html.dark .speak-syllable-pinyin[data-tone="3"] { color: #fbbf24; }
+html.dark .speak-syllable-pinyin[data-tone="4"] { color: #fb7185; }
+html.dark .speak-syllable-pinyin[data-tone="5"] { color: #cbd5e1; }
+
+html:not(.dark) .speak-syllable-pinyin[data-tone="1"] { color: #0369a1; }
+html:not(.dark) .speak-syllable-pinyin[data-tone="2"] { color: #047857; }
+html:not(.dark) .speak-syllable-pinyin[data-tone="3"] { color: #b45309; }
+html:not(.dark) .speak-syllable-pinyin[data-tone="4"] { color: #be123c; }
+html:not(.dark) .speak-syllable-pinyin[data-tone="5"] { color: #475569; }
+
+.speak-syllable-hanzi {
+  font-family: var(--font-cjk);
+  font-size: calc(1.375rem * var(--lp-hanzi-scale, 0.86));
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.speak-syllable-mark {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  margin-top: 1px;
+}
+
+/* Scored Syllable Feedback States (Atomic Dark/Daylight tokens — WCAG AA >= 6:1) */
+:root {
+  --speak-match-bg: #dcfce7;
+  --speak-match-border: #15803d;
+  --speak-match-fg: #065f46;
+  --speak-close-bg: #fef3c7;
+  --speak-close-border: #b45309;
+  --speak-close-fg: #92400e;
+  --speak-retry-bg: #ffe4e6;
+  --speak-retry-border: #be123c;
+  --speak-retry-fg: #9f1239;
+}
+
+html.dark {
+  --speak-match-bg: #064e3b;
+  --speak-match-border: #34d399;
+  --speak-match-fg: #a7f3d0;
+  --speak-close-bg: #451a03;
+  --speak-close-border: #f59e0b;
+  --speak-close-fg: #fde68a;
+  --speak-retry-bg: #4c0519;
+  --speak-retry-border: #fb7185;
+  --speak-retry-fg: #fecdd3;
+}
+
+.speak-syllable-chip.is-match {
+  background-color: var(--speak-match-bg);
+  border-color: var(--speak-match-border);
+}
+.speak-syllable-chip.is-match .speak-syllable-pinyin,
+.speak-syllable-chip.is-match .speak-syllable-hanzi,
+.speak-syllable-chip.is-match .speak-syllable-mark {
+  color: var(--speak-match-fg);
+}
+
+.speak-syllable-chip.is-close {
+  background-color: var(--speak-close-bg);
+  border-color: var(--speak-close-border);
+}
+.speak-syllable-chip.is-close .speak-syllable-pinyin,
+.speak-syllable-chip.is-close .speak-syllable-hanzi,
+.speak-syllable-chip.is-close .speak-syllable-mark {
+  color: var(--speak-close-fg);
+}
+
+.speak-syllable-chip.is-retry {
+  background-color: var(--speak-retry-bg);
+  border-color: var(--speak-retry-border);
+}
+.speak-syllable-chip.is-retry .speak-syllable-pinyin,
+.speak-syllable-chip.is-retry .speak-syllable-hanzi,
+.speak-syllable-chip.is-retry .speak-syllable-mark {
+  color: var(--speak-retry-fg);
+}
+
+.speak-along-sandhi-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.speak-along-translation {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+/* Step 2: Controls (>= 44px Touch Targets, Primary 48px Speak CTA) */
+.speak-along-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.speak-along-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.speak-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.speak-ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+}
+
+.speak-ctrl-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.speak-ctrl-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.speak-ctrl-btn.is-grow {
+  flex: 1 1 auto;
+}
+
+.speak-ctrl-btn.is-speed {
+  min-width: 64px;
+  font-variant-numeric: tabular-nums;
+}
+
+.speak-ctrl-btn.is-speed.is-slow {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.speak-ctrl-btn.is-primary {
+  min-height: 48px;
+  width: 100%;
+  background-color: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+  font-size: 0.9375rem;
+}
+
+.speak-ctrl-btn.is-primary:hover:not(:disabled) {
+  background-color: #075985;
+  border-color: #075985;
+}
+
+.speak-ctrl-btn.is-recording {
+  min-height: 48px;
+  width: 100%;
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+  font-size: 0.9375rem;
+}
+
+.speak-ctrl-btn.is-recording:hover {
+  background-color: #991b1b;
+  border-color: #991b1b;
+}
+
+/* Step 3: Live Status & Instant Clarity Feedback */
+.speak-along-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.speak-along-feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speak-along-clarity {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.speak-along-legend {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.speak-along-summary {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.speak-along-heard {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.speak-along-fallback-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speak-along-backdrop,
+  .speak-along-sheet,
+  .speak-ctrl-btn,
+  .speak-syllable-chip {
+    transition: none;
+  }
+}
